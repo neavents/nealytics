@@ -295,8 +295,11 @@ public sealed class HttpSourceTests
     {
         var options = Options(); options.Headers = new() { ["!#$%&'*+-.^_`|~"] = "" };
         using (var sources = Catalog(options)) Assert.Single(sources.Find("source", "p")!.Headers);
-        options.Headers = new() { ["名"] = "value" };
-        Assert.Throws<InvalidOperationException>(() => Catalog(options));
+        foreach (string name in new[] { "名", "K", "X-K" })
+        {
+            options.Headers = new() { [name] = "value" };
+            Assert.Throws<InvalidOperationException>(() => Catalog(options));
+        }
         options.Url = null!; Assert.Throws<InvalidOperationException>(() => Catalog(options));
     }
 

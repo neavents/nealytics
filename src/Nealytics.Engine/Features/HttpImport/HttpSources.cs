@@ -81,7 +81,7 @@ internal sealed class HttpSources : IDisposable
         {
             string name = header.Key.ToLowerInvariant();
             string value = header.Value;
-            if (name.Length is < 1 or > 128 || !name.All(character => char.IsAsciiLetterOrDigit(character)
+            if (name.Length is < 1 or > 128 || !header.Key.All(character => char.IsAsciiLetterOrDigit(character)
                     || character is '!' or '#' or '$' or '%' or '&' or '\'' or '*' or '+' or '-' or '.' or '^' or '_' or '`' or '|' or '~')
                 || ReservedHeaders.Contains(name) || name.StartsWith("if-", StringComparison.Ordinal)
                 || name.StartsWith("content-", StringComparison.Ordinal) || name.StartsWith("proxy-", StringComparison.Ordinal)

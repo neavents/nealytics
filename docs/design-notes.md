@@ -625,3 +625,14 @@ header text; it is separate from downloaded chunk/control-body budgets. HTTP acc
 strong ETags including an empty quoted tag, while S3 retains its existing stricter validator rule.
 Inspection takes no caller body; all selection comes from the pinned named declaration. This
 prevents an ingestion caller from replacing the operator's endpoint or request credentials.
+
+The HTTP source identity buffer retains its JSON encoding reservation: a legal 1,024-character
+strong ETag containing escaped characters can exceed the writer's unreserved size hint despite
+fitting the final 8-KiB payload bound. The boundary test rejects removal of that reservation.
+EntityTagHeaderValue.TryParse already rejects the wildcard, so a duplicate wildcard comparison
+is unnecessary. Header normalization/order uses an independent two-header HMAC vector; key
+failure and truncated-response tests observe owned storage cleanup directly.
+
+HTTP header token validation inspects the declared spelling before using the normalized name.
+Invariant Unicode case folding maps the Kelvin sign to ASCII k; validating only normalized text
+would silently accept and rename a non-ASCII declaration. Original-token tests cover that case.
