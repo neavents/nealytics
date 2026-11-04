@@ -220,5 +220,5 @@ Durable CSV jobs, S3 CSV framing, Parquet, additional sources and sinks remain d
 After qualified E5, continue the source-expansion group with [named HTTP NDJSON objects](packages/e6-http-import.md)
 on feat/integrations-e6-http-import. The prepared contract uses operator-selected URLs, strong
 conditional ranges and D1 receipts with bounded transport and secret-safe source identities.
-Identity/key lifetime must be resolved before runtime implementation. The adapter is not yet
-implemented or qualified; GCS, further formats, database adapters and sinks remain separate steps.
+Identity uses a configured per-source 32-byte secret key, with explicit restart/rotation fences.
+Runtime implementation and qualification are in progress; GCS, further formats, database adapters and sinks remain separate steps.

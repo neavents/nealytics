@@ -2,8 +2,8 @@
 
 Selected from the continuing source-expansion roadmap after qualified E5, 2026-11-04.
 Category: feat/integrations, based on qualified merge 8a0c2aa.
-Step: feat/integrations-e6-http-import. Status: contract preparation; no HTTP adapter runtime is
-implemented or qualified by this brief. GCS and additional formats remain separate deliveries.
+Step: feat/integrations-e6-http-import. Status: runtime implemented; qualification and mutation investigation are in progress.
+See the [operator contract](../http-import.md). This brief does not declare the adapter qualified. GCS and additional formats remain separate deliveries.
 
 ## Outcome and caller contract
 
@@ -35,11 +35,12 @@ missing validators, unsupported content encoding, redirects and inconsistent met
 object still requires a conditional inspection. The provider must support this explicit contract;
 there is no silent fallback to an unverifiable resumable download.
 
-Snapshot identity must bind the configured resource and representation selection without exposing
-URL/query/header secrets or treating the identifier as authorization. Resolve and test the key,
-rotation and restart lifetime before implementation; do not reuse a public configuration checksum
-as a secret verifier. Source changes and credential/selection changes need an explicit fail-closed
-contract. Confirmed status remains readable even when old source bytes become unavailable.
+Snapshot identity binds configured resource/selection with a per-source 32-byte secret identity
+key supplied as Base64 through deployment secrets. No key file or automatic generation is added.
+Stable settings/key preserve descriptors across restart; URL/header/key changes fence them,
+including credential or signed-URL rotation. The descriptor exposes no raw URL/header secrets or
+public checksum for guessing them, and remains independent of authorization/structural validation.
+Confirmed status stays readable when old source bytes or descriptors become unavailable.
 
 Use NDJSON LF framing and the existing mapping/project/policy path. Fetch at most the D1 chunk
 budget and cut only complete records, with final unterminated lines supported. A confirmed latest

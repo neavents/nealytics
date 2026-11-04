@@ -53,6 +53,15 @@ jobs:
       - name: CSV multiline mapping, prefix receipts and restart checks
         run: python3 scripts/qualify-csv.py --image nealytics-kafka-qualification:local --architecture '${{ matrix.architecture }}' --output 'artifacts/csv/${{ matrix.architecture }}'
 
+      - name: Build the pinned optional HTTP test origin
+        run: docker build --file tests/Fixtures/HttpObjects/Dockerfile --tag nealytics-http-fixture:local .
+
+      - name: HTTP object selection, validators, checkpoint restart and query totals
+        run: python3 scripts/qualify-http-import.py --image nealytics-kafka-qualification:local --architecture '${{ matrix.architecture }}' --output 'artifacts/http/${{ matrix.architecture }}'
+
+      - name: Mapped HTTP objects, validators and checkpoint restart
+        run: python3 scripts/qualify-http-import.py --mapped --image nealytics-kafka-qualification:local --architecture '${{ matrix.architecture }}' --output 'artifacts/mapped-http/${{ matrix.architecture }}'
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -66,3 +75,5 @@ jobs:
             artifacts/s3/${{ matrix.architecture }}
             artifacts/mapped-s3/${{ matrix.architecture }}
             artifacts/csv/${{ matrix.architecture }}
+            artifacts/http/${{ matrix.architecture }}
+            artifacts/mapped-http/${{ matrix.architecture }}
