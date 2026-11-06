@@ -33,6 +33,16 @@ internal sealed class KafkaSecurityBroker : IAsyncDisposable
                 parameters.HostConfig ??= new();
                 parameters.HostConfig.Memory = 1_073_741_824;
                 parameters.HostConfig.NanoCPUs = 2_000_000_000;
+                if (parameters.HostConfig.PortBindings is not null)
+                {
+                    foreach (var bindings in parameters.HostConfig.PortBindings.Values)
+                    {
+                        foreach (var binding in bindings)
+                        {
+                            binding.HostIP = "127.0.0.1";
+                        }
+                    }
+                }
             })
             .WithPortBinding(9092, true)
             .WithPortBinding(9094, true)

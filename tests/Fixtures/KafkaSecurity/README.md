@@ -8,7 +8,7 @@ certificates are made readable to the separately packaged engine. The engine its
 service, identity provider, client SDK or certificate generator.
 
 The listener names ADMIN and CONTROLLER use plaintext inside the isolated fixture environment;
-TLS and MISMATCH use SSL, while AUTH uses SASL_SSL. ADMIN is used for fixture records, topic setup
+TLS and MISMATCH use SSL, while AUTH uses SASL_SSL. Host-side test port bindings use loopback. ADMIN is used for fixture records, topic setup
 and authoritative group-offset inspection. Engine ingestion selects an encrypted listener. The
 MISMATCH certificate is signed by the correct CA but names a different host. The separate wrong
 CA is valid and unrelated, so trust and hostname rejection are tested independently.
