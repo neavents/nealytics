@@ -249,3 +249,11 @@ executable lines/357 branch outcomes, 567 killed GCS/shared mutants and 519 kill
 See the [adapter ledger](packages/e7-gcs-import-adapter-verification.md) and [operator guide](gcs-import.md).
 Remote CI/actual x64 remain owner-deferred; live Google-service verification is unrun. Neither
 full category E nor live-provider qualification is claimed.
+
+## D2: bounded import-job discovery
+
+After locally qualified E7, add [project-scoped job discovery](packages/d2-import-job-discovery.md)
+on feat/developer-operator-tools-d2-import-job-discovery. This read-only operator workflow reuses
+persisted states with bounded keyset pages, existing pinned server authorization and fault fencing.
+Implementation is in progress; retention, deletion, scheduling and reconciliation actions remain
+separate steps. Remote/x64 checks remain owner-deferred, measurements stopped and main untouched.
