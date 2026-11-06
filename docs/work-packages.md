@@ -259,3 +259,11 @@ Local qualification passes 4,233 units, 323 integrations, all 52 changed executa
 branch outcomes, 123 killed mutants and canonical/mapped actual ARM64 NDJSON/job checks. See the
 [evidence ledger](packages/d2-import-job-discovery-verification.md). Retention, deletion, scheduling
 and reconciliation actions remain separate steps. Remote/x64 checks remain owner-deferred, measurements stopped and main untouched.
+
+## E8: Kafka TLS and SASL qualification
+
+Continue the Kafka operational group with [real encrypted broker qualification](packages/e8-kafka-security.md)
+on feat/integrations-e8-kafka-security after D2. Exercise existing TLS/SASL settings and rejection
+behavior with ephemeral secured broker fixtures, preserving mapping, durable offsets and packaged
+io_uring/custom execution. Qualification is in progress; independent source health, poison recovery
+and broader topology remain separate steps. Remote/x64 checks remain owner-deferred.

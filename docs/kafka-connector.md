@@ -133,3 +133,18 @@ The qualified real-broker fixtures use plaintext Kafka 4.1.1 and ClickHouse 25.3
 settings and credential validation have unit coverage; these fixtures do not certify every broker
 security deployment, multi-broker topology or network failure. See the
 [E1 evidence ledger](packages/e1-kafka-verification.md) for exact scope and source revisions.
+
+## Encrypted broker qualification
+
+E8 is extending the real-broker and published-artifact checks to the existing ssl and sasl_ssl
+settings. Its current scope covers private-CA trust, hostname verification, PLAIN, SCRAM-SHA-256
+and SCRAM-SHA-512, together with mapping, committed-offset restart, poison-prefix stops and
+credential/payload redaction. See the [E8 contract](packages/e8-kafka-security.md). Qualification
+is in progress; the E1 plaintext evidence above remains a historical source-specific record.
+
+The test-only secured broker fixture creates fresh signing keys, one-day leaf certificates and
+fixture credentials on each run. Its plaintext administration listener belongs only to the
+isolated setup/offset-inspection path. Engine reads use encrypted listeners with verification
+enabled. Fixture credentials and certificate generation are not engine deployment requirements.
+Source health, operator-controlled poison recovery, vendor-specific authentication, ACL management
+and multi-broker failover remain separate qualification/workflow boundaries.
