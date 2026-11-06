@@ -270,3 +270,11 @@ io_uring/custom execution. Local qualification passes 4,233 units, 348 real-depe
 sources remain unchanged; whole-engine coverage and inherited gaps remain explicit in the
 [evidence ledger](packages/e8-kafka-security-verification.md). Independent source health, poison
 recovery and broader topology remain separate steps. Remote/x64 checks remain owner-deferred.
+
+## D3: project-scoped Kafka source health
+
+After qualified E8, add [observed connector health](packages/d3-kafka-source-health.md) on
+feat/developer-operator-tools-d3-kafka-source-health. A bounded read-only snapshot distinguishes
+assignment, transport/security failure and lifecycle state without probing the broker or changing
+offsets/retries. Implementation is in progress; source repair, additional declarations and active
+probe/lag semantics remain separate. Remote/x64 and benchmarks retain their owner deferrals.

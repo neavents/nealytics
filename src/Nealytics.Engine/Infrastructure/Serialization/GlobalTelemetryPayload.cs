@@ -61,6 +61,7 @@ public sealed class GlobalTelemetryPayload
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(GlobalTelemetryPayload))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.KafkaIngestion.KafkaSourceHealthResponse))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.ImportNdjson.NdjsonImportResponse))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobState))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobResponse))]
