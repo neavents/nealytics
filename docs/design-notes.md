@@ -647,3 +647,12 @@ object path, generation query and generation/metageneration preconditions. This 
 foundation, not a GCS adapter or live Google qualification. No credential discovery/token exchange
 or new executable dependency is added. The following adapter will enforce provider-specific
 metadata, stored encoding, generation selection and exact response ranges before D1 admission.
+
+The GCS adapter keeps generation and metageneration as Int64 internally and writes their public
+JSON fields as decimal strings. Input accepts both strings and integers; opaque descriptors must
+not be rounded by JavaScript clients. Its private identity MAC uses canonical typed numbers and
+excludes rotating HMAC access credentials. Root URI compilation probes IDN canonicalization so
+malformed Unicode hosts fail with the fixed startup diagnostic before any private key is decoded.
+The shared ObjectPathEncoding is the existing S3 encoder moved without algorithm changes; both
+S3 and GCS mutation scopes retain that responsibility. The existing ranged scopes all relocate
+with identical source fragments rather than silently dropping changed registration blocks.

@@ -2,8 +2,9 @@
 
 Selected 2026-11-06 from the remaining object-source group. Category: feat/integrations.
 Step: feat/integrations-e7-gcs-import. Base: local E6 merge 2278bf46013ef1687732b70a02ebd2f8ea7a408a.
-Status: signing foundation locally verified; GCS declarations/client/jobs remain in progress.
-No GCS routes or provider qualification yet. See the [foundation ledger](e7-gcs-import-verification.md).
+Status: optional GCS runtime implemented; adapter qualification is in progress.
+See the [foundation ledger](e7-gcs-import-verification.md) and [operator contract](../gcs-import.md).
+The runtime is not yet declared qualified; live Google-service verification remains unrun.
 Remote CI/x64 remain deferred under the owner's 2026-11-06 instruction. Do not block local work
 or describe those checks as passed. Main and benchmarks remain untouched.
 
@@ -76,3 +77,13 @@ header duplication, unsupported encoding/transcoding, ranges/EOF, Unicode paths,
 transport deadlines/caller cancellation, resource cleanup, changed/deleted generations, restart,
 confirmed receipts and uncertain admission. Run focused checks during editing and broad checks
 at a stable adapter milestone. Preserve moved S3 mutation scope and record every deferred gate.
+
+## Adapter implementation checkpoint
+
+The runtime now includes named source validation, owned private descriptor keys, strict provider
+metadata, generation/metageneration preconditions, identity encoding and exact conditional ranges,
+D1 checkpoint composition and optional project-pinned routes. Generation fields serialize as
+exact decimal strings; requests also accept integer JSON values. Source/generated serialization,
+existing caller contracts, backend defaults and persistent formats are retained. Literal path
+encoding is shared with S3, and all 125 existing ranged mutation responsibilities relocate with
+identical fragments. Qualification is in progress; no native GCS or live-provider pass is claimed.
