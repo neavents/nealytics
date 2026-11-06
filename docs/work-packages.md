@@ -265,5 +265,8 @@ and reconciliation actions remain separate steps. Remote/x64 checks remain owner
 Continue the Kafka operational group with [real encrypted broker qualification](packages/e8-kafka-security.md)
 on feat/integrations-e8-kafka-security after D2. Exercise existing TLS/SASL settings and rejection
 behavior with ephemeral secured broker fixtures, preserving mapping, durable offsets and packaged
-io_uring/custom execution. Qualification is in progress; independent source health, poison recovery
-and broader topology remain separate steps. Remote/x64 checks remain owner-deferred.
+io_uring/custom execution. Local qualification passes 4,233 units, 348 real-dependency integrations,
+185 killed Kafka mutants and thirteen published actual ARM64 scenarios. Engine/native/packaging
+sources remain unchanged; whole-engine coverage and inherited gaps remain explicit in the
+[evidence ledger](packages/e8-kafka-security-verification.md). Independent source health, poison
+recovery and broader topology remain separate steps. Remote/x64 checks remain owner-deferred.

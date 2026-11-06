@@ -9,7 +9,7 @@ category E and the broader product roadmap remain open. Hosting is outside curre
 | Capability | Qualified scope | Important boundary |
 | --- | --- | --- |
 | Events ingestion | Existing track/beacon contracts, WAL persistence, optional custom dispatcher and Linux io_uring | Backend defaults stay unchanged; no current speed claims |
-| Kafka | One configured project/topic/group; manual offsets after durable handoff | At-least-once replay; poison/failure stops the host; broader topology/security qualification remains |
+| Kafka | One configured project/topic/group; manual durable offsets; real TLS and PLAIN/SCRAM over TLS qualification | At-least-once replay; poison/failure stops the host; source health, repair, ACL/vendor and broader topology work remains |
 | File upload | Streamed UTF-8 NDJSON and headered CSV, accepted-prefix receipts and bounded source mapping | CSV checkpoints, object-store CSV, Parquet and automatic source retry are separate |
 | Durable import progress | Caller-driven chunk jobs, persisted latest receipt, single-job status, project-scoped paginated discovery and contract fencing | Uncertain admissions require reconciliation; no automatic resolution, scheduling or retention |
 | S3 objects | Named project-pinned sources, signed inspection/ranges, version/ETag fencing, bounded NDJSON chunks and checkpoint retries | No scans, notifications, credential discovery/refresh or other formats |
@@ -28,13 +28,18 @@ HTTP/S3 mutation detects all executable mutants. Actual x64 and remote CI are de
 owner on 2026-11-06; local development continues. See the [E6 ledger](packages/e6-http-import-verification.md)
 and [HTTP guide](http-import.md). This is local qualification, with the platform deferral retained explicitly.
 
+E8 secures the existing Kafka qualification with all four encrypted settings, explicit certificate/
+credential rejection, committed-offset crash recovery and poison-prefix fencing. All 25 new
+integration cases and thirteen actual ARM64 published scenarios pass; remote/x64 remain deferred.
+See the [E8 ledger](packages/e8-kafka-security-verification.md).
+
 ## Remaining integration groups
 
 | Group | Separate implementation slices | Acceptance boundary |
 | --- | --- | --- |
 | Additional file formats | CSV checkpoint/object-store framing; Parquet separately | Explicit schema mapping, bounded decoding and format-specific accepted-prefix/checkpoint rules |
 | Object-source breadth | Live GCS-service qualification, alternate authentication, further formats; retain deferred HTTP/GCS platform checks | Credentials, immutable validators, exact range semantics, redirect/endpoint policy and real protocol qualification per adapter |
-| Kafka operational breadth | Secured broker fixtures, independent source health, operator-controlled poison recovery, additional topic/group declarations | Resource/assignment limits and replay semantics must stay explicit |
+| Kafka operational breadth | Independent source health, operator-controlled poison recovery, additional topic/group declarations and broader ACL/vendor/topology qualification | Resource/assignment limits and replay semantics must stay explicit |
 | Database changes | One PostgreSQL or MySQL snapshot/CDC workflow; DynamoDB separately | Snapshot-to-stream boundary, offsets, deletes/schema changes and restart semantics |
 | Exports and sinks | One bounded S3 export, then Kafka/GCS separately | Stable output manifests/identities, retry behavior and partial-publication handling |
 | Client integrations | Optional query clients, BI protocol adapters and scoped read-only MCP | Authentication, parameter/schema discovery and query budgets; no mandatory client service |

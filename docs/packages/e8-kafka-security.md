@@ -2,7 +2,7 @@
 
 Selected from the remaining Kafka operational group, 2026-11-06. Branch:
 feat/integrations-e8-kafka-security; base 1c1a83537108afb3362745b1fc45d1c47bd5b74a.
-Status: implementation and qualification in progress. Main stays untouched; no benchmarks.
+Status: locally qualified; see the [evidence ledger](e8-kafka-security-verification.md). Main stays untouched; no benchmarks.
 
 Outcome: qualify the existing single-source Kafka connector against real TLS and SASL/TLS
 brokers, including PLAIN, SCRAM-SHA-256 and SCRAM-SHA-512. Preserve certificate-chain and
