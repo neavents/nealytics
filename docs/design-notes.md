@@ -595,3 +595,44 @@ work was removed: every successfully framed first record has already resolved it
 Field-boundary reuse also removes the duplicate scanner's redundant closing-quote bounds and its
 mutated nonprogress loops. Preliminary/failed qualification attempts remain distinct from final
 source evidence; no mutation threshold or maintained responsibility was reduced.
+
+## E6 HTTP resource identity and shared transport
+
+HTTP exports can place selection or credential material in their URL query and headers. Each
+source therefore owns a mandatory 32-byte secret identity key from deployment configuration.
+A domain-separated keyed digest binds canonical URL and sorted normalized headers; a second
+keyed digest binds that selection to the opaque ETag/length. Descriptors contain only the latter
+identifier and representation metadata. Structural validation and project authorization remain
+independent. Fixed-time identifier comparison does not turn SourceId into an authorization token.
+
+There is no new key file or hidden generation policy. Identical settings/key preserve identity
+across restart; resource/header/key rotation fences old snapshots. That deliberate fence covers
+credential and signed-URL rotation too, so transparent refresh remains outside this package.
+Normal D1 status remains available and an expired old representation cannot be reconstructed.
+Startup copies credentials/headers, clears owned binary keys on failure/disposal and returns
+serialized secret-bearing buffers cleared. The process configuration still owns immutable secret
+strings; deployments must protect their secret configuration as for existing credentials.
+
+S3 and HTTP reuse the concrete socket policy, exact bounded body reader, pooled chunk owner,
+NDJSON chunk boundary, authenticated JSON control reader and confirmed-chunk matching rule.
+Signing/version rules and resource selection remain provider-specific. No generic connector
+framework or mandatory dependency is introduced. The extra helpers do not affect ordinary
+track/beacon requests, and D1 manifest/WAL formats remain unchanged. Source-specific gates and
+existing global/import budgets bound concurrency and preserve normal ingestion availability.
+
+The configuration digest budget accounts for JSON escaping of both a maximal URL and aggregate
+header text; it is separate from downloaded chunk/control-body budgets. HTTP accepts canonical
+strong ETags including an empty quoted tag, while S3 retains its existing stricter validator rule.
+Inspection takes no caller body; all selection comes from the pinned named declaration. This
+prevents an ingestion caller from replacing the operator's endpoint or request credentials.
+
+The HTTP source identity buffer retains its JSON encoding reservation: a legal 1,024-character
+strong ETag containing escaped characters can exceed the writer's unreserved size hint despite
+fitting the final 8-KiB payload bound. The boundary test rejects removal of that reservation.
+EntityTagHeaderValue.TryParse already rejects the wildcard, so a duplicate wildcard comparison
+is unnecessary. Header normalization/order uses an independent two-header HMAC vector; key
+failure and truncated-response tests observe owned storage cleanup directly.
+
+HTTP header token validation inspects the declared spelling before using the normalized name.
+Invariant Unicode case folding maps the Kelvin sign to ASCII k; validating only normalized text
+would silently accept and rename a non-ASCII declaration. Original-token tests cover that case.

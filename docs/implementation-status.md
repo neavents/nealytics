@@ -1,5 +1,14 @@
 # Implementation evidence
 
+E6 named HTTP object import is implemented on feat/integrations-e6-http-import at 118da51.
+Local qualification passes 3,933 unit cases, all 319 real-dependency integration cases and all nine
+published actual ARM64 connector checks. Same-source coverage covers all 517 changed executable
+lines and 303 branch outcomes. HTTP/S3 mutation detects all executable mutants. Actual x64 and remote CI are deferred by the
+owner on 2026-11-06 because GitHub access could not be restored.
+See the [E6 ledger](packages/e6-http-import-verification.md) and [operator guide](http-import.md).
+Local implementation is qualified; deferred platform checks and category E remain open.
+Main remains untouched and measurements remain stopped.
+
 E5 headered CSV upload is implemented and functionally qualified. CSV-only or shared import hosts
 support literal column mappings, strict UTF-8, quoted multiline fields and bounded accepted-prefix
 receipts through existing policy/sanitization/WAL contracts. The milestone passes 3,723 local unit

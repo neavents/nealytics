@@ -1,6 +1,6 @@
 # Self-hosted integration delivery status
 
-Snapshot: 2026-11-04. This checklist uses the capabilities in the owner's supplied Tinybird
+Snapshot: 2026-11-06. This checklist uses the capabilities in the owner's supplied Tinybird
 screenshots as planning input. Each delivered entry has a bounded contract and its own evidence;
 category E and the broader product roadmap remain open. Hosting is outside current scope.
 
@@ -19,12 +19,18 @@ Use the [delivery index](work-packages.md), [CSV guide](csv-import.md), [S3 guid
 [Kafka guide](kafka-connector.md), [NDJSON guide](ndjson-import.md),
 [mapping guide](source-mapping.md) and [job contract](import-jobs.md) for precise scopes.
 
+E6 named HTTP NDJSON runtime is implemented with strong-validator ranges, private keyed snapshots
+and persisted D1 receipts. Local unit/integration/coverage and all actual ARM64 checks pass;
+HTTP/S3 mutation detects all executable mutants. Actual x64 and remote CI are deferred by the
+owner on 2026-11-06; local development continues. See the [E6 ledger](packages/e6-http-import-verification.md)
+and [HTTP guide](http-import.md). This is local qualification, with the platform deferral retained explicitly.
+
 ## Remaining integration groups
 
 | Group | Separate implementation slices | Acceptance boundary |
 | --- | --- | --- |
 | Additional file formats | CSV checkpoint/object-store framing; Parquet separately | Explicit schema mapping, bounded decoding and format-specific accepted-prefix/checkpoint rules |
-| Additional object/HTTP sources | GCS; then named operator-controlled HTTP sources | Credentials, immutable validators, exact range semantics, redirect/endpoint policy and real protocol qualification per adapter |
+| Additional object/HTTP sources | GCS; retain deferred HTTP platform checks | Credentials, immutable validators, exact range semantics, redirect/endpoint policy and real protocol qualification per adapter |
 | Kafka operational breadth | Secured broker fixtures, independent source health, operator-controlled poison recovery, additional topic/group declarations | Resource/assignment limits and replay semantics must stay explicit |
 | Database changes | One PostgreSQL or MySQL snapshot/CDC workflow; DynamoDB separately | Snapshot-to-stream boundary, offsets, deletes/schema changes and restart semantics |
 | Exports and sinks | One bounded S3 export, then Kafka/GCS separately | Stable output manifests/identities, retry behavior and partial-publication handling |
@@ -33,8 +39,8 @@ Use the [delivery index](work-packages.md), [CSV guide](csv-import.md), [S3 guid
 CSV upload is qualified with an explicit header, strict UTF-8, quoted commas/quotes/newlines,
 literal source bindings and bounded accepted-prefix ingestion. Object-store CSV framing and durable
 cross-chunk CSV resume still need separate header/record-state contracts; S3's NDJSON LF framing
-cannot be reused for quoted multiline CSV unchanged. Named HTTP sources and GCS remain the next
-source-expansion group; they need provider-specific validators, credentials and transport tests.
+cannot be reused for quoted multiline CSV unchanged. Named HTTP qualification and GCS remain in the
+source-expansion group, with explicit provider-specific validators, credentials and transport tests.
 
 ## Operator prerequisites that stay in D
 

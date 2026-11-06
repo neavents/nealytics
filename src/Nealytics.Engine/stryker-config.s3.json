@@ -21,9 +21,14 @@
     "mutate": [
       "Features/S3Import/*.cs",
       "Infrastructure/Configuration/S3SourceOptions.cs",
-      "Program.cs{12104..12345}",
-      "Program.cs{18009..18061}",
-      "Infrastructure/Configuration/TelemetryEngineOptions.cs{7653..7715}"
+      "Program.cs{12409..12650}",
+      "Program.cs{18371..18423}",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs{7720..7782}",
+      "Infrastructure/Networking/ObjectSourceChunk.cs",
+      "Infrastructure/Networking/ObjectSourceTransport.cs",
+      "Features/ImportJobs/ObjectImportControl.cs",
+      "Features/ImportNdjson/NdjsonChunkBoundary.cs",
+      "Features/ImportJobs/ImportJobState.cs{568..868}"
     ]
   }
 }

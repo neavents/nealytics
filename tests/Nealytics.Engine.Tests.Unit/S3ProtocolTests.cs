@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Nealytics.Engine.Features.S3Import;
+using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Infrastructure.Serialization;
 
 namespace Nealytics.Engine.Tests.Unit;
@@ -100,7 +101,7 @@ public sealed class S3ProtocolTests
     [InlineData("\n\n", true, 1, 1)]
     public void FramingRetainsOriginalBytesAndRespectsRecordAndSourceBoundaries(string body, bool final, int records, int expected)
     {
-        Assert.Equal(expected, S3ChunkBoundary.Length(Encoding.UTF8.GetBytes(body), final, records));
+        Assert.Equal(expected, NdjsonChunkBoundary.Length(Encoding.UTF8.GetBytes(body), final, records));
     }
 
     [Theory]
