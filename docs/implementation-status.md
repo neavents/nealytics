@@ -1,5 +1,14 @@
 # Implementation evidence
 
+D2 import-job discovery is locally qualified at production e44d9d1. Existing pinned server keys
+can list only their own project through bounded UUID keyset pages; immutable public receipts,
+fault fencing and restart uncertainty are preserved without provider calls or persistent-format
+changes. All 4,233 unit cases and 323 real-dependency integrations pass, with complete changed
+coverage (52 executable lines/34 branch outcomes), 123 killed mutants, canonical/mapped actual
+ARM64 published NDJSON/job checks and a zero-warning/error build. See the
+[D2 ledger](packages/d2-import-job-discovery-verification.md) and [job guide](import-jobs.md).
+Remote CI/actual x64 remain owner-deferred; broader D/E and hosted F scopes remain open.
+
 E7 generation-pinned GCS NDJSON imports are locally qualified at production ced3b09. Named,
 project-pinned sources use explicit HMAC interoperability credentials, private keyed descriptors
 and conditional generation/metageneration ranges through existing durable checkpoints. All 4,182

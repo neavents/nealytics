@@ -255,5 +255,7 @@ full category E nor live-provider qualification is claimed.
 After locally qualified E7, add [project-scoped job discovery](packages/d2-import-job-discovery.md)
 on feat/developer-operator-tools-d2-import-job-discovery. This read-only operator workflow reuses
 persisted states with bounded keyset pages, existing pinned server authorization and fault fencing.
-Implementation is in progress; retention, deletion, scheduling and reconciliation actions remain
-separate steps. Remote/x64 checks remain owner-deferred, measurements stopped and main untouched.
+Local qualification passes 4,233 units, 323 integrations, all 52 changed executable lines/34
+branch outcomes, 123 killed mutants and canonical/mapped actual ARM64 NDJSON/job checks. See the
+[evidence ledger](packages/d2-import-job-discovery-verification.md). Retention, deletion, scheduling
+and reconciliation actions remain separate steps. Remote/x64 checks remain owner-deferred, measurements stopped and main untouched.
