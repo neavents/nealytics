@@ -26,7 +26,7 @@ internal sealed class GcsSource : IDisposable
         _key = ownedKey;
         try
         {
-            using WalRecordBuffer buffer = new(32_768, reserveForEncoding: true);
+            using WalRecordBuffer buffer = new(32_768);
             using (Utf8JsonWriter writer = new(buffer))
             {
                 writer.WriteStartArray();

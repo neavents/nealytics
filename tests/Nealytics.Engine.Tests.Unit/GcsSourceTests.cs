@@ -109,6 +109,8 @@ public sealed class GcsSourceTests
     [InlineData("project", 257, false)]
     [InlineData("access", 128, true)]
     [InlineData("access", 129, false)]
+    [InlineData("secret", 0, false)]
+    [InlineData("secret", 1, true)]
     [InlineData("secret", 256, true)]
     [InlineData("secret", 257, false)]
     [InlineData("prefix", 1024, true)]
@@ -190,6 +192,8 @@ public sealed class GcsSourceTests
 
     [Theory]
     [InlineData("abc", true)]
+    [InlineData("z09", true)]
+    [InlineData("1.a.3.4", true)]
     [InlineData("123", true)]
     [InlineData("a_b", true)]
     [InlineData("a.b.c", true)]
@@ -303,6 +307,47 @@ public sealed class GcsSourceTests
         Assert.Throws<InvalidOperationException>(() => new GcsSources(options, new ProjectCatalog(options,
             ProjectContext.Compile("p", options)), value => { var key = Convert.FromBase64String(value!); keys.Add(key); return key; }));
         Assert.All(Assert.Single(keys), value => Assert.Equal(0, value));
+    }
+
+    [Fact]
+    public void StructuralValidationRemainsIndependentOfACorrectPrivateMac()
+    {
+        var options = Options(); options.Prefix = "private/";
+        using var catalog = Catalog(options); var source = catalog.Find("source", "p")!;
+        foreach (var snapshot in new[]
+        {
+            Snapshot(source, 7, "outside/key"), Snapshot(source, 7, "private/key", generation: 0),
+            Snapshot(source, 7, "private/key", metageneration: 0), Snapshot(source, -1, "private/key"),
+            Snapshot(source, source.MaxObjectBytes + 1, "private/key"), Snapshot(source, 7, "private/key", tag: "W/\"tag\"")
+        }) Assert.False(snapshot.IsValid(source));
+    }
+
+    [Fact]
+    public void CatalogDisposalClearsAllOwnedKeysAndInvalidatesEveryCompiledSource()
+    {
+        var other = Options(); other.Name = "other";
+        var settings = new TelemetryEngineOptions { EnableNdjsonImport = true, EnableImportJobs = true, GcsSources = [Options(), other] };
+        List<byte[]> owned = [];
+        using var catalog = new GcsSources(settings, new ProjectCatalog(settings, ProjectContext.Compile("p", settings)), value =>
+        {
+            byte[] key = Convert.FromBase64String(value!); owned.Add(key); return key;
+        });
+        var sources = new[] { catalog.Find("source", "p")!, catalog.Find("other", "p")! };
+        catalog.Dispose(); catalog.Dispose(); Assert.Equal(2, owned.Count);
+        Assert.All(owned, key => Assert.All(key, value => Assert.Equal(0, value)));
+        Assert.All(sources, source => Assert.Throws<ObjectDisposedException>(() => source.Identity("key", 17, 3, "\"tag\"", 7)));
+    }
+
+    [Fact]
+    public void MaximalEscapedConfigurationFitsWithoutAnExtraEncodingReservation()
+    {
+        var options = Options(); options.Name = new string('n', 64); options.ProjectId = new string('&', 256);
+        options.Prefix = new string('&', 1024); options.SecretKey = "~";
+        options.Endpoint = "https://" + string.Join('.', Enumerable.Repeat(new string('é', 10), 5));
+        options.Bucket = new string('a', 63) + "." + new string('b', 63) + "." + new string('c', 63) + "." + new string('d', 30);
+        using var catalog = Catalog(options); var source = catalog.Find(options.Name, options.ProjectId)!;
+        Assert.True(Snapshot(source, 7, options.Prefix).IsValid(source));
+        Assert.Equal("~", source.SecretKey);
     }
 
     [Fact]

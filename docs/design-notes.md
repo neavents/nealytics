@@ -656,3 +656,11 @@ malformed Unicode hosts fail with the fixed startup diagnostic before any privat
 The shared ObjectPathEncoding is the existing S3 encoder moved without algorithm changes; both
 S3 and GCS mutation scopes retain that responsibility. The existing ranged scopes all relocate
 with identical source fragments rather than silently dropping changed registration blocks.
+
+GCS structural validation is asserted independently of descriptor integrity: tests compute valid
+private MACs for invalid prefixes/generations/metadata and still require rejection. Catalogue
+shutdown checks every owned key and invalidates every compiled source, rather than only testing
+direct source disposal. The bounded 32-KiB static configuration writer does not need extra JSON
+encoding reservation; the maximal legal escaped configuration fits directly. The snapshot writer
+retains its separate reservation for worst-case escaped object names and ETags. Initial mutation
+survivors also drove inclusive secret/bucket alphabet and mixed numeric-domain component tests.
