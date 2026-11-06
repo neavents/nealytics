@@ -2,8 +2,8 @@
 
 Selected from the continuing source-expansion roadmap after qualified E5, 2026-11-04.
 Category: feat/integrations, based on qualified merge 8a0c2aa.
-Step: feat/integrations-e6-http-import. Status: runtime implemented; qualification and mutation investigation are in progress.
-See the [operator contract](../http-import.md). This brief does not declare the adapter qualified. GCS and additional formats remain separate deliveries.
+Step: feat/integrations-e6-http-import. Status: runtime locally qualified; remote CI/x64 checks are deferred by the owner, 2026-11-06.
+See the [operator contract](../http-import.md). See the [qualification ledger](e6-http-import-verification.md) for passed and deferred gates. GCS and additional formats remain separate deliveries.
 
 ## Outcome and caller contract
 

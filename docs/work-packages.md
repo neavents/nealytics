@@ -221,4 +221,11 @@ After qualified E5, continue the source-expansion group with [named HTTP NDJSON 
 on feat/integrations-e6-http-import. The prepared contract uses operator-selected URLs, strong
 conditional ranges and D1 receipts with bounded transport and secret-safe source identities.
 Identity uses a configured per-source 32-byte secret key, with explicit restart/rotation fences.
-Runtime implementation and qualification are in progress; GCS, further formats, database adapters and sinks remain separate steps.
+Local runtime implementation is qualified; remote/x64 checks are deferred by the owner. GCS,
+further formats, database adapters and sinks remain separate steps.
+
+E6 runtime is implemented at 118da51. All 3,933 local units, 319 real-dependency integrations,
+517 changed executable lines/303 branch outcomes and nine actual ARM64 published connector
+checks pass. HTTP/S3 mutation detects all executable mutants; the deadline assertion recheck also
+passes without timeout. See the [E6 ledger](packages/e6-http-import-verification.md). Actual x64 and
+remote CI are deferred by the owner on 2026-11-06; development continues locally. No main integration.

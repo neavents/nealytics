@@ -1,7 +1,8 @@
 # Checkpointed named HTTP imports
 
-Implementation and qualification are in progress on feat/integrations-e6-http-import. This guide
-records the implemented contract; it does not declare the package qualified.
+Implemented and locally qualified on feat/integrations-e6-http-import. Actual ARM64 checks pass;
+remote CI and actual x64 checks are deferred by the owner on 2026-11-06. See the
+[qualification ledger](packages/e6-http-import-verification.md) for exact evidence and limits.
 
 ## Configure the source
 

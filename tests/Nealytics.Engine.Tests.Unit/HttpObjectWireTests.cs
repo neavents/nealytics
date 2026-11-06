@@ -51,8 +51,9 @@ public sealed class HttpObjectWireTests
             options.Url = server.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single() + "/object";
             using var catalog = HttpObjectTestSupport.Catalog(options); var source = catalog.Find("source", "p")!;
             using var client = new HttpObjectClient(new ImportJobLimits(8, 16), new NdjsonImportLimits(16, 2, 1));
+            using var safeguard = new CancellationTokenSource(TimeSpan.FromSeconds(3));
             var error = await Assert.ThrowsAsync<HttpImportException>(() => client.ReadChunkAsync(source,
-                HttpObjectTestSupport.Snapshot(source, 4), 0, null, default));
+                HttpObjectTestSupport.Snapshot(source, 4), 0, null, safeguard.Token));
             Assert.Equal(code, error.Error); Assert.Equal(fault == "deadline" ? 504 : 502, error.StatusCode);
         }
         finally { await server.StopAsync(); }
