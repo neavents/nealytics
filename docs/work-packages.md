@@ -241,4 +241,11 @@ Remote/x64 gates remain deferred; actual local tests, coverage and mutation cont
 E7's signing foundation is locally verified at 83113c9: 847 focused cases, four real-dependency
 S3 regressions, complete 49-line/six-branch changed coverage, 519 killed mutants and canonical/
 mapped published ARM64 S3 checks. See the [foundation ledger](packages/e7-gcs-import-verification.md).
-Named GCS declarations, provider-specific ranges and checkpoint composition remain in progress.
+The adapter milestone below now adds named declarations, conditional ranges and checkpoint composition.
+
+The GCS adapter is locally qualified at production ced3b09: 4,182 full unit cases, 323 full
+real-dependency integrations, all eleven actual ARM64 published connector checks, all 557 changed
+executable lines/357 branch outcomes, 567 killed GCS/shared mutants and 519 killed S3/shared mutants.
+See the [adapter ledger](packages/e7-gcs-import-adapter-verification.md) and [operator guide](gcs-import.md).
+Remote CI/actual x64 remain owner-deferred; live Google-service verification is unrun. Neither
+full category E nor live-provider qualification is claimed.

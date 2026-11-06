@@ -13,11 +13,14 @@ category E and the broader product roadmap remain open. Hosting is outside curre
 | File upload | Streamed UTF-8 NDJSON and headered CSV, accepted-prefix receipts and bounded source mapping | CSV checkpoints, object-store CSV, Parquet and automatic source retry are separate |
 | Durable import progress | Caller-driven chunk jobs, persisted latest receipt, status and contract fencing | Uncertain admissions require reconciliation; no automatic resolution, scheduling or retention |
 | S3 objects | Named project-pinned sources, signed inspection/ranges, version/ETag fencing, bounded NDJSON chunks and checkpoint retries | No scans, notifications, credential discovery/refresh or other formats |
+| HTTP objects | Named fixed HTTP NDJSON sources, private keyed snapshots, exact strong-validator ranges and D1 receipts | No arbitrary request URLs, redirects, credential discovery, scans or schedules; x64/remote checks deferred |
+| GCS objects | Named XML HMAC sources, private descriptors, retained generations, metadata fences and bounded NDJSON checkpoint retries | Local protocol/storage/ARM64 qualification; live Google-service and deferred x64/remote checks remain unrun |
 | Custom source declarations | Nested JSON bindings, defaults, dimensions/measures and existing policy validation | No arbitrary scripts, generated identities/times or externally supplied internal delivery identities |
 
 Use the [delivery index](work-packages.md), [CSV guide](csv-import.md), [S3 guide](s3-import.md),
 [Kafka guide](kafka-connector.md), [NDJSON guide](ndjson-import.md),
-[mapping guide](source-mapping.md) and [job contract](import-jobs.md) for precise scopes.
+[mapping guide](source-mapping.md), [GCS guide](gcs-import.md), [HTTP guide](http-import.md)
+and [job contract](import-jobs.md) for precise scopes.
 
 E6 named HTTP NDJSON runtime is implemented with strong-validator ranges, private keyed snapshots
 and persisted D1 receipts. Local unit/integration/coverage and all actual ARM64 checks pass;
@@ -30,7 +33,7 @@ and [HTTP guide](http-import.md). This is local qualification, with the platform
 | Group | Separate implementation slices | Acceptance boundary |
 | --- | --- | --- |
 | Additional file formats | CSV checkpoint/object-store framing; Parquet separately | Explicit schema mapping, bounded decoding and format-specific accepted-prefix/checkpoint rules |
-| Additional object/HTTP sources | GCS; retain deferred HTTP platform checks | Credentials, immutable validators, exact range semantics, redirect/endpoint policy and real protocol qualification per adapter |
+| Object-source breadth | Live GCS-service qualification, alternate authentication, further formats; retain deferred HTTP/GCS platform checks | Credentials, immutable validators, exact range semantics, redirect/endpoint policy and real protocol qualification per adapter |
 | Kafka operational breadth | Secured broker fixtures, independent source health, operator-controlled poison recovery, additional topic/group declarations | Resource/assignment limits and replay semantics must stay explicit |
 | Database changes | One PostgreSQL or MySQL snapshot/CDC workflow; DynamoDB separately | Snapshot-to-stream boundary, offsets, deletes/schema changes and restart semantics |
 | Exports and sinks | One bounded S3 export, then Kafka/GCS separately | Stable output manifests/identities, retry behavior and partial-publication handling |
@@ -39,8 +42,9 @@ and [HTTP guide](http-import.md). This is local qualification, with the platform
 CSV upload is qualified with an explicit header, strict UTF-8, quoted commas/quotes/newlines,
 literal source bindings and bounded accepted-prefix ingestion. Object-store CSV framing and durable
 cross-chunk CSV resume still need separate header/record-state contracts; S3's NDJSON LF framing
-cannot be reused for quoted multiline CSV unchanged. Named HTTP qualification and GCS remain in the
-source-expansion group, with explicit provider-specific validators, credentials and transport tests.
+cannot be reused for quoted multiline CSV unchanged. Named HTTP and generation-pinned GCS imports
+are now locally qualified. Credential discovery/refresh, alternate authentication, further formats
+and provider/platform qualification remain distinct source-expansion steps.
 
 ## Operator prerequisites that stay in D
 

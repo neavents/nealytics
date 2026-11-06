@@ -1,6 +1,7 @@
 # Generation-pinned GCS NDJSON imports
 
-Runtime implemented on feat/integrations-e7-gcs-import; qualification is in progress.
+Locally qualified on feat/integrations-e7-gcs-import; see the
+[adapter evidence](packages/e7-gcs-import-adapter-verification.md).
 This guide specifies the implemented contract, not a live Google-service certification.
 Remote CI/x64 remain deferred by the owner's 2026-11-06 instruction. Benchmarks remain stopped.
 

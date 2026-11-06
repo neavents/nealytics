@@ -24,6 +24,7 @@ public sealed class GcsObjectClientTests
         Assert.Equal(HttpMethod.Head, request.Method); Assert.Equal(GcsObjectAddress.Create(source, "prefix/file.ndjson", null), request.RequestUri);
         Assert.StartsWith("AWS4-HMAC-SHA256 Credential=GOOGTESTACCESS/20130524/auto/s3/aws4_request,",
             Assert.Single(request.Headers.GetValues("Authorization")));
+        Assert.False(request.Headers.Contains("x-amz-security-token"));
         Assert.Equal("identity", Assert.Single(request.Headers.AcceptEncoding).Value);
         Assert.Null(request.Headers.Range); Assert.Empty(request.Headers.IfMatch);
         Assert.True(stream.Disposed); Assert.Equal(0, stream.Reads);

@@ -2,9 +2,9 @@
 
 Selected 2026-11-06 from the remaining object-source group. Category: feat/integrations.
 Step: feat/integrations-e7-gcs-import. Base: local E6 merge 2278bf46013ef1687732b70a02ebd2f8ea7a408a.
-Status: optional GCS runtime implemented; adapter qualification is in progress.
+Status: optional GCS runtime locally qualified; remote/x64 and live-provider checks remain unrun.
 See the [foundation ledger](e7-gcs-import-verification.md) and [operator contract](../gcs-import.md).
-The runtime is not yet declared qualified; live Google-service verification remains unrun.
+See the [adapter evidence](e7-gcs-import-adapter-verification.md) for the local qualification.
 Remote CI/x64 remain deferred under the owner's 2026-11-06 instruction. Do not block local work
 or describe those checks as passed. Main and benchmarks remain untouched.
 
@@ -86,4 +86,4 @@ D1 checkpoint composition and optional project-pinned routes. Generation fields 
 exact decimal strings; requests also accept integer JSON values. Source/generated serialization,
 existing caller contracts, backend defaults and persistent formats are retained. Literal path
 encoding is shared with S3, and all 125 existing ranged mutation responsibilities relocate with
-identical fragments. Qualification is in progress; no native GCS or live-provider pass is claimed.
+identical fragments. Local ARM64 published qualification passes; live-provider verification is unrun.
