@@ -1,5 +1,14 @@
 # Implementation evidence
 
+E8 real Kafka security is locally qualified: TLS plus PLAIN/SCRAM-SHA-256/SCRAM-SHA-512 over TLS,
+explicit trust/hostname/password rejection and encrypted offset/crash/poison behavior. All 4,233
+units, 348 real-dependency integrations, 185 Kafka mutants and thirteen published actual ARM64
+scenarios pass, with a zero-warning/error build. E8 changes qualification tooling and evidence;
+engine/native/packaging trees remain unchanged. Whole maintained coverage stays 15,185/15,707
+lines and 6,179/6,553 branches, with inherited 522-line/374-branch gaps. See the
+[E8 ledger](packages/e8-kafka-security-verification.md) and [Kafka guide](kafka-connector.md).
+Remote/x64 remain owner-deferred, Archy unavailable, measurements stopped and main untouched.
+
 D2 import-job discovery is locally qualified at production e44d9d1. Existing pinned server keys
 can list only their own project through bounded UUID keyset pages; immutable public receipts,
 fault fencing and restart uncertainty are preserved without provider calls or persistent-format
