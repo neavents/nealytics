@@ -62,6 +62,15 @@ jobs:
       - name: Mapped HTTP objects, validators and checkpoint restart
         run: python3 scripts/qualify-http-import.py --mapped --image nealytics-kafka-qualification:local --architecture '${{ matrix.architecture }}' --output 'artifacts/mapped-http/${{ matrix.architecture }}'
 
+      - name: Build the pinned optional GCS protocol fixture
+        run: docker build --file tests/Fixtures/GcsObjects/Dockerfile --tag nealytics-gcs-fixture:local .
+
+      - name: GCS generations, metadata fences and checkpoint restart
+        run: python3 scripts/qualify-gcs.py --image nealytics-kafka-qualification:local --architecture '${{ matrix.architecture }}' --output 'artifacts/gcs/${{ matrix.architecture }}'
+
+      - name: Mapped GCS generations and checkpoint restart
+        run: python3 scripts/qualify-gcs.py --mapped --image nealytics-kafka-qualification:local --architecture '${{ matrix.architecture }}' --output 'artifacts/mapped-gcs/${{ matrix.architecture }}'
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
@@ -77,3 +86,5 @@ jobs:
             artifacts/csv/${{ matrix.architecture }}
             artifacts/http/${{ matrix.architecture }}
             artifacts/mapped-http/${{ matrix.architecture }}
+            artifacts/gcs/${{ matrix.architecture }}
+            artifacts/mapped-gcs/${{ matrix.architecture }}

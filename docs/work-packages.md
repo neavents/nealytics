@@ -229,3 +229,23 @@ E6 runtime is implemented at 118da51. All 3,933 local units, 319 real-dependency
 checks pass. HTTP/S3 mutation detects all executable mutants; the deadline assertion recheck also
 passes without timeout. See the [E6 ledger](packages/e6-http-import-verification.md). Actual x64 and
 remote CI are deferred by the owner on 2026-11-06; development continues locally. No main integration.
+
+## E7: generation-pinned GCS objects
+
+Continue the object-source group locally with [GCS NDJSON imports](packages/e7-gcs-import.md) on
+feat/integrations-e7-gcs-import, based on local E6 merge 2278bf4. Start with the shared concrete
+request signer and provider protocol boundaries, then add declarations, conditional generation
+reads and D1 composition. No GCS route or provider qualification is claimed by the foundation.
+Remote/x64 gates remain deferred; actual local tests, coverage and mutation continue normally.
+
+E7's signing foundation is locally verified at 83113c9: 847 focused cases, four real-dependency
+S3 regressions, complete 49-line/six-branch changed coverage, 519 killed mutants and canonical/
+mapped published ARM64 S3 checks. See the [foundation ledger](packages/e7-gcs-import-verification.md).
+The adapter milestone below now adds named declarations, conditional ranges and checkpoint composition.
+
+The GCS adapter is locally qualified at production ced3b09: 4,182 full unit cases, 323 full
+real-dependency integrations, all eleven actual ARM64 published connector checks, all 557 changed
+executable lines/357 branch outcomes, 567 killed GCS/shared mutants and 519 killed S3/shared mutants.
+See the [adapter ledger](packages/e7-gcs-import-adapter-verification.md) and [operator guide](gcs-import.md).
+Remote CI/actual x64 remain owner-deferred; live Google-service verification is unrun. Neither
+full category E nor live-provider qualification is claimed.

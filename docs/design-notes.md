@@ -636,3 +636,31 @@ failure and truncated-response tests observe owned storage cleanup directly.
 HTTP header token validation inspects the declared spelling before using the normalized name.
 Invariant Unicode case folding maps the Kelvin sign to ASCII k; validating only normalized text
 would silently accept and rename a non-ASCII declaration. Original-token tests cover that case.
+
+## E7 GCS protocol foundation
+
+Google's XML interoperability path supports the existing AWS4 request-signature form with HMAC
+credentials and region auto. The concrete AwsV4RequestSigner now lives in Networking, accepts
+only request/credential/clock/pool values and has no feature dependency. S3 retains its existing
+wrapper and all byte-level signature tests. A separate Python-derived vector covers a Google
+object path, generation query and generation/metageneration preconditions. This is a protocol
+foundation, not a GCS adapter or live Google qualification. No credential discovery/token exchange
+or new executable dependency is added. The following adapter will enforce provider-specific
+metadata, stored encoding, generation selection and exact response ranges before D1 admission.
+
+The GCS adapter keeps generation and metageneration as Int64 internally and writes their public
+JSON fields as decimal strings. Input accepts both strings and integers; opaque descriptors must
+not be rounded by JavaScript clients. Its private identity MAC uses canonical typed numbers and
+excludes rotating HMAC access credentials. Root URI compilation probes IDN canonicalization so
+malformed Unicode hosts fail with the fixed startup diagnostic before any private key is decoded.
+The shared ObjectPathEncoding is the existing S3 encoder moved without algorithm changes; both
+S3 and GCS mutation scopes retain that responsibility. The existing ranged scopes all relocate
+with identical source fragments rather than silently dropping changed registration blocks.
+
+GCS structural validation is asserted independently of descriptor integrity: tests compute valid
+private MACs for invalid prefixes/generations/metadata and still require rejection. Catalogue
+shutdown checks every owned key and invalidates every compiled source, rather than only testing
+direct source disposal. The bounded 32-KiB static configuration writer does not need extra JSON
+encoding reservation; the maximal legal escaped configuration fits directly. The snapshot writer
+retains its separate reservation for worst-case escaped object names and ETags. Initial mutation
+survivors also drove inclusive secret/bucket alphabet and mixed numeric-domain component tests.

@@ -65,6 +65,8 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobState))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobResponse))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobError))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.GcsImport.GcsObjectRequest))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.GcsImport.GcsObjectSnapshot))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.HttpImport.HttpObjectSnapshot))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.ImportCsv.CsvImportResponse))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.S3Import.S3ObjectRequest))]
