@@ -11,7 +11,7 @@ category E and the broader product roadmap remain open. Hosting is outside curre
 | Events ingestion | Existing track/beacon contracts, WAL persistence, optional custom dispatcher and Linux io_uring | Backend defaults stay unchanged; no current speed claims |
 | Kafka | One configured project/topic/group; manual offsets after durable handoff | At-least-once replay; poison/failure stops the host; broader topology/security qualification remains |
 | File upload | Streamed UTF-8 NDJSON and headered CSV, accepted-prefix receipts and bounded source mapping | CSV checkpoints, object-store CSV, Parquet and automatic source retry are separate |
-| Durable import progress | Caller-driven chunk jobs, persisted latest receipt, status and contract fencing | Uncertain admissions require reconciliation; no automatic resolution, scheduling or retention |
+| Durable import progress | Caller-driven chunk jobs, persisted latest receipt, single-job status, project-scoped paginated discovery and contract fencing | Uncertain admissions require reconciliation; no automatic resolution, scheduling or retention |
 | S3 objects | Named project-pinned sources, signed inspection/ranges, version/ETag fencing, bounded NDJSON chunks and checkpoint retries | No scans, notifications, credential discovery/refresh or other formats |
 | HTTP objects | Named fixed HTTP NDJSON sources, private keyed snapshots, exact strong-validator ranges and D1 receipts | No arbitrary request URLs, redirects, credential discovery, scans or schedules; x64/remote checks deferred |
 | GCS objects | Named XML HMAC sources, private descriptors, retained generations, metadata fences and bounded NDJSON checkpoint retries | Local protocol/storage/ARM64 qualification; live Google-service and deferred x64/remote checks remain unrun |
@@ -48,7 +48,9 @@ and provider/platform qualification remain distinct source-expansion steps.
 
 ## Operator prerequisites that stay in D
 
-Checkpoint retention, explicit reconciliation decisions, source/job visibility, token lifecycle,
+Project-scoped paginated job discovery is locally qualified; see the
+[D2 evidence](packages/d2-import-job-discovery-verification.md). Checkpoint retention, explicit
+reconciliation decisions, source visibility, token lifecycle,
 RBAC/audit information, deployment validation, backup/restore and upgrade workflows are operator
 features. Build them as bounded workflows alongside the connector that needs them. Import caps
 must not imply silent eviction or automatic ambiguous replay. Data branches and general background

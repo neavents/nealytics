@@ -664,3 +664,14 @@ direct source disposal. The bounded 32-KiB static configuration writer does not 
 encoding reservation; the maximal legal escaped configuration fits directly. The snapshot writer
 retains its separate reservation for worst-case escaped object names and ETags. Initial mutation
 survivors also drove inclusive secret/bucket alphabet and mixed numeric-domain component tests.
+
+## D2 import-job discovery
+
+The read-only list reuses the project-pinned server key and immutable manifest states rather than
+adding a second registry or cursor journal. The existing store lock yields a detached page,
+project filtering precedes keyset ordering, and only public status/receipt fields are copied.
+At most 4,096 existing states are inspected and at most 100 records returned; no external I/O,
+new queue, persistent version, provider call or ingestion admission belongs to discovery.
+GUID ordering is stable but random IDs are not creation timestamps, so pages explicitly expose a
+live view rather than a snapshot guarantee. Restarting discovery is how callers find later-created
+IDs below their prior cursor. Retention and ambiguous-admission resolution remain separate work.
