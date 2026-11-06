@@ -636,3 +636,14 @@ failure and truncated-response tests observe owned storage cleanup directly.
 HTTP header token validation inspects the declared spelling before using the normalized name.
 Invariant Unicode case folding maps the Kelvin sign to ASCII k; validating only normalized text
 would silently accept and rename a non-ASCII declaration. Original-token tests cover that case.
+
+## E7 GCS protocol foundation
+
+Google's XML interoperability path supports the existing AWS4 request-signature form with HMAC
+credentials and region auto. The concrete AwsV4RequestSigner now lives in Networking, accepts
+only request/credential/clock/pool values and has no feature dependency. S3 retains its existing
+wrapper and all byte-level signature tests. A separate Python-derived vector covers a Google
+object path, generation query and generation/metageneration preconditions. This is a protocol
+foundation, not a GCS adapter or live Google qualification. No credential discovery/token exchange
+or new executable dependency is added. The following adapter will enforce provider-specific
+metadata, stored encoding, generation selection and exact response ranges before D1 admission.

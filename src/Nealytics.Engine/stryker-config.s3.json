@@ -28,7 +28,8 @@
       "Infrastructure/Networking/ObjectSourceTransport.cs",
       "Features/ImportJobs/ObjectImportControl.cs",
       "Features/ImportNdjson/NdjsonChunkBoundary.cs",
-      "Features/ImportJobs/ImportJobState.cs{568..868}"
+      "Features/ImportJobs/ImportJobState.cs{568..868}",
+      "Infrastructure/Networking/AwsV4RequestSigner.cs"
     ]
   }
 }

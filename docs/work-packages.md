@@ -229,3 +229,11 @@ E6 runtime is implemented at 118da51. All 3,933 local units, 319 real-dependency
 checks pass. HTTP/S3 mutation detects all executable mutants; the deadline assertion recheck also
 passes without timeout. See the [E6 ledger](packages/e6-http-import-verification.md). Actual x64 and
 remote CI are deferred by the owner on 2026-11-06; development continues locally. No main integration.
+
+## E7: generation-pinned GCS objects
+
+Continue the object-source group locally with [GCS NDJSON imports](packages/e7-gcs-import.md) on
+feat/integrations-e7-gcs-import, based on local E6 merge 2278bf4. Start with the shared concrete
+request signer and provider protocol boundaries, then add declarations, conditional generation
+reads and D1 composition. No GCS route or provider qualification is claimed by the foundation.
+Remote/x64 gates remain deferred; actual local tests, coverage and mutation continue normally.
