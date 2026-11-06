@@ -529,3 +529,138 @@ confirmed cursor and its upper source bound; the redundant explicit disjunct was
 changing accepted states. Manifest serialization now uses a named 8,127-byte payload bound with
 ordinary bounded writer reservations, rather than unused expanded encoding scratch space. The
 65-byte checksum header brings the complete file bound to 8,192 bytes.
+
+## E4 bounded S3 source ownership
+
+S3 is an optional named source adapter around D1's existing checkpoint protocol. Operator-owned
+endpoint, bucket, key prefix and project declarations prevent a request from selecting a different
+resource or credential. A snapshot identity binds the configured resource, key, version, opaque
+ETag and length. It is a reproducible resource identifier, not an authorization token or a content
+checksum; structural input validation and project authorization remain independent checks.
+
+Exact S3 keys include literal percent signs, repeated slashes and dot segments. Strict UTF-8 byte
+encoding and raw URI construction preserve those bytes through signing and HTTP transport. SigV4
+uses sorted signed headers and a cleared pooled workspace. Independent signing vectors include
+short secrets and session tokens. Redirects, cookies, automatic decompression and proxy discovery
+are disabled so transport behavior cannot silently select a different representation or endpoint.
+
+One queue-free source operation owns a bounded pooled response buffer through conditional range
+validation and complete-record framing. D1 may make its existing second bounded copy before WAL
+admission. Each layer retains disposal ownership on faults, cancellation and rejection; buffers
+return cleared. Metadata failures cannot create a checkpoint. Once admission starts, D1 owns the
+intent/receipt ambiguity contract. A confirmed retry refetches the original stored chunk length,
+even after framing limits change, and D1 checks its byte hash before returning the old receipt.
+An unavailable old object cannot be reconstructed from metadata alone.
+
+Mutation review strengthened independently recomputed snapshot validation, exact EOF/range checks,
+response disposal, short-secret signing and control-body I/O diagnostics. UTF-8 encoding uses
+exception fallbacks without an unused BOM setting; URI construction delegates equivalent default
+port normalization to Uri. These simplifications remove irrelevant decisions without reducing
+source validation or excluding maintained code from the test scope.
+
+Published qualification must wait for ClickHouse on its network address. The pinned image first
+runs a localhost-only initialization server, which can answer a local table query before shutting
+down for the real server. A local readiness query could start the engine during that gap and leave
+startup schema reconciliation incomplete. The connector scripts now query the same network alias
+used by the engine; a delayed-initialization reproduction checks refusal during the temporary
+phase and success after network startup. No engine retry/readiness contract is changed by this
+fixture correction.
+
+## E5 CSV record and mapping ownership
+
+CSV framing tracks quotes across pipe segments and records the physical comma positions outside
+quoted fields. Decoding uses those validated boundaries directly; it does not run a second quote
+scanner or build an intermediate JSON row. One bounded pooled raw-record buffer and at most 255
+comma offsets are reused per request. The header's frozen ordinal index and current decoded cells
+provide a narrow value reader to the existing compiled mapping. Constrained struct readers share
+mapping, text-budget and payload construction rules without boxing or a per-row callback closure.
+
+CSV's logical-record budget includes quote syntax, BOM and ending separators; quoted newlines
+remain inside the record. The same import concurrency limiter is shared with NDJSON/job/S3 routes,
+while ordinary track/beacon retains its independent admission. CSV can be enabled without NDJSON.
+Headers validate every referenced column before telemetry admission, but a valid header consumes
+source bytes even when no data row follows. Data receipt positions count records, not lines.
+
+A mapping can name undeclared fields; normal dimension/measure sanitization still runs before WAL
+serialization. Explicit event identity/time and project policy remain shared requirements. CSV
+adds no persisted retry identity, so missing receipts remain ambiguous. Its multiline grammar
+cannot be substituted into S3's NDJSON LF framing or D1 raw chunk contract without a separate
+header/checkpoint design. No persisted format, mandatory dependency or backend default changes.
+
+Initial mutation review exposed missing independent assertions for byte-level BOM preservation,
+per-record parser state, declared-name boundaries, canceled-read progress, source/body ownership
+and serialized sanitization. Tests now compare the UTF-8 bytes of preserved BOM content and use a
+finite reader that rejects reads beyond completed input. Redundant preamble reset/fallthrough
+work was removed: every successfully framed first record has already resolved its preamble state.
+Field-boundary reuse also removes the duplicate scanner's redundant closing-quote bounds and its
+mutated nonprogress loops. Preliminary/failed qualification attempts remain distinct from final
+source evidence; no mutation threshold or maintained responsibility was reduced.
+
+## E6 HTTP resource identity and shared transport
+
+HTTP exports can place selection or credential material in their URL query and headers. Each
+source therefore owns a mandatory 32-byte secret identity key from deployment configuration.
+A domain-separated keyed digest binds canonical URL and sorted normalized headers; a second
+keyed digest binds that selection to the opaque ETag/length. Descriptors contain only the latter
+identifier and representation metadata. Structural validation and project authorization remain
+independent. Fixed-time identifier comparison does not turn SourceId into an authorization token.
+
+There is no new key file or hidden generation policy. Identical settings/key preserve identity
+across restart; resource/header/key rotation fences old snapshots. That deliberate fence covers
+credential and signed-URL rotation too, so transparent refresh remains outside this package.
+Normal D1 status remains available and an expired old representation cannot be reconstructed.
+Startup copies credentials/headers, clears owned binary keys on failure/disposal and returns
+serialized secret-bearing buffers cleared. The process configuration still owns immutable secret
+strings; deployments must protect their secret configuration as for existing credentials.
+
+S3 and HTTP reuse the concrete socket policy, exact bounded body reader, pooled chunk owner,
+NDJSON chunk boundary, authenticated JSON control reader and confirmed-chunk matching rule.
+Signing/version rules and resource selection remain provider-specific. No generic connector
+framework or mandatory dependency is introduced. The extra helpers do not affect ordinary
+track/beacon requests, and D1 manifest/WAL formats remain unchanged. Source-specific gates and
+existing global/import budgets bound concurrency and preserve normal ingestion availability.
+
+The configuration digest budget accounts for JSON escaping of both a maximal URL and aggregate
+header text; it is separate from downloaded chunk/control-body budgets. HTTP accepts canonical
+strong ETags including an empty quoted tag, while S3 retains its existing stricter validator rule.
+Inspection takes no caller body; all selection comes from the pinned named declaration. This
+prevents an ingestion caller from replacing the operator's endpoint or request credentials.
+
+The HTTP source identity buffer retains its JSON encoding reservation: a legal 1,024-character
+strong ETag containing escaped characters can exceed the writer's unreserved size hint despite
+fitting the final 8-KiB payload bound. The boundary test rejects removal of that reservation.
+EntityTagHeaderValue.TryParse already rejects the wildcard, so a duplicate wildcard comparison
+is unnecessary. Header normalization/order uses an independent two-header HMAC vector; key
+failure and truncated-response tests observe owned storage cleanup directly.
+
+HTTP header token validation inspects the declared spelling before using the normalized name.
+Invariant Unicode case folding maps the Kelvin sign to ASCII k; validating only normalized text
+would silently accept and rename a non-ASCII declaration. Original-token tests cover that case.
+
+## E7 GCS protocol foundation
+
+Google's XML interoperability path supports the existing AWS4 request-signature form with HMAC
+credentials and region auto. The concrete AwsV4RequestSigner now lives in Networking, accepts
+only request/credential/clock/pool values and has no feature dependency. S3 retains its existing
+wrapper and all byte-level signature tests. A separate Python-derived vector covers a Google
+object path, generation query and generation/metageneration preconditions. This is a protocol
+foundation, not a GCS adapter or live Google qualification. No credential discovery/token exchange
+or new executable dependency is added. The following adapter will enforce provider-specific
+metadata, stored encoding, generation selection and exact response ranges before D1 admission.
+
+The GCS adapter keeps generation and metageneration as Int64 internally and writes their public
+JSON fields as decimal strings. Input accepts both strings and integers; opaque descriptors must
+not be rounded by JavaScript clients. Its private identity MAC uses canonical typed numbers and
+excludes rotating HMAC access credentials. Root URI compilation probes IDN canonicalization so
+malformed Unicode hosts fail with the fixed startup diagnostic before any private key is decoded.
+The shared ObjectPathEncoding is the existing S3 encoder moved without algorithm changes; both
+S3 and GCS mutation scopes retain that responsibility. The existing ranged scopes all relocate
+with identical source fragments rather than silently dropping changed registration blocks.
+
+GCS structural validation is asserted independently of descriptor integrity: tests compute valid
+private MACs for invalid prefixes/generations/metadata and still require rejection. Catalogue
+shutdown checks every owned key and invalidates every compiled source, rather than only testing
+direct source disposal. The bounded 32-KiB static configuration writer does not need extra JSON
+encoding reservation; the maximal legal escaped configuration fits directly. The snapshot writer
+retains its separate reservation for worst-case escaped object names and ETags. Initial mutation
+survivors also drove inclusive secret/bucket alphabet and mixed numeric-domain component tests.

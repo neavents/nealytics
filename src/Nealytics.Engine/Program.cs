@@ -34,7 +34,11 @@ using Nealytics.Engine.Features.GetSessionAnalytics;
 using Nealytics.Engine.Features.GetTopEvents;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Features.ImportNdjson;
+using Nealytics.Engine.Features.ImportCsv;
 using Nealytics.Engine.Features.ImportJobs;
+using Nealytics.Engine.Features.S3Import;
+using Nealytics.Engine.Features.HttpImport;
+using Nealytics.Engine.Features.GcsImport;
 using Nealytics.Engine.Features.SourceMapping;
 using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Infrastructure.Configuration;
@@ -241,18 +245,27 @@ builder.Services.AddOptions<RateLimiterOptions>().Configure<IOptions<TelemetryEn
     });
 });
 
-if (engineOpts.EnableNdjsonImport)
+if (engineOpts.EnableNdjsonImport || engineOpts.EnableCsvImport)
 {
     NdjsonImportLimits importLimits = NdjsonImportLimits.Create(engineOpts);
     builder.Services.AddSingleton(importLimits);
-    builder.Services.AddSingleton(new NdjsonSourceMappings(engineOpts, projectCatalog));
-    builder.Services.AddScoped<NdjsonImporter>();
     builder.Services.Configure<RateLimiterOptions>(options =>
         options.AddConcurrencyLimiter("ndjson-import", limiter =>
         {
             limiter.PermitLimit = importLimits.Concurrency;
             limiter.QueueLimit = 0;
         }));
+}
+
+if (engineOpts.EnableNdjsonImport)
+{
+    builder.Services.AddSingleton(new NdjsonSourceMappings(engineOpts, projectCatalog));
+    builder.Services.AddScoped<NdjsonImporter>();
+}
+if (engineOpts.EnableCsvImport)
+{
+    builder.Services.AddSingleton(new CsvSourceMappings(engineOpts, projectCatalog));
+    builder.Services.AddScoped<CsvImporter>();
 }
 
 builder.Services.AddSingleton<ClickHouseConnectionFactory>();
@@ -266,7 +279,30 @@ if (engineOpts.EnableImportJobs)
     builder.Services.AddHostedService(services => services.GetRequiredService<ImportJobStore>());
     builder.Services.AddSingleton<ImportJobCoordinator>();
 }
+using HttpSources httpSources = new(engineOpts, projectCatalog);
+if (httpSources.Count != 0)
+{
+    builder.Services.AddSingleton(httpSources);
+    builder.Services.AddSingleton<HttpObjectClient>();
+    builder.Services.AddSingleton<HttpImportCoordinator>();
+}
+
+using GcsSources gcsSources = new(engineOpts, projectCatalog);
+if (gcsSources.Count != 0)
+{
+    builder.Services.AddSingleton(gcsSources);
+    builder.Services.AddSingleton<GcsObjectClient>();
+    builder.Services.AddSingleton<GcsImportCoordinator>();
+}
+
 builder.Services.AddSingleton<WriteAheadLogger>();
+S3Sources s3Sources = new(engineOpts, projectCatalog);
+if (s3Sources.Count != 0)
+{
+    builder.Services.AddSingleton(s3Sources);
+    builder.Services.AddSingleton<S3ObjectClient>();
+    builder.Services.AddSingleton<S3ImportCoordinator>();
+}
 builder.Services.AddSingleton<TelemetryChannelBroker>();
 builder.Services.AddSingleton<ApiKeyValidator>();
 builder.Services.AddSingleton<ITenantAttributeWriter, ClickHouseTenantAttributeWriter>();
@@ -407,6 +443,18 @@ app.UseAuthentication();
 app.UseProjectSchemas();
 app.UseAuthorization();
 
+if (engineOpts.EnableCsvImport)
+{
+    app.MapCsvImport();
+}
+if (httpSources.Count != 0)
+{
+    app.MapHttpImport();
+}
+if (gcsSources.Count != 0)
+{
+    app.MapGcsImport();
+}
 app.MapTelemetryIngestion();
 app.MapBeaconIngestion();
 if (engineOpts.EnableNdjsonImport)
@@ -416,6 +464,10 @@ if (engineOpts.EnableNdjsonImport)
 if (engineOpts.EnableImportJobs)
 {
     app.MapImportJobs();
+}
+if (s3Sources.Count != 0)
+{
+    app.MapS3Import();
 }
 app.MapGetProjectTimeline();
 app.MapGetSessionAnalytics();

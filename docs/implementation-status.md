@@ -1,5 +1,45 @@
 # Implementation evidence
 
+E7 generation-pinned GCS NDJSON imports are locally qualified at production ced3b09. Named,
+project-pinned sources use explicit HMAC interoperability credentials, private keyed descriptors
+and conditional generation/metageneration ranges through existing durable checkpoints. All 4,182
+full unit cases, 323 real-dependency integration cases and eleven actual ARM64 published connector
+checks pass. Same-source coverage reaches all 557 changed executable lines and 357 branch outcomes;
+GCS/shared mutation kills all 567 executable mutants and preserved S3/shared mutation kills all 519.
+The build has zero warnings/errors. Remote CI/actual x64 are owner-deferred; live Google-service
+verification remains unrun. See the [adapter ledger](packages/e7-gcs-import-adapter-verification.md),
+[operator guide](gcs-import.md) and [remaining integration groups](integration-delivery-status.md).
+Category E remains open; main and stopped measurements remain untouched.
+
+E6 named HTTP object import is implemented on feat/integrations-e6-http-import at 118da51.
+Local qualification passes 3,933 unit cases, all 319 real-dependency integration cases and all nine
+published actual ARM64 connector checks. Same-source coverage covers all 517 changed executable
+lines and 303 branch outcomes. HTTP/S3 mutation detects all executable mutants. Actual x64 and remote CI are deferred by the
+owner on 2026-11-06 because GitHub access could not be restored.
+See the [E6 ledger](packages/e6-http-import-verification.md) and [operator guide](http-import.md).
+Local implementation is qualified; deferred platform checks and category E remain open.
+Main remains untouched and measurements remain stopped.
+
+E5 headered CSV upload is implemented and functionally qualified. CSV-only or shared import hosts
+support literal column mappings, strict UTF-8, quoted multiline fields and bounded accepted-prefix
+receipts through existing policy/sanitization/WAL contracts. The milestone passes 3,723 local unit
+cases, 315 integration cases, 329/329 changed executable lines and 176/176 branch outcomes.
+CSV/shared-mapping mutation kills all 384 executable mutants; the separate shared NDJSON/startup
+gate kills all 154. Actual Linux x64/ARM64 checks pass all 14 connector summaries with io_uring/custom.
+See the [E5 ledger](packages/e5-csv-import-verification.md), [operator guide](csv-import.md) and
+[remaining integration groups](integration-delivery-status.md). CSV checkpoints, S3 CSV and further
+formats/adapters/sinks remain separate. Main stays untouched and measurements stay stopped.
+
+E4 checkpointed S3 object import is implemented and functionally qualified. Optional named,
+project-pinned sources use signed conditional ranges, version/ETag fencing and bounded NDJSON
+framing through D1's persisted receipts. The milestone passes 3,589 unit and 313 real-dependency
+integration cases, 527/527 changed executable lines, 375/375 branch outcomes and 518/518 killed
+executable mutants. All 12 canonical/mapped Kafka, NDJSON and S3 published checks pass on actual
+Linux x64/ARM64 with io_uring/custom. See the [E4 ledger](packages/e4-s3-import-verification.md),
+[operator guide](s3-import.md) and [remaining integration groups](integration-delivery-status.md).
+This completes the bounded S3 adapter, not category E or the remaining roadmap. Main stays
+untouched, benchmarks stay stopped and hosted F remains outside current implementation scope.
+
 D1 durable NDJSON import checkpoints are implemented and functionally qualified on
 `feat/developer-operator-tools-d1-import-checkpoints`. Confirmed latest-chunk retries preserve
 their receipt across restart; uncertain processing markers require reconciliation. The milestone
@@ -34,7 +74,7 @@ replay semantics. The milestone has 2,988 passing unit and 299 passing integrati
 226/226 changed executable lines, 124/124 branch outcomes and 179/179 killed executable mutants.
 Published actual Linux x64/ARM64 checks pass with io_uring/custom ingestion. See the
 [E1 evidence ledger](packages/e1-kafka-verification.md) and [operator guide](kafka-connector.md).
-Adapters beyond the delivered E1–E3 scopes remain unselected/deferred; D and hosted F work have not started. Benchmarks
+This E3 record is historical. D1 and later E deliveries are recorded above; hosted F remains outside scope. Benchmarks
 remain stopped and main remains untouched.
 
 Category C's selected C1–C8 contract is implemented and functionally qualified. All C4–C8
