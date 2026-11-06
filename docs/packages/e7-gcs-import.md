@@ -2,7 +2,8 @@
 
 Selected 2026-11-06 from the remaining object-source group. Category: feat/integrations.
 Step: feat/integrations-e7-gcs-import. Base: local E6 merge 2278bf46013ef1687732b70a02ebd2f8ea7a408a.
-Status: protocol foundation in progress; no GCS routes or provider qualification yet.
+Status: signing foundation locally verified; GCS declarations/client/jobs remain in progress.
+No GCS routes or provider qualification yet. See the [foundation ledger](e7-gcs-import-verification.md).
 Remote CI/x64 remain deferred under the owner's 2026-11-06 instruction. Do not block local work
 or describe those checks as passed. Main and benchmarks remain untouched.
 
@@ -51,8 +52,13 @@ See Google's [HEAD contract](https://docs.cloud.google.com/storage/docs/xml-api/
 [download contract](https://docs.cloud.google.com/storage/docs/xml-api/get-object-download) and
 [headers/parameters](https://docs.cloud.google.com/storage/docs/xml-api/reference-headers).
 
-Descriptor identity must bind the resource/generation and retain a documented privacy/rotation
-contract. Decide the bounded private snapshot identity before exposing a route. Reuse validated
+Descriptor identity will use a per-source 32-byte deployment identity key. Bind the named project,
+endpoint/bucket/prefix and retained object key, generation, metageneration, ETag and byte count in
+a keyed descriptor. Do not expose raw bucket/endpoint/authentication material or a public digest
+for guessing private source selection. HMAC access credentials are excluded from resource identity,
+so credential rotation preserves descriptors when resource settings and the identity key stay
+stable. Identity-key/resource changes fence old snapshots; persisted D1 status remains readable.
+This is separate from HTTP's existing header/URL rotation fence, which stays unchanged. Reuse validated
 transport, cleared pooled chunks and NDJSON boundaries; keep GCS metadata and selectors in its
 feature slice. Preserve literal object paths and UTF-8 encoding, including percent signs, Unicode,
 query punctuation and repeated/dot path segments, without permitting authority/prefix changes.

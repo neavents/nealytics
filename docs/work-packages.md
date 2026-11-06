@@ -237,3 +237,8 @@ feat/integrations-e7-gcs-import, based on local E6 merge 2278bf4. Start with the
 request signer and provider protocol boundaries, then add declarations, conditional generation
 reads and D1 composition. No GCS route or provider qualification is claimed by the foundation.
 Remote/x64 gates remain deferred; actual local tests, coverage and mutation continue normally.
+
+E7's signing foundation is locally verified at 83113c9: 847 focused cases, four real-dependency
+S3 regressions, complete 49-line/six-branch changed coverage, 519 killed mutants and canonical/
+mapped published ARM64 S3 checks. See the [foundation ledger](packages/e7-gcs-import-verification.md).
+Named GCS declarations, provider-specific ranges and checkpoint composition remain in progress.
