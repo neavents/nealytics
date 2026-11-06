@@ -32,6 +32,9 @@ jobs:
       - name: Kafka, WAL, storage, restart and poison-prefix checks
         run: python3 scripts/qualify-kafka.py --image nealytics-kafka-qualification:local --architecture '${{ matrix.architecture }}' --output 'artifacts/kafka/${{ matrix.architecture }}'
 
+      - name: Kafka TLS, SASL, certificate rejection and encrypted restart checks
+        run: python3 scripts/qualify-kafka-security.py --image nealytics-kafka-qualification:local --architecture '${{ matrix.architecture }}' --output 'artifacts/kafka-security/${{ matrix.architecture }}'
+
       - name: Build the pinned optional S3 test fixture
         run: docker build --file tests/Fixtures/S3/Dockerfile --tag nealytics-s3-fixture:9e49d5e .
 
@@ -78,6 +81,7 @@ jobs:
           retention-days: 7
           path: |
             artifacts/kafka/${{ matrix.architecture }}
+            artifacts/kafka-security/${{ matrix.architecture }}
             artifacts/ndjson/${{ matrix.architecture }}
             artifacts/mapped-kafka/${{ matrix.architecture }}
             artifacts/mapped-ndjson/${{ matrix.architecture }}
