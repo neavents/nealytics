@@ -451,3 +451,14 @@ checks, `4,374/4,374` unit checks (`76.53%` L / `79.24%` B whole-engine Cobertur
 `5/5` post-hardening), and Wave 2 diff-mode Stryker (`stryker-config.wave2-analytics.json --since`
 `bd1ad71`: `629/985` killed + follow-on `CS0165` fix and paranoid boundary/HTTP hardening). See the
 [C11 verification ledger](packages/c11-reference-tables-verification.md).
+
+### E11: streaming multi-format analytics output
+
+[Package E11](packages/e11-analytics-output-formats.md) is locally qualified on Linux `x86_64`
+(`feat/integrations-e11-analytics-output-formats`) and merged into `feat/integrations`: `0` warnings /
+`0` errors Release build, `24/24` native checks, `4,406/4,406` unit checks (`76.77%` L / `77.75%` B
+whole-engine Cobertura; `100.00%` L/B across `AnalyticsQueryGovernanceMiddleware`, `TabularTable`,
+and `TabularHttpResult`), and `91/91` real ClickHouse `25.3` integration checks (including loading
+Nealytics-emitted `?format=parquet` output via ClickHouse `INSERT INTO ... FORMAT Parquet`). See the
+[E11 verification ledger](packages/e11-analytics-output-formats-verification.md). Wave 3 diff-mode
+Stryker runs at the end of Wave 3 (`E13`).

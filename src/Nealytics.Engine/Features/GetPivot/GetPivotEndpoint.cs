@@ -7,8 +7,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Nealytics.Engine.Features.AnalyticsOutput;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Query;
 
 public static class GetPivotEndpoint
@@ -30,6 +32,11 @@ public static class GetPivotEndpoint
             if (identity.Rejected)
             {
                 return identity.Rejection();
+            }
+
+            if (!AnalyticsTabularProjections.TryResolveFormat(context, out AnalyticsOutputFormatKind outputFormat, out IResult? formatFailure))
+            {
+                return formatFailure!;
             }
 
             TelemetryEngineOptions engineOptions = options.Value;
@@ -66,7 +73,7 @@ public static class GetPivotEndpoint
             }
 
             PivotResponse response = await query.ExecuteAsync(parsed.Request, cancellationToken);
-            return Results.Ok(response);
+            return AnalyticsTabularProjections.Respond(outputFormat, response, AnalyticsTabularProjections.FromPivot);
         })
         .WithName("GetPivot")
         .Produces<PivotResponse>(StatusCodes.Status200OK)
