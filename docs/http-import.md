@@ -114,10 +114,7 @@ UTF-8 NDJSON. CSV, Parquet and provider-specific object-version behavior are sep
 | Snapshot control JSON | min(MaxRequestBodyBytes, 16 KiB) |
 | Active HTTP source operations | One, no waiting queue, plus global/import/D1 admission |
 
-Each request checks exact Content-Length/Content-Range and validator metadata before reading a
-bounded range. Complete LF records are framed within the NDJSON record cap; a final unterminated
-line is supported and a nonfinal record must fit the chunk including LF. Partial tails are refetched
-from the confirmed offset. Empty objects still use a conditional HEAD. Cleared pooled source bytes
+Each request checks exact Content-Length/Content-Range and validator metadata before reading a bounded range. Sources default to `Format: "ndjson"`, or may declare `Format: "csv"` when `EnableCsvImport = true` and `CsvSourceMappings[projectId]` is configured (including CSV-only hosts with `EnableNdjsonImport = false`). NDJSON frames complete LF records within the NDJSON record cap; CSV frames quoted-multiline records through `CsvChunkBoundary` and persists the chunk-0 header via E9 CSV jobs (`allowBom: false` on resumed chunks). Final unterminated lines/records are supported and nonfinal records must fit the chunk. Partial tails are refetched from the confirmed offset. Empty objects still use a conditional HEAD. Cleared pooled source bytes
 remain owned through validation, D1's bounded copy and disposal; ordinary ingestion is independent
 of the source-operation gate. Keys and temporary serialized configuration buffers have explicit
 cleanup ownership. No per-event JSON rewriting or extra remote request on track/beacon is added.

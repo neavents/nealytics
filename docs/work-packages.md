@@ -363,5 +363,18 @@ isolation, and D4/D5 compatibility. Local Linux `x86_64` verification passes `24
 `4,275` unit checks, `100.00%` line and branch Cobertura coverage across all 11 changed maintained
 files (`20,151/27,551` L, `6,811/8,774` B whole-engine Native+Unit), and `8/8` real ClickHouse
 `ImportJobIntegrationTests`. See the [E9 ledger](packages/e9-csv-import-jobs-verification.md).
-Stryker runs remain deferred; object-store CSV (`E10`) remains a separate package; benchmarks remain
-stopped and `main` untouched.
+Stryker runs remain deferred; benchmarks remain stopped and `main` untouched.
+
+## E10: object-store CSV import framing
+
+[Object-store CSV import](packages/e10-object-csv-import.md) is locally qualified on
+`feat/integrations-e10-object-csv-import` and merged into `feat/integrations`. S3, HTTP, and GCS
+sources accept `Format: "csv"` (when `EnableCsvImport = true` and `CsvSourceMappings[projectId]` is
+configured), fold non-NDJSON format into source/snapshot identity digests, frame chunk ranges with
+`CsvChunkBoundary.Length`, and persist chunk-`0` headers through E9 `ImportJobCoordinator.AppendCsvAsync`
+(supporting CSV-only hosts where `EnableNdjsonImport = false`). Local Linux `x86_64` verification
+passes `24` native checks, `4,281` unit checks, `100.00%` line coverage across all 18 changed
+files (`20,162/27,650` L, `6,865/8,828` B whole-engine Unit), and `28/28` real ClickHouse `25.3` +
+MinIO S3 + HTTP + GCS integration checks. See the
+[E10 ledger](packages/e10-object-csv-import-verification.md). Stryker runs remain deferred per owner
+instruction; benchmarks remain stopped and `main` untouched.

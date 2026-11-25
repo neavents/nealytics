@@ -8,6 +8,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Threading;
 using System.Threading.Tasks;
+using Nealytics.Engine.Features.ImportCsv;
 using Nealytics.Engine.Features.ImportJobs;
 using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Infrastructure.Networking;
@@ -96,8 +97,8 @@ internal sealed class S3ObjectClient : IDisposable
                 {
                     throw new S3ImportException(502, "source_protocol_error");
                 }
-                int framed = exactLength ?? NdjsonChunkBoundary.Length(buffer.WrittenMemory.Span,
-                    offset + count == snapshot.Bytes, _input.Records);
+                int framed = exactLength ?? FrameChunk(source.Format, buffer.WrittenMemory.Span,
+                    offset == 0, offset + count == snapshot.Bytes);
                 if (framed == 0)
                 {
                     throw new S3ImportException(413, "source_record_too_large");
@@ -112,6 +113,11 @@ internal sealed class S3ObjectClient : IDisposable
             throw;
         }
     }
+
+    private int FrameChunk(string format, ReadOnlySpan<byte> bytes, bool includeHeaderRow, bool final) =>
+        format == "csv"
+            ? CsvChunkBoundary.Length(bytes, final, includeHeaderRow, _input.LineBytes, _input.Records)
+            : NdjsonChunkBoundary.Length(bytes, final, _input.Records);
 
     private void ValidateChunkRequest(S3Source source, S3ObjectSnapshot snapshot, long offset, int? exactLength)
     {

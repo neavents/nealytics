@@ -8,7 +8,9 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Nealytics.Engine.Features.ImportCsv;
 using Nealytics.Engine.Features.ImportJobs;
 using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Infrastructure.Configuration;
@@ -65,7 +67,7 @@ public static class HttpImportEndpoint
     }
 
     private static async Task<IResult> AppendAsync(string source, Guid jobId, Guid chunkId, HttpContext context,
-        HttpSources sources, ApiKeyValidator keys, HttpImportCoordinator coordinator, NdjsonImporter importer,
+        HttpSources sources, ApiKeyValidator keys, HttpImportCoordinator coordinator,
         IOptions<TelemetryEngineOptions> options)
     {
         IResult? rejected = Authenticate(source, context, keys, sources, out IngestionKeyPolicy? policy, out HttpSource? selected);
@@ -86,8 +88,12 @@ public static class HttpImportEndpoint
                 return Error(400, "invalid_object_request");
             }
             DateTime receivedAt = DateTime.UtcNow;
-            ImportJobResult result = await coordinator.AppendAsync(selected!, request, jobId, chunkId, offset,
-                reader => importer.IngestAsync(reader, policy!, receivedAt, context.RequestAborted), context.RequestAborted);
+            ImportJobResult result = selected!.Format == "csv"
+                ? await AppendCsvChunkAsync(selected, request, jobId, chunkId, offset, policy!, receivedAt, coordinator, context)
+                : await coordinator.AppendAsync(selected, request, jobId, chunkId, offset,
+                    reader => context.RequestServices.GetRequiredService<NdjsonImporter>()
+                        .IngestAsync(reader, policy!, receivedAt, context.RequestAborted),
+                    context.RequestAborted);
             return result.Job is null ? Error(result.StatusCode, result.Error!)
                 : Results.Json(result.Job, TelemetryAotContext.Default.ImportJobResponse, statusCode: result.StatusCode);
         }
@@ -111,6 +117,21 @@ public static class HttpImportEndpoint
         {
             return Error(503, "job_storage_unavailable");
         }
+    }
+
+    private static Task<ImportJobResult> AppendCsvChunkAsync(HttpSource selected, HttpObjectSnapshot request,
+        Guid jobId, Guid chunkId, long offset, IngestionKeyPolicy policy, DateTime receivedAt,
+        HttpImportCoordinator coordinator, HttpContext context)
+    {
+        IServiceProvider services = context.RequestServices;
+        CsvImporter importer = services.GetRequiredService<CsvImporter>();
+        CsvProjectMapping mapping = services.GetRequiredService<CsvSourceMappings>().Find(selected.ProjectId)!;
+        string contract = services.GetRequiredService<ImportJobContracts>().FindCsv(selected.ProjectId)!;
+        int recordLimit = services.GetRequiredService<NdjsonImportLimits>().LineBytes;
+        return coordinator.AppendCsvAsync(selected, request, jobId, chunkId, offset, contract, recordLimit,
+            (reader, header) => importer.IngestChunkAsync(
+                reader, mapping, policy, header, receivedAt, context.RequestAborted),
+            context.RequestAborted);
     }
 
     private static IResult? Authenticate(string name, HttpContext context, ApiKeyValidator keys, HttpSources sources,

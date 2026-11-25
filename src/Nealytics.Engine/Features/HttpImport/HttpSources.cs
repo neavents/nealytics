@@ -27,7 +27,8 @@ internal sealed class HttpSources : IDisposable
     {
         if (options.HttpSources is null
             || options.HttpSources.Count > 32
-            || (options.HttpSources.Count != 0 && (!options.EnableNdjsonImport || !options.EnableImportJobs)))
+            || (options.HttpSources.Count != 0
+                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport))))
         {
             throw new InvalidOperationException("HTTP accepts at most 32 sources and requires NDJSON import jobs.");
         }
@@ -37,7 +38,7 @@ internal sealed class HttpSources : IDisposable
         {
             foreach (HttpSourceOptions declaration in options.HttpSources)
             {
-                HttpSource compiled = CompileSource(declaration, sources, projects, decodeKey);
+                HttpSource compiled = CompileSource(declaration, sources, projects, options, decodeKey);
                 sources.Add(compiled.Name, compiled);
             }
             _sources = sources.ToFrozenDictionary(StringComparer.Ordinal);
@@ -61,12 +62,14 @@ internal sealed class HttpSources : IDisposable
         HttpSourceOptions? declaration,
         Dictionary<string, HttpSource> existing,
         ProjectCatalog projects,
+        TelemetryEngineOptions options,
         Func<string?, byte[]> decodeKey)
     {
         if (declaration is null
             || !IsValidSourceName(declaration.Name)
             || existing.ContainsKey(declaration.Name)
-            || !IsValidProjectId(declaration.ProjectId, projects))
+            || !IsValidProjectId(declaration.ProjectId, projects)
+            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options))
         {
             throw InvalidDeclaration();
         }
@@ -87,8 +90,13 @@ internal sealed class HttpSources : IDisposable
             headers,
             key,
             declaration.MaxObjectBytes,
-            TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds));
+            TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds),
+            declaration.Format);
     }
+
+    private static bool IsSupportedFormat(string? format, string projectId, TelemetryEngineOptions options) =>
+        (format == "ndjson" && options.EnableNdjsonImport)
+        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId));
 
     private static bool IsValidSourceName(string? value) =>
         value is not null
