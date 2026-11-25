@@ -10,7 +10,7 @@ category E and the broader product roadmap remain open. Hosting is outside curre
 | --- | --- | --- |
 | Events ingestion | Existing track/beacon contracts, WAL persistence, optional custom dispatcher and Linux io_uring | Backend defaults stay unchanged; no current speed claims |
 | Kafka | One configured project/topic/group; manual durable offsets; real TLS and PLAIN/SCRAM over TLS qualification; read-only observed source health; one-shot operator poison offset fence (`D6`) | At-least-once replay; poison/failure stops host unless explicitly fenced; ACL/vendor and multi-source declarations remain |
-| File upload | Streamed UTF-8 NDJSON and headered CSV, accepted-prefix receipts and bounded source mapping | CSV checkpoints, object-store CSV, Parquet and automatic source retry are separate |
+| File upload | Streamed UTF-8 NDJSON and headered CSV, accepted-prefix receipts, durable CSV chunk jobs (`E9`) and bounded source mapping | Object-store CSV (`E10`), Parquet and automatic source retry remain separate |
 | Durable import progress | Caller-driven chunk jobs, persisted latest receipt, single-job status, project-scoped paginated discovery, explicit reconciliation (`discard`/`confirm`/`abort`), explicit terminal deletion (`204 No Content`) and contract fencing | No automatic reconciliation, scheduling or silent TTL eviction |
 | S3 objects | Named project-pinned sources, signed inspection/ranges, version/ETag fencing, bounded NDJSON chunks and checkpoint retries | No scans, notifications, credential discovery/refresh or other formats |
 | HTTP objects | Named fixed HTTP NDJSON sources, private keyed snapshots, exact strong-validator ranges and D1 receipts | No arbitrary request URLs, redirects, credential discovery, scans or schedules; remote CI deferred |
@@ -45,9 +45,9 @@ See the [E8 ledger](packages/e8-kafka-security-verification.md).
 | Client integrations | Optional query clients, BI protocol adapters and scoped read-only MCP | Authentication, parameter/schema discovery and query budgets; no mandatory client service |
 
 CSV upload is qualified with an explicit header, strict UTF-8, quoted commas/quotes/newlines,
-literal source bindings and bounded accepted-prefix ingestion. Object-store CSV framing and durable
-cross-chunk CSV resume still need separate header/record-state contracts; S3's NDJSON LF framing
-cannot be reused for quoted multiline CSV unchanged. Named HTTP and generation-pinned GCS imports
+literal source bindings, bounded accepted-prefix ingestion and durable caller-driven CSV chunk jobs
+([E9 evidence](packages/e9-csv-import-jobs-verification.md)). Object-store CSV framing (`S3`,
+`HTTP`, `GCS`) remains separate package `E10`. Named HTTP and generation-pinned GCS imports
 are now locally qualified. Credential discovery/refresh, alternate authentication, further formats
 and provider/platform qualification remain distinct source-expansion steps.
 

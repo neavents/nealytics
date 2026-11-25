@@ -772,3 +772,16 @@ schema file) and instantiates only pure in-memory validators and option parsers,
 WAL directory, `.lock` file, or network socket is created. `DescribeFailure` walks `InnerException`
 to translate `InvalidDataException -> FormatException -> JsonException` chains into a sanitized
 diagnostic without exposing secrets.
+
+## E9 durable checkpointed CSV import jobs
+
+**Persisting the parsed header array and scanning CSV quotes zero-allocation preserves durable resume.**
+NDJSON chunks resume cleanly at `\n`, whereas CSV chunks may contain `\n` inside quoted fields and a
+single header row at byte `0` that subsequent chunks must reuse without re-reading or stripping
+leading BOM bytes. `CsvFramer.Scan(ReadOnlySpan<byte>)` and `CsvChunkBoundary` validate non-final
+chunk endings with zero heap copies (`400 invalid_chunk_boundary` when ending mid-quote, while
+admitting framing errors so `CsvImporter` persists accepted prefixes). `ImportJobState` adds `Format`
+(`"ndjson"` default for backward manifest compatibility) and `CsvHeader` (validated via
+`TelemetryAotContext.Default.StringArray`), while `ImportJobContracts.FindCsv` hashes
+`"import-contract-csv-v1"` independently so `ImportJobCoordinator.AppendCoreAsync` enforces
+`409 format_conflict` and `409 contract_changed` without duplicating gate, lease, D4, or D5 logic.

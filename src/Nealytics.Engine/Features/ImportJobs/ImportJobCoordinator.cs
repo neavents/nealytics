@@ -7,11 +7,14 @@ using System.IO.Pipelines;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
+using Nealytics.Engine.Features.ImportCsv;
 using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Infrastructure.Storage.Wal;
 
 internal sealed class ImportJobCoordinator : IDisposable
 {
+    private delegate bool NonFinalBoundaryPredicate(ReadOnlySpan<byte> bytes, bool isFirstChunk);
+
     private readonly ImportJobStore _store;
     private readonly ImportJobContracts _contracts;
     private readonly ImportJobLimits _limits;
@@ -95,8 +98,24 @@ internal sealed class ImportJobCoordinator : IDisposable
         }
     }
 
-    public async Task<ImportJobResult> AppendAsync(ImportJobRequest request, string project,
-        PipeReader source, Func<PipeReader, Task<NdjsonImportResponse>> ingest, CancellationToken cancellationToken)
+    public Task<ImportJobResult> AppendAsync(ImportJobRequest request, string project,
+        PipeReader source, Func<PipeReader, Task<NdjsonImportResponse>> ingest, CancellationToken cancellationToken) =>
+        AppendCoreAsync(request, project, "ndjson", _contracts.Find(project), source,
+            static (bytes, _) => bytes[^1] == (byte)'\n',
+            async (reader, _) => (await ingest(reader), null), cancellationToken);
+
+    public Task<ImportJobResult> AppendCsvAsync(ImportJobRequest request, string project, string contract,
+        int recordLimit, PipeReader source,
+        Func<PipeReader, string?, Task<(NdjsonImportResponse Receipt, string? CsvHeader)>> ingest,
+        CancellationToken cancellationToken) =>
+        AppendCoreAsync(request, project, "csv", contract, source,
+            (bytes, isFirstChunk) => CsvChunkBoundary.HasValidNonFinalBoundary(bytes, isFirstChunk, recordLimit),
+            (reader, previous) => ingest(reader, previous?.CsvHeader), cancellationToken);
+
+    private async Task<ImportJobResult> AppendCoreAsync(ImportJobRequest request, string project, string format,
+        string contract, PipeReader source, NonFinalBoundaryPredicate hasValidNonFinalBoundary,
+        Func<PipeReader, ImportJobState?, Task<(NdjsonImportResponse Receipt, string? CsvHeader)>> ingest,
+        CancellationToken cancellationToken)
     {
         if (!_gate.Wait(0))
         {
@@ -113,29 +132,35 @@ internal sealed class ImportJobCoordinator : IDisposable
             ReadOnlyMemory<byte> bytes = buffer.WrittenMemory;
             if (bytes.Length > request.SourceBytes - request.Offset
                 || (bytes.IsEmpty && request.SourceBytes != 0)
-                || (request.Offset + bytes.Length < request.SourceBytes && bytes.Span[^1] != (byte)'\n'))
+                || (request.Offset + bytes.Length < request.SourceBytes
+                    && !hasValidNonFinalBoundary(bytes.Span, request.Offset == 0)))
             {
                 return ImportJobResult.Reject(400, "invalid_chunk_boundary");
             }
             string hash = Convert.ToHexString(SHA256.HashData(bytes.Span));
             ImportJobState? previous = _store.Find(request.JobId);
-            ImportJobResult? conflict = Check(previous, request, project, bytes.Length, hash);
+            ImportJobResult? conflict = Check(previous, request, project, format, contract, bytes.Length, hash);
             if (conflict is not null)
             {
                 return conflict;
             }
             cancellationToken.ThrowIfCancellationRequested();
             ImportJobState pending = new(1, request.JobId, project, request.SourceId, request.SourceBytes,
-                _contracts.Find(project), "processing", request.Offset, previous?.AcceptedRecords ?? 0,
-                request.ChunkId, request.Offset, bytes.Length, hash, null);
+                contract, "processing", request.Offset, previous?.AcceptedRecords ?? 0,
+                request.ChunkId, request.Offset, bytes.Length, hash, null)
+            {
+                Format = format,
+                CsvHeader = previous?.CsvHeader
+            };
             _store.Save(pending);
             try
             {
                 PipeReader reader = PipeReader.Create(new ReadOnlySequence<byte>(bytes));
                 NdjsonImportResponse receipt;
+                string? csvHeader;
                 try
                 {
-                    receipt = await ingest(reader);
+                    (receipt, csvHeader) = await ingest(reader, previous);
                 }
                 finally
                 {
@@ -147,7 +172,8 @@ internal sealed class ImportJobCoordinator : IDisposable
                     AcceptedRecords = pending.AcceptedRecords + receipt.AcceptedRecords,
                     Status = receipt.Error is not null ? "rejected"
                         : request.Offset + receipt.NextByteOffset == request.SourceBytes ? "complete" : "ready",
-                    Receipt = receipt
+                    Receipt = receipt,
+                    CsvHeader = csvHeader ?? pending.CsvHeader
                 };
                 _store.Save(finished);
                 return new(receipt.StatusCode, finished.Response(), null);
@@ -164,7 +190,8 @@ internal sealed class ImportJobCoordinator : IDisposable
         }
     }
 
-    private ImportJobResult? Check(ImportJobState? state, ImportJobRequest request, string project, int bytes, string hash)
+    private ImportJobResult? Check(ImportJobState? state, ImportJobRequest request, string project,
+        string format, string contract, int bytes, string hash)
     {
         if (state is null)
         {
@@ -174,6 +201,10 @@ internal sealed class ImportJobCoordinator : IDisposable
         if (state.ProjectId != project)
         {
             return ImportJobResult.Reject(404, "job_not_found");
+        }
+        if (state.Format != format)
+        {
+            return ImportJobResult.Reject(409, "format_conflict");
         }
         if (state.SourceId != request.SourceId || state.SourceBytes != request.SourceBytes)
         {
@@ -195,7 +226,7 @@ internal sealed class ImportJobCoordinator : IDisposable
         {
             return ImportJobResult.Reject(409, "job_terminal");
         }
-        if (state.Contract != _contracts.Find(project))
+        if (state.Contract != contract)
         {
             return ImportJobResult.Reject(409, "contract_changed");
         }

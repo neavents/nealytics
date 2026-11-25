@@ -303,4 +303,92 @@ public sealed class ImportJobIntegrationTests
             await ClickHouseTestSupport.ExecuteAsync($"ALTER TABLE nealytics_core.global_events DROP COLUMN IF EXISTS {measure}");
         }
     }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CheckpointedCsvImportJobsPersistMultilineQuotedChunksToClickHouse(bool csvOnly)
+    {
+        string suffix = Guid.NewGuid().ToString("N")[..12];
+        string project = "e9_" + suffix;
+        string measure = "e9_amount_" + suffix;
+        await using var factory = new NdjsonImportIntegrationTests.Factory(
+            project, measure, "custom", mapped: false, jobs: true, configure: options =>
+            {
+                options.EnableNdjsonImport = !csvOnly;
+                options.EnableCsvImport = true;
+                options.CsvSourceMappings[project] = new()
+                {
+                    Fields = new()
+                    {
+                        ["eventId"] = new() { Path = ["id"] },
+                        ["timestamp"] = new() { Path = ["occurred_at"] },
+                        ["projectId"] = new() { Default = project },
+                        ["tenantId"] = new() { Path = ["tenant"] },
+                        ["eventType"] = new() { Default = "action" },
+                        ["measures." + measure] = new() { Path = ["amount"] }
+                    }
+                };
+            });
+        using var client = factory.CreateClient();
+
+        byte[] bom = [0xEF, 0xBB, 0xBF];
+        string chunk1 = $"id,occurred_at,tenant,amount\n{Guid.NewGuid():D},{DateTime.UtcNow.AddHours(-1):O},\"line\nbreak\",4\r\n";
+        byte[] chunk1Bytes = bom.Concat(Encoding.UTF8.GetBytes(chunk1)).ToArray();
+        byte[] chunk2Bytes = Encoding.UTF8.GetBytes($"{Guid.NewGuid():D},{DateTime.UtcNow.AddHours(-1):O},plain,6");
+        long total = chunk1Bytes.Length + chunk2Bytes.Length;
+        string source = Convert.ToHexString(SHA256.HashData(chunk1Bytes.Concat(chunk2Bytes).ToArray()));
+        Guid job = Guid.NewGuid();
+
+        HttpRequestMessage SendCsv(Guid chunk, byte[] payload, long offset)
+        {
+            var req = new HttpRequestMessage(HttpMethod.Post,
+                $"/api/v1/telemetry/import/jobs/{job}/chunks/{chunk}?offset={offset}&k=import-key")
+            {
+                Content = new ByteArrayContent(payload)
+            };
+            req.Content.Headers.ContentType = new("text/csv");
+            req.Headers.Add("X-Import-Source", source);
+            req.Headers.Add("X-Import-Source-Bytes", total.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return req;
+        }
+
+        try
+        {
+            Guid c1 = Guid.NewGuid();
+            using (var r1 = await client.SendAsync(SendCsv(c1, chunk1Bytes, 0)))
+            {
+                Assert.Equal(HttpStatusCode.Accepted, r1.StatusCode);
+                using var doc = JsonDocument.Parse(await r1.Content.ReadAsStringAsync());
+                Assert.Equal("ready", doc.RootElement.GetProperty("state").GetString());
+            }
+
+            using (var r2 = await client.SendAsync(SendCsv(Guid.NewGuid(), chunk2Bytes, chunk1Bytes.Length)))
+            {
+                Assert.Equal(HttpStatusCode.Accepted, r2.StatusCode);
+                using var doc = JsonDocument.Parse(await r2.Content.ReadAsStringAsync());
+                Assert.Equal("complete", doc.RootElement.GetProperty("state").GetString());
+                Assert.Equal(2, doc.RootElement.GetProperty("acceptedRecords").GetInt64());
+            }
+
+            using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(20));
+            while (await ClickHouseTestSupport.CountAsync(project) != 2) await Task.Delay(25, deadline.Token);
+
+            var token = new JwtSecurityToken(claims: [new Claim("project_id", project), new Claim("tenant_id", "plain")],
+                expires: DateTime.UtcNow.AddMinutes(5), signingCredentials: new SigningCredentials(
+                    new SymmetricSecurityKey(Encoding.UTF8.GetBytes("this-is-a-test-jwt-key-at-least-32-bytes-long!!")), SecurityAlgorithms.HmacSha256));
+            using var query = new HttpRequestMessage(HttpMethod.Get, "/api/v1/analytics/metrics/total");
+            query.Headers.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
+            using var agg = await client.SendAsync(query);
+            Assert.Equal(HttpStatusCode.OK, agg.StatusCode);
+            using var metric = JsonDocument.Parse(await agg.Content.ReadAsStringAsync());
+            Assert.Equal("6", metric.RootElement.GetProperty("value").GetString());
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+            await ClickHouseTestSupport.DeleteProjectsAsync(project);
+            await ClickHouseTestSupport.ExecuteAsync($"ALTER TABLE nealytics_core.global_events DROP COLUMN IF EXISTS {measure}");
+        }
+    }
 }
