@@ -64,7 +64,11 @@ health is locally qualified on Linux `x86_64`; see the
 fencing (`PoisonSkipPartition`/`PoisonSkipOffset`) is locally qualified on Linux `x86_64`; see the
 [D6 evidence](packages/d6-kafka-poison-fence-verification.md). Offline deployment configuration
 validation (`--validate-config`) is locally qualified on Linux `x86_64`; see the
-[D7 evidence](packages/d7-config-validation-cli-verification.md). Token lifecycle,
+[D7 evidence](packages/d7-config-validation-cli-verification.md). Durable ingestion quarantine
+and scoped replay (`/api/v1/telemetry/quarantine`) is locally qualified on Linux `x86_64`; see the
+[D8 evidence](packages/d8-ingestion-quarantine-verification.md). Atomic live configuration reload
+(`POST /api/v1/telemetry/admin/reload`, `SIGHUP`, `ConfigRevision`) is locally qualified on Linux
+`x86_64`; see the [D9 evidence](packages/d9-live-config-reload-verification.md). Token lifecycle,
 RBAC/audit information, deployment validation, backup/restore and upgrade workflows are operator
 features. Build them as bounded workflows alongside the connector that needs them. Import caps
 must not imply silent eviction or automatic ambiguous replay. Data branches and general background

@@ -12,13 +12,15 @@ using System.Threading.Tasks;
 using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Features.SourceMapping;
 
-internal sealed record NdjsonRecord(GlobalTelemetryPayload? Payload, long WireBytes, string? Error);
+internal sealed record NdjsonRecord(
+    GlobalTelemetryPayload? Payload, long WireBytes, string? Error,
+    byte[]? RawBytes = null, long RawWireBytes = 0);
 
 internal static class NdjsonRecordReader
 {
     internal static async IAsyncEnumerable<NdjsonRecord> ReadAsync(
         PipeReader reader, int lineLimit, [EnumeratorCancellation] CancellationToken cancellationToken,
-        ArrayPool<byte>? bufferPool = null, SourceRecordMapping? mapping = null)
+        ArrayPool<byte>? bufferPool = null, SourceRecordMapping? mapping = null, bool retainRawBytes = false)
     {
         ArrayPool<byte> pool = bufferPool ?? ArrayPool<byte>.Shared;
         byte[]? partial = null;
@@ -58,21 +60,18 @@ internal static class NdjsonRecordReader
                     continue;
                 }
                 long bytes = partialLength + line.Length + (newline is null ? 0 : 1);
-                NdjsonRecord record = null!;
-                if (partialLength == 0)
-                {
-                    record = Parse(line, bytes, mapping, lineLimit);
-                }
-                else
+                if (partialLength != 0 && !line.IsEmpty)
                 {
                     line.CopyTo(partial!.AsSpan(partialLength));
-                    record = Parse(new ReadOnlySequence<byte>(partial.AsMemory(0, partialLength + (int)line.Length)),
-                        bytes, mapping, lineLimit);
-                    partialLength = 0;
                 }
+                ReadOnlySequence<byte> recordBytes = partialLength == 0
+                    ? line
+                    : new ReadOnlySequence<byte>(partial.AsMemory(0, partialLength + (int)line.Length));
+                NdjsonRecord record = Parse(recordBytes, bytes, mapping, lineLimit, retainRawBytes);
+                partialLength = 0;
                 reader.AdvanceTo(newline is null ? buffer.End : buffer.GetPosition(1, newline.Value));
                 yield return record;
-                if (record.Error is not null)
+                if (record.Error is not null && !retainRawBytes)
                 {
                     yield break;
                 }
@@ -94,44 +93,49 @@ internal static class NdjsonRecordReader
         }
     }
 
-    private static NdjsonRecord Parse(ReadOnlySequence<byte> line, long bytes, SourceRecordMapping? mapping, int lineLimit)
+    private static NdjsonRecord Parse(
+        ReadOnlySequence<byte> line, long bytes, SourceRecordMapping? mapping, int lineLimit, bool retainRawBytes)
     {
+        byte[]? raw = retainRawBytes ? line.ToArray() : null;
         try
         {
             using JsonDocument document = JsonDocument.Parse(line);
             JsonElement root = document.RootElement;
             if (mapping is not null)
             {
-                return new(mapping.Read(root, lineLimit), bytes, null);
+                return new(mapping.Read(root, lineLimit), bytes, null, raw, bytes);
             }
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return new(null, 0, "invalid_record");
+                return Failure("invalid_record", raw, bytes);
             }
             if (!root.TryGetProperty("eventId", out JsonElement identity) || identity.ValueKind != JsonValueKind.String
                 || !identity.TryGetGuid(out Guid eventId) || eventId == Guid.Empty)
             {
-                return new(null, 0, "explicit_event_id_required");
+                return Failure("explicit_event_id_required", raw, bytes);
             }
             if (!root.TryGetProperty("timestamp", out JsonElement time) || time.ValueKind != JsonValueKind.String
                 || !time.TryGetDateTime(out DateTime timestamp) || timestamp.Kind != DateTimeKind.Utc)
             {
-                return new(null, 0, "explicit_utc_timestamp_required");
+                return Failure("explicit_utc_timestamp_required", raw, bytes);
             }
             if (timestamp.Year is < 1900 or > 2299)
             {
-                return new(null, 0, "timestamp_out_of_range");
+                return Failure("timestamp_out_of_range", raw, bytes);
             }
             GlobalTelemetryPayload? payload = root.Deserialize(TelemetryRequestJson.Payload);
-            return new(payload, bytes, null);
+            return new(payload, bytes, null, raw, bytes);
         }
         catch (JsonException)
         {
-            return new(null, 0, "invalid_json");
+            return Failure("invalid_json", raw, bytes);
         }
         catch (InvalidDataException)
         {
-            return new(null, 0, "invalid_mapping");
+            return Failure("invalid_mapping", raw, bytes);
         }
     }
+
+    private static NdjsonRecord Failure(string error, byte[]? raw, long bytes) =>
+        new(null, 0, error, raw, bytes);
 }

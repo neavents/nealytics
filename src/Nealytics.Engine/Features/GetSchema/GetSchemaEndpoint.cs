@@ -29,6 +29,7 @@ public static class GetSchemaEndpoint
             GetEventTypesQuery eventTypes,
             GetColumnPopulationQuery population,
             TenantAttributeRegistry tenantAttributes,
+            ProjectCatalog catalog,
             System.Threading.CancellationToken cancellationToken) =>
         {
             ReadIdentity identity = ReadClaims.Resolve(context, tenantAttributes);
@@ -141,6 +142,7 @@ public static class GetSchemaEndpoint
                 Measures = schemaMeasures,
                 Metrics = metrics,
                 ProjectId = projectContext.Current.ProjectId,
+                ConfigRevision = catalog.Revision,
                 NamedMetrics = namedMetrics.Declared,
                 EventSegments = eventSegments.Declared,
                 SavedReports = savedReports.Declared,

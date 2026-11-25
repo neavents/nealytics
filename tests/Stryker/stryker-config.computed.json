@@ -18,9 +18,9 @@
       "Features/GetNamedMetric/NamedMetricRequestFactory.cs",
       "Features/GetNamedMetric/GetNamedMetricEndpoint.cs",
       "Features/GetSavedReport/GetSavedReportEndpoint.cs",
-      "Program.cs{3765..4224}",
-      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6549..6682}",
-      "Features/GetSchema/SchemaResponse.cs{3766..3979}"
+      "Program.cs{4006..4465}",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6612..6745}",
+      "Features/GetSchema/SchemaResponse.cs{3818..4031}"
     ],
     "mutation-level": "Complete",
     "concurrency": 2,

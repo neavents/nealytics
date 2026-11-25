@@ -6,7 +6,7 @@
     ],
     "test-case-filter": "FullyQualifiedName~ReplayDeliveryIntegrationTests",
     "mutate": [
-      "Features/BatchProcessor/ClickHouseBatchWriter.cs{3246..4885}"
+      "Features/BatchProcessor/ClickHouseBatchWriter.cs{3748..5733}"
     ],
     "mutation-level": "Complete",
     "concurrency": 2,

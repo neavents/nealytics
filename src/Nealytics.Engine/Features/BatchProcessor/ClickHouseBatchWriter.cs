@@ -17,11 +17,16 @@ using Octonica.ClickHouseClient;
 
 public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeliveryBatchWriter
 {
+    private sealed record WriterSnapshot(
+        TelemetryColumnLayout Layout,
+        string InsertColumns,
+        string InsertCommand,
+        string SchemaFingerprint);
+
     private readonly ClickHouseConnectionFactory _connectionFactory;
-    private readonly TelemetryColumnLayout _layout;
+    private readonly bool _asyncInsert;
     private readonly ILogger<ClickHouseBatchWriter> _logger;
-    private readonly string _insertCommand;
-    private readonly string _schemaFingerprint;
+    private WriterSnapshot _snapshot;
 
     public ClickHouseBatchWriter(
         ClickHouseConnectionFactory connectionFactory,
@@ -31,10 +36,18 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
         ILogger<ClickHouseBatchWriter> logger)
     {
         _connectionFactory = connectionFactory;
+        _asyncInsert = options.Value.EnableAsyncInsert;
         _logger = logger;
-        _layout = new TelemetryColumnLayout(registry, measures);
-        _insertCommand = BuildInsertCommand(_layout, options.Value.EnableAsyncInsert);
-        _schemaFingerprint = TelemetryDeliverySchema.Fingerprint(_layout);
+        _snapshot = BuildSnapshot(registry, measures, _asyncInsert);
+    }
+
+    private static WriterSnapshot BuildSnapshot(
+        DimensionRegistry registry, MeasureRegistry measures, bool asyncInsert)
+    {
+        TelemetryColumnLayout layout = new(registry, measures);
+        string columns = BuildInsertColumns(layout);
+        string insert = asyncInsert ? columns + " SETTINGS async_insert=1, wait_for_async_insert=1 VALUES" : columns + " VALUES";
+        return new WriterSnapshot(layout, columns, insert, TelemetryDeliverySchema.Fingerprint(layout));
     }
 
     [LoggerMessage(EventId = 9101, Level = LogLevel.Warning,
@@ -81,7 +94,12 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
         return columns + " VALUES";
     }
 
-    public string SchemaFingerprint => _schemaFingerprint;
+    public string SchemaFingerprint => System.Threading.Volatile.Read(ref _snapshot).SchemaFingerprint;
+
+    internal void ReplaceStorage(DimensionRegistry dimensions, MeasureRegistry measures)
+    {
+        System.Threading.Volatile.Write(ref _snapshot, BuildSnapshot(dimensions, measures, _asyncInsert));
+    }
 
     public async Task<Guid> GetSourceIdAsync(CancellationToken cancellationToken)
     {
@@ -99,22 +117,26 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
 
     async Task IDeliveryBatchWriter.WriteDeliveryAsync(TelemetryDeliveryUnit unit, CancellationToken cancellationToken)
     {
-        string command = BuildInsertColumns(_layout)
+        WriterSnapshot snapshot = System.Threading.Volatile.Read(ref _snapshot);
+        string command = snapshot.InsertColumns
             + " SETTINGS async_insert=0, insert_deduplicate=1, deduplicate_blocks_in_dependent_materialized_views=1, "
             + "max_insert_block_size=1000000, min_insert_block_size_rows=0, min_insert_block_size_bytes=0, "
             + "insert_deduplication_token='" + unit.Id.ToString("N", CultureInfo.InvariantCulture) + "' VALUES";
-        await WriteColumnsAsync(unit.Items, unit.Items.Length, command, unit.IngestedAt, cancellationToken);
+        await WriteColumnsAsync(unit.Items, unit.Items.Length, snapshot.Layout, command, unit.IngestedAt, cancellationToken);
     }
 
     public Task WriteAsync(
-        IReadOnlyList<GlobalTelemetryPayload> batch, int count, CancellationToken cancellationToken) =>
-        WriteColumnsAsync(batch, count, _insertCommand, null, cancellationToken);
+        IReadOnlyList<GlobalTelemetryPayload> batch, int count, CancellationToken cancellationToken)
+    {
+        WriterSnapshot snapshot = System.Threading.Volatile.Read(ref _snapshot);
+        return WriteColumnsAsync(batch, count, snapshot.Layout, snapshot.InsertCommand, null, cancellationToken);
+    }
 
     private async Task WriteColumnsAsync(
-        IReadOnlyList<GlobalTelemetryPayload> batch, int count, string command,
+        IReadOnlyList<GlobalTelemetryPayload> batch, int count, TelemetryColumnLayout layout, string command,
         DateTimeOffset? ingestedAt, CancellationToken cancellationToken)
     {
-        using TelemetryColumnBuffers buffers = new(count, _layout);
+        using TelemetryColumnBuffers buffers = new(count, layout);
 
         buffers.Fill(batch, ingestedAt);
         ReportRejectedDimensionValues(buffers, count);

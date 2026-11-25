@@ -9,7 +9,7 @@ using Nealytics.Engine.Infrastructure.Security;
 internal sealed class KafkaConnectorSettings
 {
     private KafkaConnectorSettings(ConsumerConfig consumer, string topic, int maxMessageBytes,
-        IngestionKeyPolicy policy, ProjectContext context, SourceRecordMapping? mapping)
+        IngestionKeyPolicy policy, ProjectContext context, SourceRecordMapping? mapping, string poisonPolicy)
     {
         Consumer = consumer;
         Topic = topic;
@@ -17,6 +17,7 @@ internal sealed class KafkaConnectorSettings
         Policy = policy;
         Context = context;
         SourceMapping = mapping;
+        PoisonPolicy = poisonPolicy;
     }
 
     public ConsumerConfig Consumer { get; }
@@ -25,11 +26,20 @@ internal sealed class KafkaConnectorSettings
     public IngestionKeyPolicy Policy { get; }
     public ProjectContext Context { get; }
     public SourceRecordMapping? SourceMapping { get; }
+    public string PoisonPolicy { get; }
 
     public static KafkaConnectorSettings Create(KafkaConnectorOptions options, ApiKeyValidator keys,
-        ProjectCatalog projects)
+        ProjectCatalog projects, bool quarantineEnabled = false)
     {
         ValidateEndpointsAndLimits(options);
+        if (options.PoisonPolicy is not ("stop" or "quarantine"))
+        {
+            throw new InvalidOperationException("Kafka PoisonPolicy must be stop or quarantine.");
+        }
+        if (options.PoisonPolicy == "quarantine" && !quarantineEnabled)
+        {
+            throw new InvalidOperationException("Kafka PoisonPolicy quarantine requires EnableQuarantine.");
+        }
         IngestionKeyPolicy policy = ResolvePolicy(options.ProjectKey, keys);
         ProjectContext context = projects.Resolve(policy.PinnedProject!)
             ?? throw new InvalidOperationException("Kafka project has no configured schema context.");
@@ -38,7 +48,8 @@ internal sealed class KafkaConnectorSettings
         ConsumerConfig consumer = BuildConsumerConfig(options, initialOffset, security);
         ConfigureSasl(options, security, consumer);
         SourceRecordMapping? mapping = options.SourceMapping is null ? null : SourceRecordMapping.Compile(options.SourceMapping);
-        return new KafkaConnectorSettings(consumer, options.Topic, options.MaxMessageBytes, policy, context, mapping);
+        return new KafkaConnectorSettings(
+            consumer, options.Topic, options.MaxMessageBytes, policy, context, mapping, options.PoisonPolicy);
     }
 
     private static void ValidateEndpointsAndLimits(KafkaConnectorOptions options)
