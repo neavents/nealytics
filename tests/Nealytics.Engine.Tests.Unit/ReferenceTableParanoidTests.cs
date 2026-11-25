@@ -509,6 +509,76 @@ public sealed class ReferenceTableParanoidTests
         ndOk.Headers.Add("X-Project-Key", "srv-ref");
         ndOk.Content = new StringContent("{\"sku\":\"s1\",\"category\":\"shoes\"}\n", Encoding.UTF8, "application/x-ndjson");
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(ndOk)).StatusCode);
+        ReferenceTableRegistry regMax = new(new TelemetryEngineOptions
+        {
+            MaxReferenceTables = 1,
+            MaxReferenceRowBatch = 50_000,
+            ReferenceTables =
+            [
+                new()
+                {
+                    Name = "z_tbl",
+                    JoinColumn = "sku",
+                    Attributes = Enumerable.Range(0, 16).Select(i => new ReferenceAttributeOptions { Name = $"a{i:D2}" }).ToList(),
+                },
+            ],
+        }, new DimensionRegistry(new TelemetryEngineOptions { Dimensions = [new() { Name = "sku", Type = "String" }] }));
+        Assert.Equal("ref.z_tbl.a00", regMax.ColumnNames[0]);
+        Assert.Equal("ref.z_tbl.a15", regMax.ColumnNames[^1]);
+        Assert.Single(regMax.Declared);
+
+        // ParseJsonPayload boundaries + ReferenceLookupSql exact SQL clauses.
+        ReferenceTable tbl = new("products", "sku", ["category", "brand"]);
+        ReferenceUpsertParseResult ok256 = ReferenceTableIngestion.ParseJsonPayload(
+            new()
+            {
+                ProjectId = new string('p', 256),
+                TenantId = new string('t', 256),
+                Rows = [new() { Key = new string('k', 256), Attributes = new() { ["category"] = new string('v', 256) } }],
+            },
+            tbl,
+            new(IngestionKeyScope.Unscoped, null, EventTypePattern.None),
+            maxRows: 1);
+        Assert.True(ok256.Success);
+        Assert.Null(ok256.ErrorMessage);
+        Assert.Equal(new string('p', 256), ok256.ProjectId);
+        Assert.Equal(1, ok256.KeyCount);
+
+        StringBuilder refSql = new();
+        QueryFilter eqEmpty = QueryFilter.Equals("ref.products.category", "") with { ReferenceJoinColumn = "sku" };
+        ReferenceLookupSql.AppendFilterPredicate(refSql, in eqEmpty, "p0", "f0", null, new TenantSet { Attribute = "tier", Value = "ent" });
+        Assert.Contains("NOT IN (SELECT rk FROM", refSql.ToString());
+        Assert.Contains("concat(toString(length(tenant_id)), ':', tenant_id, ':', key_value)", refSql.ToString());
+
+        refSql.Clear();
+        QueryFilter isNotEmpty = QueryFilter.IsNotEmpty("ref.products.category") with { ReferenceJoinColumn = "sku" };
+        ReferenceLookupSql.AppendFilterPredicate(refSql, in isNotEmpty, "p1", "f1", "t1", null);
+        Assert.Contains("IN (SELECT rk FROM", refSql.ToString());
+        Assert.Contains("refGroup", ReferenceLookupSql.TableParameter(2) + "/" + ReferenceLookupSql.AttributeParameter(2));
+
+        List<KeyValuePair<string, object?>> grpParams = [];
+        ReferenceLookupSql.AddGroupParameter(grpParams, "country", 0);
+        Assert.Empty(grpParams);
+        ReferenceLookupSql.AddGroupParameter(grpParams, "ref.products.category", 1);
+        Assert.Equal(2, grpParams.Count);
+
+        using JsonDocument putDoc = JsonDocument.Parse(await okPut.Content.ReadAsStringAsync());
+        Assert.Equal("products", putDoc.RootElement.GetProperty("table").GetString());
+        Assert.Equal(1, putDoc.RootElement.GetProperty("keys").GetInt32());
+        Assert.Equal(1, putDoc.RootElement.GetProperty("values").GetInt32());
+
+        using HttpRequestMessage overLimitPut = new(HttpMethod.Put, "/api/v1/telemetry/references/products");
+        overLimitPut.Headers.Add("X-Project-Key", "srv-ref");
+        overLimitPut.Content = new StringContent(new string(' ', 2_000_000), Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.SendAsync(overLimitPut)).StatusCode);
+
+        using HttpRequestMessage wrongProjectPut = new(HttpMethod.Put, "/api/v1/telemetry/references/products");
+        wrongProjectPut.Headers.Add("X-Project-Key", "srv-ref");
+        wrongProjectPut.Content = new StringContent(
+            "{\"projectId\":\"other\",\"tenantId\":\"t1\",\"rows\":[{\"key\":\"s1\",\"attributes\":{\"category\":\"shoes\"}}]}",
+            Encoding.UTF8, "application/json");
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.SendAsync(wrongProjectPut)).StatusCode);
+
         Assert.Equal(3, factory.Writer.Writes);
     }
 

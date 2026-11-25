@@ -929,5 +929,23 @@ public sealed class RichAnalyticsParanoidTests
 
         SchemaRollup noDistinctSchema = SchemaRollup.From(rollups.Declared.Single(r => r.Name == "no_distinct"));
         Assert.Null(noDistinctSchema.DistinctDimensions);
+
+        // Kill ComparisonWindow year-boundary and null/zero delta mutants.
+        DateTime y1900From = new(1900, 1, 2, 0, 0, 0, DateTimeKind.Utc);
+        DateTime y1900To = new(1900, 1, 3, 0, 0, 0, DateTimeKind.Utc);
+        Assert.True(ComparisonWindow.TryResolvePreviousRange(ComparisonKind.PreviousPeriod, y1900From, y1900To, out DateTime pFrom, out DateTime pTo, out string? pErr));
+        Assert.Null(pErr);
+        Assert.Equal(1900, pFrom.Year);
+        DateTime y2299From = new(2299, 12, 30, 0, 0, 0, DateTimeKind.Utc);
+        DateTime y2299To = new(2299, 12, 31, 0, 0, 0, DateTimeKind.Utc);
+        Assert.True(ComparisonWindow.TryResolvePreviousRange(ComparisonKind.PreviousPeriod, y2299From, y2299To, out _, out _, out _));
+        Assert.False(ComparisonWindow.TryResolvePreviousRange(ComparisonKind.PreviousPeriod, new(1900, 1, 1, 0, 0, 0, DateTimeKind.Utc), new(1900, 1, 3, 0, 0, 0, DateTimeKind.Utc), out _, out _, out string? underErr));
+        Assert.NotNull(underErr);
+        Assert.Equal((null, null), ComparisonWindow.ComputeDelta("bad", "1"));
+        Assert.Equal((null, null), ComparisonWindow.ComputeDelta("1", "bad"));
+        Assert.Equal(("5", null), ComparisonWindow.ComputeDelta("5", "0"));
+        Assert.Equal(("5", "100"), ComparisonWindow.ComputeDelta("10", "5"));
+        Assert.Null(ComparisonWindow.ComputeCountDeltaPercent(5, 0));
+        Assert.Equal("100", ComparisonWindow.ComputeCountDeltaPercent(10, 5));
     }
 }

@@ -97,7 +97,9 @@ public static class ReferenceLookupSql
         string? column,
         int index = 0)
     {
-        if (column is null || !ReferenceTableRegistry.TryParseColumn(column, out string table, out string attribute))
+        string table = string.Empty;
+        string attribute = string.Empty;
+        if (column is null || !ReferenceTableRegistry.TryParseColumn(column, out table, out attribute))
         {
             return;
         }
