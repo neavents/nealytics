@@ -1,5 +1,14 @@
 # Implementation evidence
 
+D4 explicit uncertain import-job reconciliation (`POST /api/v1/telemetry/import/jobs/{jobId:guid}/reconcile`)
+is locally qualified on Linux `x86_64` on `feat/developer-operator-tools-d4-import-job-reconciliation`:
+`24` native checks, `4,228` unit checks, `100.00%` changed-file Cobertura lines/branches (`19,626/27,001`
+lines, `6,592/8,554` branches whole-engine Native+Unit), `100.00%` Stryker (`jobs` `599/599`,
+`http-import` `499/499` with zero `CS0165` rollbacks), and `5/5` real ClickHouse
+`ImportJobIntegrationTests` pass. See [D4 ledger](packages/d4-import-job-reconciliation-verification.md)
+and [import jobs guide](import-jobs.md). `linux-arm64` host checks, remote CI, and `archy` CLI
+remain unrun/unavailable; measurements remain stopped and `main` untouched.
+
 Full Linux `x86_64` integration (`359/359` excluding `PerformanceMeasurement`) and all 11
 published `amd64` container/native connector qualifications (`ndjson`, `ndjson --mapped`,
 `ndjson --jobs`, `csv`, `s3`, `s3 --mapped`, `http-import`, `http-import --mapped`, `gcs`,
