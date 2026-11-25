@@ -3,7 +3,6 @@ namespace Nealytics.Engine.Features.IngestTelemetry;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
@@ -37,9 +36,7 @@ public static class IngestTelemetryEndpoint
     {
         using Activity? activity = TelemetryDiagnostics.Source.StartActivity("IngestHttpRequest");
 
-        string clientProjectKey = IngestValidation.ResolveProjectKey(
-            context.Request.Headers["X-Project-Key"].ToString(),
-            context.Request.Query["k"].ToString());
+        string clientProjectKey = IngestValidation.ResolveProjectKey(context.Request);
 
         IngestionKeyPolicy? policy = null;
         if (clientProjectKey.Length == 0 || !keyValidator.TryResolve(clientProjectKey, out policy))
@@ -78,7 +75,7 @@ public static class IngestTelemetryEndpoint
             if (droppedDimensions.Count > 0 || droppedMeasures.Count > 0)
             {
                 context.Response.Headers["X-Nealytics-Dropped"] =
-                    string.Join(",", droppedDimensions.Concat(droppedMeasures));
+                    FormatDroppedFields(droppedDimensions, droppedMeasures);
             }
 
             if (timestampAdjusted)
@@ -98,5 +95,19 @@ public static class IngestTelemetryEndpoint
         {
             return Results.BadRequest();
         }
+    }
+
+    private static string FormatDroppedFields(
+        IReadOnlyList<string> droppedDimensions, IReadOnlyList<string> droppedMeasures)
+    {
+        if (droppedMeasures.Count == 0)
+        {
+            return string.Join(',', droppedDimensions);
+        }
+        if (droppedDimensions.Count == 0)
+        {
+            return string.Join(',', droppedMeasures);
+        }
+        return string.Concat(string.Join(',', droppedDimensions), ",", string.Join(',', droppedMeasures));
     }
 }

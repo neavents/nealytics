@@ -34,6 +34,67 @@ internal sealed class ImportJobCoordinator : IDisposable
             : new(200, state.Response(), null);
     }
 
+    public ImportJobResult Delete(Guid id, string project)
+    {
+        if (!_gate.Wait(0))
+        {
+            return ImportJobResult.Reject(429, "job_busy");
+        }
+        try
+        {
+            ImportJobState? state = _store.Find(id);
+            if (state is null || state.ProjectId != project)
+            {
+                return ImportJobResult.Reject(404, "job_not_found");
+            }
+            if (state.Status is not ("complete" or "rejected"))
+            {
+                return ImportJobResult.Reject(409, "job_not_terminal");
+            }
+            _store.Delete(id);
+            return new(204, null, null);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public ImportJobResult Reconcile(Guid id, string project, ImportJobReconcileRequest? request)
+    {
+        if (!IsValidReconcileRequest(request))
+        {
+            return ImportJobResult.Reject(400, "invalid_job_reconcile_request");
+        }
+        if (!_gate.Wait(0))
+        {
+            return ImportJobResult.Reject(429, "job_busy");
+        }
+        try
+        {
+            ImportJobState? state = _store.Find(id);
+            if (state is null || state.ProjectId != project)
+            {
+                return ImportJobResult.Reject(404, "job_not_found");
+            }
+            if (state.Status != "needs_reconciliation")
+            {
+                return ImportJobResult.Reject(409, "job_not_reconcilable");
+            }
+            ImportJobState? updated = ReconcileState(state, request!);
+            if (updated is null)
+            {
+                return ImportJobResult.Reject(400, "invalid_job_reconcile_request");
+            }
+            _store.Save(updated);
+            return new(200, updated.Response(), null);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<ImportJobResult> AppendAsync(ImportJobRequest request, string project,
         PipeReader source, Func<PipeReader, Task<NdjsonImportResponse>> ingest, CancellationToken cancellationToken)
     {
@@ -124,8 +185,11 @@ internal sealed class ImportJobCoordinator : IDisposable
         }
         if (state.ChunkId == request.ChunkId)
         {
-            return state.ChunkOffset != request.Offset || state.ChunkBytes != bytes || state.ChunkHash != hash
-                ? ImportJobResult.Reject(409, "chunk_conflict") : new(state.Receipt!.StatusCode, state.Response(), null);
+            return state.Receipt is null
+                || state.ChunkOffset != request.Offset
+                || state.ChunkBytes != bytes
+                || state.ChunkHash != hash
+                ? ImportJobResult.Reject(409, "chunk_conflict") : new(state.Receipt.StatusCode, state.Response(), null);
         }
         if (state.Status != "ready")
         {
@@ -172,4 +236,39 @@ internal sealed class ImportJobCoordinator : IDisposable
     }
 
     public void Dispose() => _gate.Dispose();
+
+    private static bool IsValidReconcileRequest(ImportJobReconcileRequest? request) =>
+        request is not null
+        && ((request.Action is "discard" or "abort" && request.AcceptedRecords is null)
+            || (request.Action == "confirm" && request.AcceptedRecords is null or (>= 0 and <= 10_000)));
+
+    private static ImportJobState? ReconcileState(ImportJobState state, ImportJobReconcileRequest request)
+    {
+        if (request.Action == "discard")
+        {
+            return state with { Status = "ready", NextByteOffset = state.ChunkOffset, Receipt = null };
+        }
+        if (request.Action == "abort")
+        {
+            return state with
+            {
+                Status = "rejected",
+                NextByteOffset = state.ChunkOffset,
+                Receipt = new(0, 0, "reconciliation_aborted")
+            };
+        }
+        int accepted = request.AcceptedRecords ?? 0;
+        if (accepted > state.ChunkBytes)
+        {
+            return null;
+        }
+        long nextOffset = state.ChunkOffset + state.ChunkBytes;
+        return state with
+        {
+            Status = nextOffset == state.SourceBytes ? "complete" : "ready",
+            NextByteOffset = nextOffset,
+            AcceptedRecords = state.AcceptedRecords + accepted,
+            Receipt = new(accepted, state.ChunkBytes, null)
+        };
+    }
 }

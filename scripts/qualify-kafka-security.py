@@ -153,6 +153,12 @@ def main():
                     'TelemetryEngine__IngestionKeys__0__Key': 'source-key',
                     'TelemetryEngine__IngestionKeys__0__Scope': 'server',
                     'TelemetryEngine__IngestionKeys__0__ProjectId': project,
+                    'TelemetryEngine__IngestionKeys__1__Key': 'public-key',
+                    'TelemetryEngine__IngestionKeys__1__Scope': 'public',
+                    'TelemetryEngine__IngestionKeys__1__ProjectId': project,
+                    'TelemetryEngine__IngestionKeys__2__Key': 'other-key',
+                    'TelemetryEngine__IngestionKeys__2__Scope': 'server',
+                    'TelemetryEngine__IngestionKeys__2__ProjectId': 'other',
                     'TelemetryEngine__NamedMetrics__0__Name': 'activity',
                     'TelemetryEngine__NamedMetrics__0__EventType': 'action',
                     'TelemetryEngine__Kafka__Enabled': 'true',
@@ -193,7 +199,7 @@ def main():
                 def encode(value):
                     return base64.urlsafe_b64encode(value).decode().rstrip('=')
 
-                def request(path):
+                def request(path, key='source-key'):
                     header = encode(b'{"alg":"HS256","typ":"JWT"}')
                     claims = encode(json.dumps({'project_id': project, 'tenant_id': 't', 'scope': 'metrics',
                                                 'exp': int(time.time()) + 900}).encode())
@@ -201,7 +207,7 @@ def main():
                     token = unsigned + '.' + encode(hmac.new(signing.encode(), unsigned.encode(), hashlib.sha256).digest())
                     connection = http.client.HTTPConnection('127.0.0.1', port, timeout=2)
                     try:
-                        connection.request('GET', path, headers={'Authorization': 'Bearer ' + token})
+                        connection.request('GET', path, headers={'Authorization': 'Bearer ' + token, 'X-Project-Key': key})
                         response = connection.getresponse()
                         return response.status, response.read()
                     except (OSError, http.client.HTTPException):
@@ -212,39 +218,68 @@ def main():
                 def count():
                     return int(sql("SELECT count() FROM nealytics_core.global_events WHERE project_id='" + project + "'"))
 
+                health_route = '/api/v1/telemetry/sources/kafka/default'
+                def health_is(state, issue=None):
+                    status, body = request(health_route)
+                    if status != 200:
+                        return False
+                    value = json.loads(body)
+                    assert value['name'] == 'default' and value['changedAt'].endswith('Z')
+                    assert set(value) <= {'name', 'state', 'issue', 'changedAt'}
+                    return value['state'] == state and (issue is None or value.get('issue') == issue)
+
                 if fault:
                     def rejected_connection():
                         fresh = broker_log()[len(previous_log):]
                         return any(address in line and ('failed authentication' in line.lower() or 'ssl handshake failed' in line.lower())
                                    for line in fresh.splitlines())
                     wait_for(rejected_connection, 'broker-observed rejected ' + fault + ' connection from engine')
+                    wait_for(lambda: health_is('unavailable', 'tls_rejected' if fault in ['trust', 'hostname'] else 'authentication_failed'),
+                             'observable security rejection without leaking native diagnostics')
                     assert offset(group, topic) == 0 and count() == 0
                     if run(['docker', 'inspect', '--format', '{{.State.Running}}', engine]) == 'true':
                         run(['docker', 'stop', '--time', '30', engine])
                     assert offset(group, topic) == 0 and count() == 0
                     checks = ['custom-io_uring', 'broker-observed-security-rejection', 'no-offset-advance',
-                              'no-ingestion-before-authentication', 'credential-log-redaction']
+                              'no-ingestion-before-authentication', 'credential-log-redaction', 'security-source-health']
                 else:
                     wait_for(lambda: request('/ready')[0] == 200, 'published application readiness')
+                    assert request(health_route, 'unknown')[0] == 401
+                    assert request(health_route, 'public-key')[0] == 403
+                    assert request(health_route, 'other-key')[0] == 404
+                    wait_for(lambda: health_is('assigned'), 'idle encrypted source health')
+                    if mode == 'ssl' and not mapped:
+                        run(['docker', 'pause', broker])
+                        try:
+                            wait_for(lambda: health_is('unavailable'), 'paused broker is visible independently from process readiness')
+                            wait_for(lambda: health_is('unavailable', 'assignment_lost'), 'lost native assignment source health')
+                            assert request('/ready')[0] == 200 and count() == 0
+                        finally:
+                            run(['docker', 'unpause', broker])
                     produce(topic, [event(project, mapped)])
                     wait_for(lambda: offset(group, topic) == 1, 'durable encrypted first offset')
                     def visible():
                         status, body = request('/api/v1/analytics/metrics/activity')
                         return status == 200 and json.loads(body)['value'] == '1'
                     wait_for(visible, 'encrypted named metric visibility')
+                    wait_for(lambda: health_is('assigned'), 'source recovery after broker assignment/commit')
                     run(['docker', 'kill', '--signal', 'KILL', engine])
                     produce(topic, [event(project, mapped)])
                     run(['docker', 'start', engine])
                     port = int(run(['docker', 'port', engine, '5000/tcp']).split(':')[-1])
                     wait_for(lambda: request('/ready')[0] == 200, 'crash restart readiness')
                     wait_for(lambda: offset(group, topic) == 2 and count() == 2, 'encrypted committed offset restart')
+                    wait_for(lambda: health_is('assigned'), 'encrypted restart source health')
                     produce(topic, ['{private-secure-payload}', event(project, mapped)])
                     wait_for(lambda: run(['docker', 'inspect', '--format', '{{.State.Running}}', engine]) == 'false',
                              'encrypted poison prefix stops host')
                     assert offset(group, topic) == 2 and count() == 2
                     assert 'during validate on topic ' + topic + ', partition 0, offset 2' in container_log(engine)
                     checks = ['custom-io_uring', 'secure-native-single-file-client', 'encrypted-ingestion', 'named-metric-visibility',
-                              'committed-offset-kill-restart', 'poison-prefix-stop', 'credential-payload-log-redaction']
+                              'committed-offset-kill-restart', 'poison-prefix-stop', 'credential-payload-log-redaction',
+                              'project-scoped-source-health', 'idle-and-restart-assignment-health']
+                    if mode == 'ssl' and not mapped:
+                        checks.append('broker-outage-lost-assignment-and-recovery-health')
                 logs_safe(engine, output / 'application.log')
                 summary = {'source': source, 'image': args.image, 'imageId': image_id, 'architecture': architecture,
                            'hostArchitecture': host, 'security': mode, 'mapped': mapped, 'fault': fault,

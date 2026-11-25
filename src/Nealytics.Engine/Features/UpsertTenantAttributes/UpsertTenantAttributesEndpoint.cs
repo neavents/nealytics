@@ -25,9 +25,7 @@ public static class UpsertTenantAttributesEndpoint
             IOptions<TelemetryEngineOptions> options,
             CancellationToken cancellationToken) =>
         {
-            string key = IngestValidation.ResolveProjectKey(
-                context.Request.Headers["X-Project-Key"].ToString(),
-                context.Request.Query["k"].ToString());
+            string key = IngestValidation.ResolveProjectKey(context.Request);
 
             if (key.Length == 0 || !keyValidator.TryResolve(key, out IngestionKeyPolicy? policy))
             {

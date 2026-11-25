@@ -9,12 +9,12 @@ category E and the broader product roadmap remain open. Hosting is outside curre
 | Capability | Qualified scope | Important boundary |
 | --- | --- | --- |
 | Events ingestion | Existing track/beacon contracts, WAL persistence, optional custom dispatcher and Linux io_uring | Backend defaults stay unchanged; no current speed claims |
-| Kafka | One configured project/topic/group; manual durable offsets; real TLS and PLAIN/SCRAM over TLS qualification | At-least-once replay; poison/failure stops the host; source health, repair, ACL/vendor and broader topology work remains |
+| Kafka | One configured project/topic/group; manual durable offsets; real TLS and PLAIN/SCRAM over TLS qualification; read-only observed source health; one-shot operator poison offset fence (`D6`) | At-least-once replay; poison/failure stops host unless explicitly fenced; ACL/vendor and multi-source declarations remain |
 | File upload | Streamed UTF-8 NDJSON and headered CSV, accepted-prefix receipts and bounded source mapping | CSV checkpoints, object-store CSV, Parquet and automatic source retry are separate |
-| Durable import progress | Caller-driven chunk jobs, persisted latest receipt, single-job status, project-scoped paginated discovery and contract fencing | Uncertain admissions require reconciliation; no automatic resolution, scheduling or retention |
+| Durable import progress | Caller-driven chunk jobs, persisted latest receipt, single-job status, project-scoped paginated discovery, explicit reconciliation (`discard`/`confirm`/`abort`), explicit terminal deletion (`204 No Content`) and contract fencing | No automatic reconciliation, scheduling or silent TTL eviction |
 | S3 objects | Named project-pinned sources, signed inspection/ranges, version/ETag fencing, bounded NDJSON chunks and checkpoint retries | No scans, notifications, credential discovery/refresh or other formats |
-| HTTP objects | Named fixed HTTP NDJSON sources, private keyed snapshots, exact strong-validator ranges and D1 receipts | No arbitrary request URLs, redirects, credential discovery, scans or schedules; x64/remote checks deferred |
-| GCS objects | Named XML HMAC sources, private descriptors, retained generations, metadata fences and bounded NDJSON checkpoint retries | Local protocol/storage/ARM64 qualification; live Google-service and deferred x64/remote checks remain unrun |
+| HTTP objects | Named fixed HTTP NDJSON sources, private keyed snapshots, exact strong-validator ranges and D1 receipts | No arbitrary request URLs, redirects, credential discovery, scans or schedules; remote CI deferred |
+| GCS objects | Named XML HMAC sources, private descriptors, retained generations, metadata fences and bounded NDJSON checkpoint retries | Local protocol/storage/ARM64/x86_64 container qualification passed; live Google-service and remote CI remain unrun |
 | Custom source declarations | Nested JSON bindings, defaults, dimensions/measures and existing policy validation | No arbitrary scripts, generated identities/times or externally supplied internal delivery identities |
 
 Use the [delivery index](work-packages.md), [CSV guide](csv-import.md), [S3 guide](s3-import.md),
@@ -39,7 +39,7 @@ See the [E8 ledger](packages/e8-kafka-security-verification.md).
 | --- | --- | --- |
 | Additional file formats | CSV checkpoint/object-store framing; Parquet separately | Explicit schema mapping, bounded decoding and format-specific accepted-prefix/checkpoint rules |
 | Object-source breadth | Live GCS-service qualification, alternate authentication, further formats; retain deferred HTTP/GCS platform checks | Credentials, immutable validators, exact range semantics, redirect/endpoint policy and real protocol qualification per adapter |
-| Kafka operational breadth | Independent source health, operator-controlled poison recovery, additional topic/group declarations and broader ACL/vendor/topology qualification | Resource/assignment limits and replay semantics must stay explicit |
+| Kafka operational breadth | Operator-controlled poison recovery, additional topic/group declarations and broader ACL/vendor/topology qualification | Resource/assignment limits and replay semantics must stay explicit |
 | Database changes | One PostgreSQL or MySQL snapshot/CDC workflow; DynamoDB separately | Snapshot-to-stream boundary, offsets, deletes/schema changes and restart semantics |
 | Exports and sinks | One bounded S3 export, then Kafka/GCS separately | Stable output manifests/identities, retry behavior and partial-publication handling |
 | Client integrations | Optional query clients, BI protocol adapters and scoped read-only MCP | Authentication, parameter/schema discovery and query budgets; no mandatory client service |
@@ -54,8 +54,17 @@ and provider/platform qualification remain distinct source-expansion steps.
 ## Operator prerequisites that stay in D
 
 Project-scoped paginated job discovery is locally qualified; see the
-[D2 evidence](packages/d2-import-job-discovery-verification.md). Checkpoint retention, explicit
-reconciliation decisions, source visibility, token lifecycle,
+[D2 evidence](packages/d2-import-job-discovery-verification.md). Project-scoped observed Kafka source
+health is locally qualified on Linux `x86_64`; see the
+[D3 evidence](packages/d3-kafka-source-health-verification.md). Explicit uncertain job reconciliation
+(`discard`, `confirm`, `abort`) is locally qualified on Linux `x86_64`; see the
+[D4 evidence](packages/d4-import-job-reconciliation-verification.md). Explicit terminal job deletion
+(`DELETE /api/v1/telemetry/import/jobs/{jobId:guid}`) is locally qualified on Linux `x86_64`; see the
+[D5 evidence](packages/d5-import-job-retention-verification.md). Operator Kafka poison offset
+fencing (`PoisonSkipPartition`/`PoisonSkipOffset`) is locally qualified on Linux `x86_64`; see the
+[D6 evidence](packages/d6-kafka-poison-fence-verification.md). Offline deployment configuration
+validation (`--validate-config`) is locally qualified on Linux `x86_64`; see the
+[D7 evidence](packages/d7-config-validation-cli-verification.md). Token lifecycle,
 RBAC/audit information, deployment validation, backup/restore and upgrade workflows are operator
 features. Build them as bounded workflows alongside the connector that needs them. Import caps
 must not imply silent eviction or automatic ambiguous replay. Data branches and general background

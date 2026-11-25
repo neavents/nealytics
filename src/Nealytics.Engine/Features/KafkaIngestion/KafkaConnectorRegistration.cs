@@ -21,15 +21,26 @@ internal static class KafkaConnectorRegistration
         {
             throw new InvalidOperationException("Kafka at-least-once ingestion cannot qualify the append-only analytics rollup assertion.");
         }
+        KafkaPoisonFence poisonFence = KafkaPoisonFence.Create(kafka);
+        services.AddSingleton(poisonFence);
         services.AddSingleton(provider => KafkaConnectorSettings.Create(
             kafka, provider.GetRequiredService<ApiKeyValidator>(), projects));
         services.AddSingleton(provider => new KafkaRecordParser(
             provider.GetRequiredService<KafkaConnectorSettings>(), options,
             provider.GetRequiredService<ILoggerFactory>()));
-        services.AddSingleton<Func<IConsumer<Ignore, byte[]>>>(provider => () =>
-            new ConsumerBuilder<Ignore, byte[]>(provider.GetRequiredService<KafkaConnectorSettings>().Consumer)
+        services.AddSingleton<KafkaSourceHealth>();
+        services.AddSingleton<Func<IConsumer<Ignore, byte[]>>>(provider =>
+        {
+            KafkaConnectorSettings settings = provider.GetRequiredService<KafkaConnectorSettings>();
+            KafkaSourceHealth health = provider.GetRequiredService<KafkaSourceHealth>();
+            return () => new ConsumerBuilder<Ignore, byte[]>(settings.Consumer)
                 .SetLogHandler((_, _) => { })
-                .Build());
+                .SetErrorHandler((_, error) => health.NativeError(error))
+                .SetPartitionsAssignedHandler((_, partitions) => health.Assigned(partitions.Count))
+                .SetPartitionsRevokedHandler((_, _) => health.Revoked())
+                .SetPartitionsLostHandler((_, _) => health.Lost())
+                .Build();
+        });
         services.AddHostedService<KafkaConnector>();
     }
 }

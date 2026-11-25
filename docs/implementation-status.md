@@ -1,5 +1,62 @@
 # Implementation evidence
 
+D7 pre-deployment configuration validation (`--validate-config`) is locally qualified on Linux
+`x86_64` on `feat/developer-operator-tools-d7-config-validation-cli`: `24` native checks, `4,266`
+unit checks, and `100.00%` line/branch Cobertura coverage on `ConfigurationValidationResponse.cs`,
+`ConfigurationValidationRunner.cs`, and `GlobalTelemetryPayload.cs` (`19,969/27,364` L,
+`6,698/8,662` B whole-engine Native+Unit) pass. See
+[D7 ledger](packages/d7-config-validation-cli-verification.md). Stryker is deferred per owner
+instruction; `linux-arm64`, remote CI, and `archy` CLI remain unrun/unavailable; measurements remain
+stopped and `main` untouched.
+
+D6 operator-controlled Kafka poison offset fence (`Kafka:PoisonSkipPartition` + `PoisonSkipOffset`)
+is locally qualified on Linux `x86_64` on `feat/developer-operator-tools-d6-kafka-poison-fence`:
+`24` native checks, `4,247` unit checks, `100.00%` Cobertura on `KafkaPoisonFence.cs`,
+`KafkaConnector.cs`, and `KafkaConnectorOptions.cs` (`19,703/27,078` L, `6,638/8,600` B whole-engine
+Native+Unit), and `5/5` real Apache Kafka `4.1.1` + ClickHouse `25.3`
+`KafkaConnectorIntegrationTests` pass. See [D6 ledger](packages/d6-kafka-poison-fence-verification.md)
+and [Kafka guide](kafka-connector.md). Stryker is deferred per owner instruction; `linux-arm64`,
+remote CI, and `archy` CLI remain unrun/unavailable; measurements remain stopped and `main` untouched.
+
+D5 explicit terminal import-job retention (`DELETE /api/v1/telemetry/import/jobs/{jobId:guid}`) is
+locally qualified on Linux `x86_64` on `feat/developer-operator-tools-d5-import-job-retention`:
+`24` native checks, `4,240` unit checks, `100.00%` changed-file Cobertura lines/branches
+(`19,667/27,042` lines, `6,614/8,576` branches whole-engine Native+Unit), `100.00%` Stryker (`jobs`
+`639/639` with zero `CS0165` rollbacks), and `6/6` real ClickHouse `ImportJobIntegrationTests`
+pass. See [D5 ledger](packages/d5-import-job-retention-verification.md) and
+[import jobs guide](import-jobs.md). `linux-arm64` host checks, remote CI, and `archy` CLI remain
+unrun/unavailable; measurements remain stopped and `main` untouched.
+
+D4 explicit uncertain import-job reconciliation (`POST /api/v1/telemetry/import/jobs/{jobId:guid}/reconcile`)
+is locally qualified on Linux `x86_64` on `feat/developer-operator-tools-d4-import-job-reconciliation`:
+`24` native checks, `4,228` unit checks, `100.00%` changed-file Cobertura lines/branches (`19,626/27,001`
+lines, `6,592/8,554` branches whole-engine Native+Unit), `100.00%` Stryker (`jobs` `599/599`,
+`http-import` `499/499` with zero `CS0165` rollbacks), and `5/5` real ClickHouse
+`ImportJobIntegrationTests` pass. See [D4 ledger](packages/d4-import-job-reconciliation-verification.md)
+and [import jobs guide](import-jobs.md). `linux-arm64` host checks, remote CI, and `archy` CLI
+remain unrun/unavailable; measurements remain stopped and `main` untouched.
+
+Full Linux `x86_64` integration (`359/359` excluding `PerformanceMeasurement`) and all 11
+published `amd64` container/native connector qualifications (`ndjson`, `ndjson --mapped`,
+`ndjson --jobs`, `csv`, `s3`, `s3 --mapped`, `http-import`, `http-import --mapped`, `gcs`,
+`gcs --mapped`, `native/test_artifact.py` with `io_uring` + `custom`) pass on
+`feat/developer-operator-tools` alongside D3. See
+[x86_64 connector ledger](packages/x64-connector-qualification.md). Live Google-service GCS,
+`linux-arm64` host checks, remote CI, and `archy` CLI remain unrun/unavailable; measurements
+remain stopped and `main` untouched.
+
+D3 project-scoped Kafka source health (alongside the `io_uring`/WAL overhaul and v3 endpoint/mapping
+cleanups) is locally qualified on Linux `x86_64` at `e26a7f0` on
+`feat/developer-operator-tools-d3-kafka-source-health` and merged into `feat/developer-operator-tools`.
+`24` native checks, `4,209` unit cases, `40` real ClickHouse/Kafka 4.1.1 integration cases, `100%`
+changed-file Cobertura lines/branches (`23,569/32,276` lines, `6,569/8,531` branches whole-engine
+Native+Unit), all five Stryker mutation suites (`kafka` `277/277`, `mapping` `230/230`, `jobs` `525/525`,
+`directory` `117/117`, `http-import` `499/499` at `100.00%` with zero `CS0165` rollbacks), and published
+`amd64` container checks (`qualify-kafka.py` canonical/mapped + 13 `qualify-kafka-security.py` scenarios)
+pass. See [D3 ledger](packages/d3-kafka-source-health-verification.md) and [Kafka guide](kafka-connector.md).
+`linux-arm64` native/container checks and `archy` CLI remain unrun/unavailable; measurements remain stopped
+and `main` untouched.
+
 E8 real Kafka security is locally qualified: TLS plus PLAIN/SCRAM-SHA-256/SCRAM-SHA-512 over TLS,
 explicit trust/hostname/password rejection and encrypted offset/crash/poison behavior. All 4,233
 units, 348 real-dependency integrations, 185 Kafka mutants and thirteen published actual ARM64

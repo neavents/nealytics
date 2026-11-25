@@ -18,20 +18,49 @@ public sealed record ImportJobState(
 
     public void Validate()
     {
-        if (Version != 1 || Id == Guid.Empty || ChunkId == Guid.Empty
-            || string.IsNullOrWhiteSpace(ProjectId) || ProjectId.Length > 256
-            || !ImportJobRequest.IsDigest(SourceId) || !ImportJobRequest.IsDigest(Contract)
-            || !ImportJobRequest.IsDigest(ChunkHash))
+        ValidateIdentity();
+        ValidateBoundaries();
+        ValidateReceipt();
+    }
+
+    private void ValidateIdentity()
+    {
+        if (Version != 1 || Id == Guid.Empty || ChunkId == Guid.Empty)
         {
             throw new InvalidDataException("Import job identity or contract is invalid.");
         }
-        if (NextByteOffset < 0 || NextByteOffset > SourceBytes
-            || AcceptedRecords < 0 || AcceptedRecords > NextByteOffset
-            || ChunkOffset < 0 || ChunkOffset > NextByteOffset
-            || ChunkBytes is < 0 or > 1_048_576 || ChunkBytes > SourceBytes - ChunkOffset)
+        if (string.IsNullOrWhiteSpace(ProjectId) || ProjectId.Length > 256)
+        {
+            throw new InvalidDataException("Import job identity or contract is invalid.");
+        }
+        if (!ImportJobRequest.IsDigest(SourceId) || !ImportJobRequest.IsDigest(Contract) || !ImportJobRequest.IsDigest(ChunkHash))
+        {
+            throw new InvalidDataException("Import job identity or contract is invalid.");
+        }
+    }
+
+    private void ValidateBoundaries()
+    {
+        if (NextByteOffset < 0 || NextByteOffset > SourceBytes)
         {
             throw new InvalidDataException("Import job counters exceed their source boundaries.");
         }
+        if (AcceptedRecords < 0 || AcceptedRecords > NextByteOffset)
+        {
+            throw new InvalidDataException("Import job counters exceed their source boundaries.");
+        }
+        if (ChunkOffset < 0 || ChunkOffset > NextByteOffset)
+        {
+            throw new InvalidDataException("Import job counters exceed their source boundaries.");
+        }
+        if (ChunkBytes is < 0 or > 1_048_576 || ChunkBytes > SourceBytes - ChunkOffset)
+        {
+            throw new InvalidDataException("Import job counters exceed their source boundaries.");
+        }
+    }
+
+    private void ValidateReceipt()
+    {
         if (Status == "processing")
         {
             if (Receipt is not null || NextByteOffset != ChunkOffset)
@@ -40,15 +69,44 @@ public sealed record ImportJobState(
             }
             return;
         }
-        if (Receipt is null || Receipt.AcceptedRecords is < 0 or > 10_000
-            || Receipt.NextByteOffset < 0 || Receipt.NextByteOffset > ChunkBytes
-            || Receipt.AcceptedRecords > Receipt.NextByteOffset || Receipt.AcceptedRecords > AcceptedRecords
-            || NextByteOffset - ChunkOffset != Receipt.NextByteOffset
-            || (Receipt.Error is not null && Receipt.Error.Length is < 1 or > 128)
-            || (Receipt.Complete && Receipt.NextByteOffset != ChunkBytes)
-            || Status != (Receipt.Complete ? NextByteOffset == SourceBytes ? "complete" : "ready" : "rejected"))
+        if (Status == "ready" && Receipt is null)
+        {
+            if (NextByteOffset != ChunkOffset)
+            {
+                throw new InvalidDataException("Import job receipt does not match its committed progress.");
+            }
+            return;
+        }
+        if (Receipt is null
+            || Receipt.AcceptedRecords is < 0 or > 10_000
+            || Receipt.NextByteOffset < 0
+            || Receipt.NextByteOffset > ChunkBytes
+            || Receipt.AcceptedRecords > Receipt.NextByteOffset
+            || Receipt.AcceptedRecords > AcceptedRecords
+            || NextByteOffset - ChunkOffset != Receipt.NextByteOffset)
         {
             throw new InvalidDataException("Import job receipt does not match its committed progress.");
         }
+        if (Receipt.Error is not null && Receipt.Error.Length is < 1 or > 128)
+        {
+            throw new InvalidDataException("Import job receipt does not match its committed progress.");
+        }
+        if (Receipt.Complete && Receipt.NextByteOffset != ChunkBytes)
+        {
+            throw new InvalidDataException("Import job receipt does not match its committed progress.");
+        }
+        if (Status != ExpectedStatus(Receipt))
+        {
+            throw new InvalidDataException("Import job receipt does not match its committed progress.");
+        }
+    }
+
+    private string ExpectedStatus(NdjsonImportResponse receipt)
+    {
+        if (!receipt.Complete)
+        {
+            return "rejected";
+        }
+        return NextByteOffset == SourceBytes ? "complete" : "ready";
     }
 }

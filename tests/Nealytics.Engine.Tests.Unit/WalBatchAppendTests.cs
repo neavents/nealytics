@@ -31,41 +31,27 @@ public sealed class WalBatchAppendTests
     }
 
     [Fact]
-    public async Task EmptyInputDoesNotWaitBehindAnotherSerializationOwner()
+    public async Task ConcurrentEmptyAndNonEmptyBatchCallsExecuteInParallelWithoutBlocking()
     {
-        WalSynchronization synchronization = new();
-        await using Harness harness = new(new RecordingFile(), synchronization: synchronization);
-        await synchronization.Serialization.WaitAsync();
-        try
-        {
-            Task<WalBatchAppendResult> empty = harness.Wal.AppendBatchAsync([], CancellationToken.None);
-            Assert.True(empty.IsCompletedSuccessfully);
-            Assert.Equal(0, (await empty).Count);
-        }
-        finally
-        {
-            synchronization.Serialization.Release();
-        }
+        RecordingFile file = new() { HoldFlush = true };
+        await using Harness harness = new(file);
+        Task<WalBatchAppendResult> pending = harness.Wal.AppendBatchAsync([Event()], CancellationToken.None);
+        await file.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Task<WalBatchAppendResult> empty = harness.Wal.AppendBatchAsync([], CancellationToken.None);
+        Assert.True(empty.IsCompletedSuccessfully);
+        Assert.Equal(0, (await empty).Count);
+        file.Release.TrySetResult();
+        Assert.Equal(1, (await pending).Count);
     }
 
     [Fact]
-    public async Task AWaitingSerializerChecksTerminalFailureBeforeReadingItsInput()
+    public async Task TerminalFailureRejectsBatchAppendBeforeReadingItsInput()
     {
         IOException failure = new("truncate failed");
-        WalSynchronization synchronization = new();
-        await using Harness harness = new(new RecordingFile { TruncateFailure = failure }, synchronization: synchronization);
-        await synchronization.Serialization.WaitAsync();
+        await using Harness harness = new(new RecordingFile { TruncateFailure = failure });
+        Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => harness.Wal.TruncateAsync()));
         ThrowingInput input = new();
-        Task<WalBatchAppendResult> waiting = harness.Wal.AppendBatchAsync(input, CancellationToken.None);
-        try
-        {
-            Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => harness.Wal.TruncateAsync()));
-        }
-        finally
-        {
-            synchronization.Serialization.Release();
-        }
-        Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => waiting));
+        Assert.Same(failure, await Assert.ThrowsAsync<IOException>(() => harness.Wal.AppendBatchAsync(input, CancellationToken.None)));
         Assert.False(input.Read);
         Assert.Equal(0, harness.Wal.PendingRecordCount);
     }

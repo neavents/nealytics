@@ -148,4 +148,41 @@ fixture credentials on each run. Its plaintext administration listener belongs o
 isolated setup/offset-inspection path. Engine reads use encrypted listeners with verification
 enabled. Fixture credentials and certificate generation are not engine deployment requirements.
 Source health, operator-controlled poison recovery, vendor-specific authentication, ACL management
-and multi-broker failover remain separate qualification/workflow boundaries.
+and multi-broker failover remain separate qualification/workflow boundaries; observed single-source
+health is documented below.
+
+## Source health (`GET /api/v1/telemetry/sources/kafka/default`)
+
+When Kafka ingestion is enabled (`Kafka:Enabled = true`), D3 exposes
+`GET /api/v1/telemetry/sources/kafka/default` with `Cache-Control: no-store`. Requests authenticate
+using the same server ingestion key resolution and `X-Project-Key` header precedence as ingestion
+and import-job routes: missing/unknown keys return `401`, public/unpinned/disallowed keys return
+`403`, another project's valid pinned server key returns `404`, and disabled Kafka exposes no route
+or health service (`404`).
+
+The JSON response (`{ "name": "default", "state": ..., "issue": ..., "changedAt": ... }`) contains
+only observed connector lifecycle state (`starting`, `waiting`, `assigned`, `unavailable`, `failed`,
+`stopped`), a fixed issue label (`null`, `rebalance`, `broker_error`, `broker_unavailable`,
+`assignment_lost`, `authorization_failed`, `authentication_failed`, `tls_rejected`, `fatal_error`,
+`worker_failed`), and the UTC change timestamp—never broker addresses, credentials, payloads, or
+raw `librdkafka` diagnostics. Security failures outrank assignment loss, which outranks transport
+and rebalance notifications until a nonempty partition assignment or manual offset commit confirms
+progress; terminal `failed` and `stopped` states are latched until restart. See the
+[D3 verification ledger](packages/d3-kafka-source-health-verification.md).
+
+## Operator poison offset fence (`PoisonSkipPartition` / `PoisonSkipOffset`)
+
+Because valid consumption never skips invalid records automatically, a malformed message stops the
+connector fail-closed at `(partition, offset)`. After inspecting the poison offset, an operator can
+arm a one-shot skip fence for restart by setting **both**:
+
+- `TelemetryEngine:Kafka:PoisonSkipPartition`: non-negative partition ID (`int`).
+- `TelemetryEngine:Kafka:PoisonSkipOffset`: non-negative offset strictly below `long.MaxValue`.
+
+If a validation failure (`InvalidDataException`) occurs at that exact `(partition, offset)` during
+the host lifetime, `KafkaConnector` skips durable dispatch once, commits `offset + 1`, marks source
+health confirmed, and continues consuming subsequent messages. Valid messages at that offset are
+ingested normally, all other partitions/offsets fail closed, a second failure at the same offset in
+the same process fails closed, and WAL/dispatch or broker failures are never swallowed. Remove both
+settings once ingestion advances past the poison offset. See
+[D6 poison fence ledger](packages/d6-kafka-poison-fence-verification.md).

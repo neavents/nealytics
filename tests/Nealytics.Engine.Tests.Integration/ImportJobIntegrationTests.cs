@@ -93,4 +93,214 @@ public sealed class ImportJobIntegrationTests
             await ClickHouseTestSupport.ExecuteAsync($"ALTER TABLE nealytics_core.global_events DROP COLUMN IF EXISTS {measure}");
         }
     }
+
+    [Fact]
+    public async Task UncertainJobsCanBeDiscardedConfirmedAndAbortedAgainstClickHouse()
+    {
+        string suffix = Guid.NewGuid().ToString("N")[..12];
+        string project = "d4_" + suffix;
+        string measure = "d4_amount_" + suffix;
+        await using var factory = new NdjsonImportIntegrationTests.Factory(project, measure, "custom", false, jobs: true);
+        using var client = factory.CreateClient();
+        string Event(int value) => JsonSerializer.Serialize(new
+        {
+            eventId = Guid.NewGuid(),
+            timestamp = DateTime.UtcNow.AddHours(-1),
+            projectId = project,
+            tenantId = "t",
+            eventType = "action",
+            measures = new Dictionary<string, string> { [measure] = value.ToString() }
+        });
+
+        string first = Event(2) + "\n";
+        string second = Event(5);
+        long total = Encoding.UTF8.GetByteCount(first + second);
+        string source = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(first + second)));
+
+        HttpRequestMessage Reconcile(Guid job, string json) =>
+            new(HttpMethod.Post, $"/api/v1/telemetry/import/jobs/{job}/reconcile?k=import-key")
+            {
+                Content = new StringContent(json, Encoding.UTF8, "application/json")
+            };
+
+        HttpRequestMessage Chunk(Guid job, Guid chunk, string body, long offset)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, $"/api/v1/telemetry/import/jobs/{job}/chunks/{chunk}?offset={offset}&k=import-key")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/x-ndjson")
+            };
+            request.Headers.Add("X-Import-Source", source);
+            request.Headers.Add("X-Import-Source-Bytes", total.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return request;
+        }
+
+        try
+        {
+            // Job 1: confirm chunk 1 after restart-uncertain marker, discard chunk 2, then re-upload chunk 2 to completion.
+            Guid job1 = Guid.NewGuid();
+            Guid chunk1 = Guid.NewGuid();
+            int firstBytes = Encoding.UTF8.GetByteCount(first);
+            int secondBytes = Encoding.UTF8.GetByteCount(second);
+
+            // Submit chunk 1 cleanly, then seed chunk 2 as uncertain in store/journal.
+            using (var c1 = Chunk(job1, chunk1, first, 0))
+            using (var r1 = await client.SendAsync(c1))
+            {
+                Assert.Equal(HttpStatusCode.Accepted, r1.StatusCode);
+            }
+
+            var store = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                .GetRequiredService<Features.ImportJobs.ImportJobStore>(factory.Services);
+            var contracts = Microsoft.Extensions.DependencyInjection.ServiceProviderServiceExtensions
+                .GetRequiredService<Features.ImportJobs.ImportJobContracts>(factory.Services);
+            Guid uncertainChunk = Guid.NewGuid();
+            store.Save(new(1, job1, project, source, total, contracts.Find(project), "processing",
+                firstBytes, 1, uncertainChunk, firstBytes, secondBytes,
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(second))), null));
+            store.MarkUncertain(job1);
+
+            using (var discard = Reconcile(job1, "{\"action\":\"discard\"}"))
+            using (var response = await client.SendAsync(discard))
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.Equal("ready", doc.RootElement.GetProperty("state").GetString());
+                Assert.Equal(firstBytes, doc.RootElement.GetProperty("nextByteOffset").GetInt64());
+            }
+
+            using (var replacement = Chunk(job1, Guid.NewGuid(), second, firstBytes))
+            using (var r2 = await client.SendAsync(replacement))
+            {
+                Assert.Equal(HttpStatusCode.Accepted, r2.StatusCode);
+                using var doc = JsonDocument.Parse(await r2.Content.ReadAsStringAsync());
+                Assert.Equal("complete", doc.RootElement.GetProperty("state").GetString());
+            }
+
+            // Job 2: confirm uncertain chunk directly.
+            Guid job2 = Guid.NewGuid();
+            Guid chunk2Confirm = Guid.NewGuid();
+            store.Save(new(1, job2, project, source, total, contracts.Find(project), "processing",
+                0, 0, chunk2Confirm, 0, firstBytes,
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(first))), null));
+            store.MarkUncertain(job2);
+
+            using (var confirm = Reconcile(job2, "{\"action\":\"confirm\",\"acceptedRecords\":1}"))
+            using (var response = await client.SendAsync(confirm))
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.Equal("ready", doc.RootElement.GetProperty("state").GetString());
+                Assert.Equal(firstBytes, doc.RootElement.GetProperty("nextByteOffset").GetInt64());
+            }
+
+            // Job 3: abort uncertain chunk and prove subsequent upload is fenced as terminal.
+            Guid job3 = Guid.NewGuid();
+            store.Save(new(1, job3, project, source, total, contracts.Find(project), "processing",
+                0, 0, Guid.NewGuid(), 0, firstBytes,
+                Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(first))), null));
+            store.MarkUncertain(job3);
+
+            using (var abort = Reconcile(job3, "{\"action\":\"abort\"}"))
+            using (var response = await client.SendAsync(abort))
+            {
+                Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.Equal("rejected", doc.RootElement.GetProperty("state").GetString());
+            }
+
+            using (var blocked = Chunk(job3, Guid.NewGuid(), first, 0))
+            using (var response = await client.SendAsync(blocked))
+            {
+                Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+                Assert.Equal("{\"error\":\"job_terminal\"}", await response.Content.ReadAsStringAsync());
+            }
+
+            using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(20));
+            while (await ClickHouseTestSupport.CountAsync(project) != 2) await Task.Delay(25, deadline.Token);
+            Assert.Equal(2, await ClickHouseTestSupport.CountAsync(project));
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+            await ClickHouseTestSupport.DeleteProjectsAsync(project);
+            await ClickHouseTestSupport.ExecuteAsync($"ALTER TABLE nealytics_core.global_events DROP COLUMN IF EXISTS {measure}");
+        }
+    }
+
+    [Fact]
+    public async Task TerminalJobDeletionReclaimsCapacityWithoutAffectingClickHouseEvents()
+    {
+        string suffix = Guid.NewGuid().ToString("N")[..12];
+        string project = "d5_" + suffix;
+        string measure = "d5_amount_" + suffix;
+        await using var factory = new NdjsonImportIntegrationTests.Factory(
+            project, measure, "custom", false, jobs: true, configure: options => options.ImportJobMaxJobs = 1);
+        using var client = factory.CreateClient();
+        string Event(int value) => JsonSerializer.Serialize(new
+        {
+            eventId = Guid.NewGuid(),
+            timestamp = DateTime.UtcNow.AddHours(-1),
+            projectId = project,
+            tenantId = "t",
+            eventType = "action",
+            measures = new Dictionary<string, string> { [measure] = value.ToString() }
+        });
+
+        string firstBody = Event(3);
+        string secondBody = Event(7);
+        int firstBytes = Encoding.UTF8.GetByteCount(firstBody);
+        int secondBytes = Encoding.UTF8.GetByteCount(secondBody);
+        string firstSource = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(firstBody)));
+        string secondSource = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secondBody)));
+
+        HttpRequestMessage Chunk(Guid job, string source, long total, string body)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post,
+                $"/api/v1/telemetry/import/jobs/{job}/chunks/{Guid.NewGuid()}?offset=0&k=import-key")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/x-ndjson")
+            };
+            request.Headers.Add("X-Import-Source", source);
+            request.Headers.Add("X-Import-Source-Bytes", total.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return request;
+        }
+
+        try
+        {
+            Guid job1 = Guid.NewGuid();
+            using (var r1 = await client.SendAsync(Chunk(job1, firstSource, firstBytes, firstBody)))
+            {
+                Assert.Equal(HttpStatusCode.Accepted, r1.StatusCode);
+            }
+
+            Guid job2 = Guid.NewGuid();
+            using (var cap = await client.SendAsync(Chunk(job2, secondSource, secondBytes, secondBody)))
+            {
+                Assert.Equal(HttpStatusCode.Conflict, cap.StatusCode);
+                Assert.Equal("{\"error\":\"job_capacity\"}", await cap.Content.ReadAsStringAsync());
+            }
+
+            using (var delete = await client.DeleteAsync($"/api/v1/telemetry/import/jobs/{job1}?k=import-key"))
+            {
+                Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+            }
+
+            using (var r2 = await client.SendAsync(Chunk(job2, secondSource, secondBytes, secondBody)))
+            {
+                Assert.Equal(HttpStatusCode.Accepted, r2.StatusCode);
+                using var doc = JsonDocument.Parse(await r2.Content.ReadAsStringAsync());
+                Assert.Equal("complete", doc.RootElement.GetProperty("state").GetString());
+            }
+
+            using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(20));
+            while (await ClickHouseTestSupport.CountAsync(project) != 2) await Task.Delay(25, deadline.Token);
+            Assert.Equal(2, await ClickHouseTestSupport.CountAsync(project));
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+            await ClickHouseTestSupport.DeleteProjectsAsync(project);
+            await ClickHouseTestSupport.ExecuteAsync($"ALTER TABLE nealytics_core.global_events DROP COLUMN IF EXISTS {measure}");
+        }
+    }
 }

@@ -42,10 +42,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Update="stryker-config*.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
-  </ItemGroup>
-
-  <ItemGroup>
     <EmbeddedResource Include="Infrastructure/Storage/Wal/Native/liburing.LICENSE" />
     <EmbeddedResource Include="../../licenses/Kafka.LICENSES.txt" LogicalName="Kafka.LICENSES.txt" />
   </ItemGroup>

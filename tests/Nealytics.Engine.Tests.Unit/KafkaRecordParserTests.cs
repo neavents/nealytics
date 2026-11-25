@@ -54,6 +54,15 @@ public sealed class KafkaRecordParserTests
     }
 
     [Theory]
+    [InlineData("{\"eventId\":1,\"timestamp\":\"2026-01-01T00:00:00Z\"}")]
+    [InlineData("{\"eventId\":\"11111111-1111-1111-1111-111111111111\",\"timestamp\":1}")]
+    public void NonStringIdentityOrTimestampReportsCanonicalValidationFailure(string json)
+    {
+        var error = Assert.Throws<InvalidDataException>(() => Parser().Parse(Encoding.UTF8.GetBytes(json), DateTime.UtcNow));
+        Assert.Equal("Kafka record requires an explicit nonzero eventId and UTC timestamp in the storage calendar.", error.Message);
+    }
+
+    [Theory]
     [MemberData(nameof(InvalidRecords))]
     public void RejectsInvalidInputBeforeAnyPersistence(string? json)
     {

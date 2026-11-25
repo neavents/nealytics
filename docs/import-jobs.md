@@ -140,7 +140,49 @@ never credentials or payload bodies. Back it up with durable deployment state. C
 incompatible or excessive history fails startup. Terminal history is not evicted; capacity requires
 an explicit future retention policy, not deleting receipts to reuse identifiers.
 
+## Uncertain job reconciliation
+
+When a job enters `needs_reconciliation` after an interrupted or faulted chunk attempt, a
+project-pinned server key can resolve it explicitly via:
+
+```http
+POST /api/v1/telemetry/import/jobs/{jobId}/reconcile?k={serverKey}
+Content-Type: application/json
+```
+
+Allowed actions:
+
+- `{"action":"discard"}`: Clears the uncertain attempt (`receipt: null`, `nextByteOffset` at
+  `chunkOffset`, state `ready`) so ingestion can resume from `nextByteOffset` with a fresh `chunkId`.
+  Retrying the discarded `chunkId` returns `409 chunk_conflict`.
+- `{"action":"confirm","acceptedRecords":N}`: Commits the uncertain range
+  `[chunkOffset, chunkOffset + chunkBytes)` as `ready` (or `complete` when all `sourceBytes` are
+  covered). `acceptedRecords` is optional (`0` when omitted, up to `min(10000, chunkBytes)`).
+- `{"action":"abort"}`: Marks the job terminal `rejected` at `chunkOffset` with receipt error
+  `"reconciliation_aborted"`, blocking further chunks with `409 job_terminal`.
+
+Reconcile returns `200 OK` with `ImportJobResponse`, or `400 invalid_job_reconcile_request`,
+`401`/`403` auth errors, `404 job_not_found`, `409 job_not_reconcilable`, `413
+control_body_too_large`, `415 unsupported_content_type`, `429 job_busy`, or `503
+job_storage_unavailable`.
+
+## Terminal job retention and deletion
+
+When a job has reached a terminal state (`complete` or `rejected`), a project-pinned server key can
+explicitly delete its persisted checkpoint manifest to reclaim `ImportJobMaxJobs` capacity:
+
+```http
+DELETE /api/v1/telemetry/import/jobs/{jobId}?k={serverKey}
+```
+
+Successful deletion unlinks `{jobId}.json`, synchronizes the `import-jobs` directory, removes the
+entry from discovery pages, and returns `204 No Content` with an empty body without modifying
+already-ingested WAL or ClickHouse telemetry rows. Non-terminal jobs (`processing`, `ready`,
+`needs_reconciliation`) return `409 job_not_terminal`; active execution returns `429 job_busy`;
+unknown or cross-project IDs return `404 job_not_found`; storage failures return `503
+job_storage_unavailable`. Automatic TTL or silent FIFO eviction remain intentionally absent.
+
 Disable EnableImportJobs to remove routes/services and retain manifests. Older binaries ignore
 the folder and recover ordinary WAL records but cannot serve this protocol. No WAL format, DDL,
-backend default or mandatory service changes. Scheduling, staging, source fetching, S3/GCS,
-retention/deletion and reconciliation tools remain separate packages. Benchmarks remain disabled.
+backend default or mandatory service changes. Scheduling, staging, source fetching, and S3/GCS
+CSV checkpoints remain separate packages. Benchmarks remain disabled.

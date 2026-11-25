@@ -2,6 +2,7 @@ namespace Nealytics.Engine.Infrastructure.Storage;
 
 using System;
 using System.Buffers;
+using System.Collections.Concurrent;
 using System.IO;
 using System.Threading;
 using System.Threading.Channels;
@@ -24,8 +25,8 @@ public sealed partial class WriteAheadLogger : IAsyncDisposable
     private long _persistedRecords;
     private long _sealedRecords;
     private int _hasSealedSegment;
-    private readonly WalRecordBuffer _recordBuffer;
-    private readonly WalRecordBuffer _batchBuffer;
+    private readonly EncoderPool _recordEncoders;
+    private readonly EncoderPool _batchEncoders;
     private readonly ArrayPool<byte> _recordPool;
     private readonly WalOperationGate _operations = new WalOperationGate();
     private readonly WalFlushStatistics _statistics = new WalFlushStatistics();
@@ -71,8 +72,9 @@ public sealed partial class WriteAheadLogger : IAsyncDisposable
         string directory = engineOptions.WriteAheadLogDirectory;
         _synchronization = synchronization ?? new WalSynchronization();
         _admission = new WalAdmission(_limits.PendingRecords, _limits.PendingBytes);
-        _recordBuffer = new WalRecordBuffer(_limits.RecordBytes, serializationPool, reserveForEncoding: true);
-        _batchBuffer = new WalRecordBuffer(_limits.FlushBytes, serializationPool);
+        int maxRetainedEncoders = Math.Min(Environment.ProcessorCount * 2, 32);
+        _recordEncoders = new EncoderPool(_limits.RecordBytes, serializationPool, reserveForEncoding: true, maxRetainedEncoders);
+        _batchEncoders = new EncoderPool(_limits.FlushBytes, serializationPool, reserveForEncoding: false, maxRetainedEncoders);
         _recordPool = recordPool ?? ArrayPool<byte>.Shared;
         IWalFile? ownedFile = file;
         WalDirectory? ownedDirectory = null;
@@ -123,8 +125,10 @@ public sealed partial class WriteAheadLogger : IAsyncDisposable
             finally
             {
                 using (ownedDirectory)
+                using (_synchronization)
+                using (_batchEncoders)
                 {
-                    _synchronization.Dispose();
+                    _recordEncoders.Dispose();
                 }
             }
             throw;
@@ -278,10 +282,66 @@ public sealed partial class WriteAheadLogger : IAsyncDisposable
         {
             using (_directory)
             using (_synchronization)
-            using (_batchBuffer)
+            using (_batchEncoders)
             {
-                _recordBuffer.Dispose();
+                _recordEncoders.Dispose();
             }
+        }
+    }
+
+    private sealed class EncoderPool : IDisposable
+    {
+        private const int MaxRetainedBufferBytes = 65_536;
+        private readonly ConcurrentQueue<WalRecordBuffer> _items = new ConcurrentQueue<WalRecordBuffer>();
+        private readonly int _limit;
+        private readonly ArrayPool<byte>? _pool;
+        private readonly bool _reserveForEncoding;
+        private readonly int _maxRetained;
+        private int _count;
+
+        public EncoderPool(int limit, ArrayPool<byte>? pool, bool reserveForEncoding, int maxRetained)
+        {
+            _limit = limit;
+            _pool = pool;
+            _reserveForEncoding = reserveForEncoding;
+            _maxRetained = maxRetained;
+        }
+
+        public WalRecordBuffer Rent()
+        {
+            if (_items.TryDequeue(out WalRecordBuffer? buffer))
+            {
+                Interlocked.Decrement(ref _count);
+                buffer.Reset();
+                return buffer;
+            }
+            return new WalRecordBuffer(_limit, _pool, _reserveForEncoding);
+        }
+
+        public void Return(WalRecordBuffer buffer)
+        {
+            if (buffer.Capacity > MaxRetainedBufferBytes)
+            {
+                buffer.Dispose();
+                return;
+            }
+            if (Interlocked.Increment(ref _count) <= _maxRetained)
+            {
+                buffer.Reset();
+                _items.Enqueue(buffer);
+                return;
+            }
+            Interlocked.Decrement(ref _count);
+            buffer.Dispose();
+        }
+
+        public void Dispose()
+        {
+            while (_items.TryDequeue(out WalRecordBuffer? buffer))
+            {
+                buffer.Dispose();
+            }
+            _count = 0;
         }
     }
 }

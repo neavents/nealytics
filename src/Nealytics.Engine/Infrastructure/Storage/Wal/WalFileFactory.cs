@@ -55,7 +55,7 @@ internal sealed class WalFileFactory
         new WalFileSelection(new ManagedWalFile(path, limits.FileBufferBytes), "managed", reason, false);
 
     private static NativeWalFile CreateNative(string path, int capacity, int entries) =>
-        PrepareNative(new LiburingWalContext(path, capacity, entries));
+        new NativeWalFile(() => new LiburingWalContext(path, capacity, entries), preflight: true);
 
     internal static NativeWalFile PrepareNative(INativeWalContext context)
     {

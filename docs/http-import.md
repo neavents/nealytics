@@ -1,8 +1,10 @@
 # Checkpointed named HTTP imports
 
-Implemented and locally qualified on feat/integrations-e6-http-import. Actual ARM64 checks pass;
-remote CI and actual x64 checks are deferred by the owner on 2026-11-06. See the
-[qualification ledger](packages/e6-http-import-verification.md) for exact evidence and limits.
+Implemented and locally qualified on `feat/integrations-e6-http-import` and
+`feat/developer-operator-tools`. Both actual `arm64` and published `amd64` container checks
+(`qualify-http-import.py` canonical and `--mapped`, `io_uring` + `custom`) pass; remote CI
+remains deferred. See the [E6 ledger](packages/e6-http-import-verification.md) and
+[x86_64 connector ledger](packages/x64-connector-qualification.md) for exact evidence and limits.
 
 ## Configure the source
 

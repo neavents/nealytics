@@ -31,7 +31,9 @@ static int completion_error;
 static bool fail_allocation;
 static bool fail_buffer;
 static bool fail_setup;
+static bool reject_setup_flags;
 static bool fail_registration;
+static bool fail_buffer_registration;
 static unsigned char *expected_cleared_buffer;
 static size_t expected_cleared_length;
 static bool cleared_buffer_returned;
@@ -41,8 +43,9 @@ int __real___io_uring_get_cqe(struct io_uring *ring, struct io_uring_cqe **compl
     unsigned submit, unsigned wait_nr, sigset_t *signals);
 int __real_io_uring_queue_init(unsigned entries, struct io_uring *ring, unsigned flags);
 int __real_io_uring_register_files(struct io_uring *ring, const int *files, unsigned count);
+int __real_io_uring_register_buffers(struct io_uring *ring, const struct iovec *iovecs, unsigned nr_iovecs);
 void *__real_calloc(size_t count, size_t size);
-void *__real_malloc(size_t size);
+int __real_posix_memalign(void **memptr, size_t alignment, size_t size);
 void __real_free(void *pointer);
 
 void __wrap_free(void *pointer)
@@ -66,23 +69,31 @@ void *__wrap_calloc(size_t count, size_t size)
     return __real_calloc(count, size);
 }
 
-void *__wrap_malloc(size_t size)
+int __wrap_posix_memalign(void **memptr, size_t alignment, size_t size)
 {
     if (fail_buffer) {
         fail_buffer = false;
-        return NULL;
+        return ENOMEM;
     }
-    return __real_malloc(size);
+    return __real_posix_memalign(memptr, alignment, size);
 }
 
 int __wrap_io_uring_queue_init(unsigned entries, struct io_uring *ring, unsigned flags)
 {
+    if (reject_setup_flags && flags != 0) {
+        return -EINVAL;
+    }
     return fail_setup ? -EPERM : __real_io_uring_queue_init(entries, ring, flags);
 }
 
 int __wrap_io_uring_register_files(struct io_uring *ring, const int *files, unsigned count)
 {
     return fail_registration ? -EOPNOTSUPP : __real_io_uring_register_files(ring, files, count);
+}
+
+int __wrap_io_uring_register_buffers(struct io_uring *ring, const struct iovec *iovecs, unsigned nr_iovecs)
+{
+    return fail_buffer_registration ? -ENOMEM : __real_io_uring_register_buffers(ring, iovecs, nr_iovecs);
 }
 
 int __wrap___io_uring_get_cqe(struct io_uring *ring, struct io_uring_cqe **completion,
@@ -204,7 +215,7 @@ static void validation_and_cleanup(void)
 {
     nea_wal *wal = (nea_wal *)(uintptr_t)1;
     int file = temporary_file();
-    assert(nea_wal_abi_version() == 1);
+    assert(nea_wal_abi_version() == 2);
     assert(nea_wal_create(file, 8, 4096, NULL) == -EINVAL);
     assert(nea_wal_create(-1, 8, 4096, &wal) == -EINVAL && wal == NULL);
     assert(nea_wal_create(file, 7, 4096, &wal) == -EINVAL);
@@ -212,9 +223,14 @@ static void validation_and_cleanup(void)
     assert(nea_wal_create(file, 8, 0, &wal) == -EINVAL);
     assert(nea_wal_create(file, 8, (size_t)INT_MAX + 1, &wal) == -EINVAL);
     assert(nea_wal_append(NULL, "x", 1) == -EINVAL);
+    unsigned char *staging = NULL;
+    assert(nea_wal_staging_buffer(NULL, 1, &staging) == -EINVAL && staging == NULL);
+    assert(nea_wal_staging_buffer(wal, 1, NULL) == -EINVAL);
+    assert(nea_wal_commit(NULL, 1) == -EINVAL);
     assert(nea_wal_flush(NULL) == -EINVAL);
     assert(nea_wal_truncate(NULL) == -EINVAL);
     assert(nea_wal_registered_file(NULL) == 0);
+    assert(nea_wal_registered_buffer(NULL) == 0);
     assert(nea_wal_destroy(NULL) == 0);
 
     fail_allocation = true;
@@ -225,6 +241,14 @@ static void validation_and_cleanup(void)
     assert(nea_wal_create(file, 8, 4096, &wal) == -EPERM && wal == NULL);
     fail_setup = false;
     assert(nea_wal_create(999999, 8, 4096, &wal) == -EBADF && wal == NULL);
+
+    reject_setup_flags = true;
+    assert(nea_wal_create(file, 8, 4096, &wal) == 0 && wal != NULL);
+    reject_setup_flags = false;
+    assert(nea_wal_append(wal, "ok\n", 3) == 0);
+    assert(nea_wal_flush(wal) == 0);
+    assert_contents(file, "ok\n");
+    assert(nea_wal_destroy(wal) == 0);
     close(file);
 }
 
@@ -234,6 +258,7 @@ static void framing_capacity_and_truncation(void)
     nea_wal *wal = create_wal(file);
     char first[] = "first\n";
     assert(nea_wal_registered_file(wal) == 1);
+    assert(nea_wal_registered_buffer(wal) == 1);
     assert(nea_wal_append(wal, NULL, 0) == 0);
     assert(nea_wal_append(wal, NULL, 1) == -EINVAL);
     assert(nea_wal_append(wal, first, sizeof(first) - 1) == 0);
@@ -246,6 +271,16 @@ static void framing_capacity_and_truncation(void)
     assert(nea_wal_append(wal, "second\n", 7) == 0);
     assert(nea_wal_flush(wal) == 0);
     assert_contents(file, "first\nsecond\n");
+
+    unsigned char *staging = NULL;
+    assert(nea_wal_staging_buffer(wal, 4097, &staging) == -E2BIG && staging == NULL);
+    assert(nea_wal_staging_buffer(wal, 7, &staging) == 0 && staging != NULL);
+    memcpy(staging, "staged\n", 7);
+    assert(nea_wal_commit(wal, 4097) == -E2BIG);
+    assert(nea_wal_commit(wal, 7) == 0);
+    assert_contents(file, "first\nsecond\nstaged\n");
+    assert(nea_wal_commit(wal, 0) == 0);
+
     assert(nea_wal_truncate(wal) == 0);
     assert_contents(file, "");
     assert(nea_wal_append(wal, "new\n", 4) == 0);
@@ -286,6 +321,9 @@ static void terminal_submission_fault(enum fault_mode fault, int expected)
     assert(status == expected);
     assert(nea_wal_flush(wal) == expected);
     assert(nea_wal_append(wal, "x", 1) == expected);
+    unsigned char *staging = NULL;
+    assert(nea_wal_staging_buffer(wal, 1, &staging) == expected && staging == NULL);
+    assert(nea_wal_commit(wal, 1) == expected);
     assert(nea_wal_truncate(wal) == expected);
     assert(nea_wal_destroy(wal) == 0);
     close(file);
@@ -331,9 +369,12 @@ static void registration_fallback_and_queue_capacity(void)
 {
     int file = temporary_file();
     fail_registration = true;
+    fail_buffer_registration = true;
     nea_wal *wal = create_wal(file);
     fail_registration = false;
+    fail_buffer_registration = false;
     assert(nea_wal_registered_file(wal) == 0);
+    assert(nea_wal_registered_buffer(wal) == 0);
     assert(nea_wal_append(wal, "plain", 5) == 0);
     assert(nea_wal_flush(wal) == 0);
     assert_contents(file, "plain");

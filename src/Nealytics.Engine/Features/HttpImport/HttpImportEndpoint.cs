@@ -48,7 +48,7 @@ public static class HttpImportEndpoint
                 return Error(400, "unexpected_control_body");
             }
             HttpObjectSnapshot snapshot = await coordinator.InspectAsync(selected!, context.RequestAborted);
-            return Results.Json(snapshot);
+            return Results.Json(snapshot, TelemetryAotContext.Default.HttpObjectSnapshot);
         }
         catch (HttpImportException exception)
         {
@@ -89,7 +89,7 @@ public static class HttpImportEndpoint
             ImportJobResult result = await coordinator.AppendAsync(selected!, request, jobId, chunkId, offset,
                 reader => importer.IngestAsync(reader, policy!, receivedAt, context.RequestAborted), context.RequestAborted);
             return result.Job is null ? Error(result.StatusCode, result.Error!)
-                : Results.Json(result.Job, statusCode: result.StatusCode);
+                : Results.Json(result.Job, TelemetryAotContext.Default.ImportJobResponse, statusCode: result.StatusCode);
         }
         catch (HttpImportException exception)
         {
@@ -126,5 +126,6 @@ public static class HttpImportEndpoint
         return source is null ? Error(404, "source_not_found") : null;
     }
 
-    private static IResult Error(int status, string error) => Results.Json(new ImportJobError(error), statusCode: status);
+    private static IResult Error(int status, string error) =>
+        Results.Json(new ImportJobError(error), TelemetryAotContext.Default.ImportJobError, statusCode: status);
 }

@@ -18,19 +18,21 @@ internal sealed class ImportJobJournal : IDisposable
     private readonly Func<string, FileMode, FileStream> _open;
     private readonly Action<string> _synchronize;
     private readonly Action<string, string> _publish;
+    private readonly Action<string> _unlink;
 
     public ImportJobJournal(string directory)
-        : this(directory, Open, WalDirectoryDurability.Synchronize, (source, target) => File.Move(source, target, true))
+        : this(directory, Open, WalDirectoryDurability.Synchronize, (source, target) => File.Move(source, target, true), File.Delete)
     {
     }
 
     internal ImportJobJournal(string directory, Func<string, FileMode, FileStream> open,
-        Action<string> synchronize, Action<string, string> publish)
+        Action<string> synchronize, Action<string, string> publish, Action<string>? unlink = null)
     {
         _directory = Path.Combine(Path.GetFullPath(directory), "import-jobs");
         _open = open;
         _synchronize = synchronize;
         _publish = publish;
+        _unlink = unlink ?? File.Delete;
         List<string> missing = WalDirectory.FindMissingDirectories(_directory, Directory.Exists);
         Directory.CreateDirectory(_directory);
         _lease = open(Path.Combine(_directory, ".lock"), FileMode.OpenOrCreate);
@@ -102,6 +104,18 @@ internal sealed class ImportJobJournal : IDisposable
             target.Flush(flushToDisk: true);
         }
         _publish(temporary, Path.Combine(_directory, state.Id.ToString("N") + ".json"));
+        _synchronize(_directory);
+    }
+
+    public void Delete(Guid id)
+    {
+        EnsureOwned();
+        string path = Path.Combine(_directory, id.ToString("N") + ".json");
+        if (!File.Exists(path))
+        {
+            throw new IOException("Import job manifest is missing.");
+        }
+        _unlink(path);
         _synchronize(_directory);
     }
 

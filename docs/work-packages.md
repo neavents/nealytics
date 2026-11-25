@@ -270,3 +270,84 @@ io_uring/custom execution. Local qualification passes 4,233 units, 348 real-depe
 sources remain unchanged; whole-engine coverage and inherited gaps remain explicit in the
 [evidence ledger](packages/e8-kafka-security-verification.md). Independent source health, poison
 recovery and broader topology remain separate steps. Remote/x64 checks remain owner-deferred.
+
+## D3: project-scoped Kafka source health
+
+After qualified E8, [observed connector health](packages/d3-kafka-source-health.md) is locally
+qualified on `feat/developer-operator-tools-d3-kafka-source-health` at `e26a7f0` and merged into
+`feat/developer-operator-tools`. A bounded read-only snapshot (`GET /api/v1/telemetry/sources/kafka/default`)
+distinguishes assignment, transport/security failure and lifecycle state without probing the broker or
+changing offsets/retries. Local Linux x64 qualification passes `24` native checks, `4,209` unit checks,
+`40` real-broker Kafka integration checks, `100.00%` line/branch coverage on modified files, `100.00%`
+across five Stryker suites (`kafka`, `mapping`, `jobs`, `directory`, `http-import`), and canonical/mapped/
+13-scenario encrypted published `amd64` container checks. Follow-on x86_64 qualification on
+`feat/developer-operator-tools` passes all `359/359` `Tests.Integration` cases (excluding stopped
+`PerformanceMeasurement`) plus all 11 published `amd64` container/native connector checks (`ndjson`,
+`ndjson --mapped`, `ndjson --jobs`, `csv`, `s3`, `s3 --mapped`, `http-import`, `http-import --mapped`,
+`gcs`, `gcs --mapped`, and `native/test_artifact.py`). See the
+[D3 verification ledger](packages/d3-kafka-source-health-verification.md),
+[x86_64 connector ledger](packages/x64-connector-qualification.md), and
+[Kafka guide](kafka-connector.md). Source repair, additional declarations, active lag probes,
+live Google-service GCS checks, `linux-arm64` host runs, remote CI, and `archy` CLI checks remain
+separate, unrun, or unavailable; benchmarks remain stopped and main untouched.
+
+## D4: explicit uncertain import-job reconciliation
+
+[Explicit reconciliation](packages/d4-import-job-reconciliation.md) is locally qualified on
+`feat/developer-operator-tools-d4-import-job-reconciliation`. Project-pinned server keys can
+resolve `needs_reconciliation` jobs via `POST /api/v1/telemetry/import/jobs/{jobId:guid}/reconcile`
+using `"discard"`, `"confirm"`, or `"abort"`, preserving tenant isolation, AOT JSON bounds, and
+atomic manifest commits without changing disk manifest format or running background probes.
+Local Linux `x86_64` verification passes `24` native checks, `4,228` unit checks, `100.00%` line
+and branch Cobertura coverage across all 5 changed D4 files (`19,626/27,001` L, `6,592/8,554` B
+whole-engine Native+Unit), `100.00%` across `stryker-config.jobs.json` (`599/599`) and
+`stryker-config.http-import.json` (`499/499`), and `5/5` real ClickHouse `ImportJobIntegrationTests`.
+See the [D4 ledger](packages/d4-import-job-reconciliation-verification.md) and
+[import jobs guide](import-jobs.md). Terminal retention/deletion (`D5`), Kafka poison offset
+recovery (`D6`), and config validation (`D7`) remain separate bounded packages.
+
+## D5: explicit terminal import-job retention and deletion
+
+[Explicit terminal retention](packages/d5-import-job-retention.md) is locally qualified on
+`feat/developer-operator-tools-d5-import-job-retention`. Project-pinned server keys can explicitly
+delete terminal (`complete` or `rejected`) jobs via `DELETE /api/v1/telemetry/import/jobs/{jobId:guid}`
+(`204 No Content`), unlinking and dirsyncing manifests to reclaim `ImportJobMaxJobs` capacity without
+silent eviction or WAL/ClickHouse mutation. Local Linux `x86_64` verification passes `24` native
+checks, `4,240` unit checks, `100.00%` line and branch Cobertura coverage across all 4 modified
+D5 files (`19,667/27,042` L, `6,614/8,576` B whole-engine Native+Unit), `100.00%` Stryker across
+`stryker-config.jobs.json` (`639/639`), and `6/6` real ClickHouse `ImportJobIntegrationTests`.
+See the [D5 ledger](packages/d5-import-job-retention-verification.md) and
+[import jobs guide](import-jobs.md). Kafka poison offset recovery (`D6`) and config validation
+(`D7`) remain separate bounded packages; benchmarks remain stopped and `main` untouched.
+
+## D6: operator-controlled Kafka poison offset fence
+
+[Operator poison offset fencing](packages/d6-kafka-poison-fence.md) is locally qualified on
+`feat/developer-operator-tools-d6-kafka-poison-fence`. Explicitly configuring
+`Kafka:PoisonSkipPartition` + `Kafka:PoisonSkipOffset` skips a single matching malformed message
+during validation once per host lifetime and commits `offset + 1` while leaving valid records,
+other partitions/offsets, and WAL/dispatch failures strictly fail-closed. Local Linux `x86_64`
+verification passes `24` native checks, `4,247` unit checks, `100.00%` line and branch Cobertura
+coverage on `KafkaPoisonFence.cs`, `KafkaConnector.cs`, and `KafkaConnectorOptions.cs` (`24/27` L,
+`12/16` B on `KafkaConnectorRegistration.cs` with `39–41` native `librdkafka` callbacks covered by
+real-broker tests; whole-engine Native+Unit `19,703/27,078` L, `6,638/8,600` B), and `5/5` real
+Apache Kafka `4.1.1` + ClickHouse `25.3` `KafkaConnectorIntegrationTests`. See the
+[D6 ledger](packages/d6-kafka-poison-fence-verification.md) and [Kafka guide](kafka-connector.md).
+Stryker runs are deferred per the owner's 2026-11-25 velocity instruction; `D7` config validation
+remains separate; benchmarks remain stopped and `main` untouched.
+
+## D7: pre-deployment configuration validation CLI mode
+
+[Offline CLI configuration validation](packages/d7-config-validation-cli.md) is locally qualified
+on `feat/developer-operator-tools-d7-config-validation-cli`. Running `--validate-config` validates
+schema, security, analytics, WAL, ClickHouse pool, import, object-source, and Kafka contracts purely
+in memory before starting Kestrel or creating WAL directories/leases, reporting structured JSON to
+`stdout` (`0`) or `stderr` (`1`). Local Linux `x86_64` verification passes `24` native checks,
+`4,266` unit checks (including subprocess `dotnet Nealytics.Engine.dll --validate-config`), `100.00%`
+line and branch Cobertura coverage across `ConfigurationValidationResponse.cs` (`6/6` L),
+`ConfigurationValidationRunner.cs` (`98/98` L, `50/50` B), and `GlobalTelemetryPayload.cs` (`20/20` L)
+(whole-engine Native+Unit `19,969/27,364` L, `6,698/8,662` B), and synchronized `Program.cs` byte
+spans across all Stryker configs plus `stryker-config.config-validation.json`. See the
+[D7 ledger](packages/d7-config-validation-cli-verification.md). Stryker runs remain deferred; Category E
+CSV checkpoints (`E9`/`E10`) remain separate bounded packages; benchmarks remain stopped and `main`
+untouched.

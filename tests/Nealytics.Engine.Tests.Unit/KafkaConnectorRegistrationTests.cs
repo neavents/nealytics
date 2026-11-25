@@ -74,6 +74,11 @@ public sealed class KafkaConnectorRegistrationTests
         Assert.Equal(System.Net.HttpStatusCode.OK, (await client.GetAsync("/health")).StatusCode);
         Assert.Equal("alpha", host.Services.GetRequiredService<KafkaConnectorSettings>().Context.ProjectId);
         Assert.Single(host.Services.GetServices<IHostedService>().OfType<KafkaConnector>());
+        var route = Assert.Single(host.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>()
+            .Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>(),
+            candidate => candidate.RoutePattern.RawText == "/api/v1/telemetry/sources/kafka/default");
+        Assert.Equal("GetKafkaSourceHealth",
+            route.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IEndpointNameMetadata>()?.EndpointName);
         await KafkaTestSupport.WaitFor(() => consumer.ReceivedCalls().Any(c => c.GetMethodInfo().Name == "Consume"));
     }
 

@@ -176,10 +176,24 @@ public sealed class ImportJobHttpTests : IClassFixture<ImportJobHttpTests.Fixtur
         {
             options.EnableNdjsonImport = true;
             options.EnableImportJobs = true;
+            options.IngestionKeys.Add(new() { Key = "disallowed-server", Scope = "server", ProjectId = "missing" });
         });
         using var client = factory.CreateClient();
         Guid job = Guid.NewGuid();
         Guid chunk = Guid.NewGuid();
+        using var forbidden = await client.GetAsync(Route(job) + "?k=disallowed-server");
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        var endpoint = Assert.Single(factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>(),
+            route => route.Metadata.GetMetadata<IEndpointNameMetadata>()?.EndpointName == "GetImportJob");
+        using (var scope = factory.Services.CreateScope())
+        {
+            var rawContext = new DefaultHttpContext { RequestServices = scope.ServiceProvider };
+            rawContext.Request.RouteValues["jobId"] = job.ToString();
+            rawContext.Request.Headers["X-Project-Key"] = "disallowed-server";
+            rawContext.Response.Body = new MemoryStream();
+            await endpoint.RequestDelegate!(rawContext);
+            Assert.Equal(403, rawContext.Response.StatusCode);
+        }
         using var first = Request(job, chunk, "", 0, query: "alpha-key");
         using var accepted = await client.SendAsync(first);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
