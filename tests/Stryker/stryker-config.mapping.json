@@ -42,8 +42,8 @@
       "Features/KafkaIngestion/KafkaConnectorSettings.cs{1672..1921}",
       "Infrastructure/Configuration/KafkaConnectorOptions.cs{140..201}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7292..7385}",
-      "Program.cs{1712..1759}",
-      "Program.cs{11374..11463}"
+      "Program.cs{1792..1839}",
+      "Program.cs{11485..11574}"
     ]
   }
 }

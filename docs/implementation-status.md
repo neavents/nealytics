@@ -1,5 +1,21 @@
 # Implementation evidence
 
+D8 durable ingestion quarantine and scoped replay (`/api/v1/telemetry/quarantine`, `?onError=quarantine`,
+`Kafka:PoisonPolicy = "quarantine"`) are locally qualified on Linux `x86_64` on
+`feat/developer-operator-tools-d8-ingestion-quarantine`: Release `-p:TreatWarningsAsErrors=true` build
+passes with 0 warnings/errors, `24/24` native checks pass, `4,313/4,313` unit checks pass
+(`100.00%` line & branch Cobertura coverage across `QuarantineEndpoint.cs`, `QuarantineEntry.cs`,
+`QuarantineJournal.cs`, `QuarantineStore.cs`, `CsvImporter.cs`, `ImportCsvEndpoint.cs`,
+`NdjsonImporter.cs`, `NdjsonRecordReader.cs`, `ImportNdjsonEndpoint.cs`, `KafkaConnector.cs`,
+`KafkaConnectorSettings.cs`, `KafkaRecordParser.cs`, `TelemetryEngineOptions.cs`, and
+`ConfigurationValidationRunner.cs`, with `98.86%` L / `96.30%` B on `QuarantineReplayer.cs`;
+whole-engine Unit `22,218/29,878` L `74.36%`, `7,551/9,624` B `78.46%`), and `12/12` real ClickHouse `25.3`
++ Apache Kafka `4.1.1` integration checks (`QuarantineIntegrationTests`, `KafkaConnectorIntegrationTests`,
+`NdjsonImportIntegrationTests`, `CsvImportIntegrationTests`) pass. See
+[D8 ledger](packages/d8-ingestion-quarantine-verification.md) and [5-wave roadmap](v3-gap-closure-plan.md).
+Diff-mode Stryker (`--since:dd14ac3`) is scheduled at Wave 1 milestone completion after `D9`; benchmarks
+remain stopped and `main` untouched.
+
 A9 per-tenant read quotas, ClickHouse read-pool scan budgets, and tenant-isolated result caching are
 locally qualified on Linux `x86_64` on `feat/correctness-and-safety-a9-query-quotas-and-cache`:
 Release `-warnaserror` build passes cleanly, `24` native checks pass, `4,296` unit checks pass

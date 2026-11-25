@@ -16,6 +16,7 @@ using Nealytics.Engine.Features.ImportJobs;
 using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.Quarantine;
 using Nealytics.Engine.Features.S3Import;
 using Nealytics.Engine.Features.SourceMapping;
 using Nealytics.Engine.Infrastructure.Configuration;
@@ -156,6 +157,10 @@ public static class ConfigurationValidationRunner
         _ = new WalFileFactory(options);
         _ = new TenantQueryGate(options);
         _ = new AnalyticsResultCache(options);
+        if (options.EnableQuarantine)
+        {
+            _ = QuarantineLimits.Create(options);
+        }
         ClickHouseConnectionFactory database = new(Options.Create(options));
         try
         {
@@ -198,7 +203,7 @@ public static class ConfigurationValidationRunner
                     "Kafka at-least-once ingestion cannot qualify the append-only analytics rollup assertion.");
             }
             _ = KafkaPoisonFence.Create(options.Kafka);
-            _ = KafkaConnectorSettings.Create(options.Kafka, keys, projects);
+            _ = KafkaConnectorSettings.Create(options.Kafka, keys, projects, options.EnableQuarantine);
         }
     }
 }

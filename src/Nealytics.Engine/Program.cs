@@ -13,10 +13,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.Quarantine;
 using Nealytics.Engine.Features.GetActiveUsers;
 using Nealytics.Engine.Features.GetBreakdown;
 using Nealytics.Engine.Features.GetDistribution;
@@ -252,7 +254,7 @@ builder.Services.AddOptions<RateLimiterOptions>().Configure<IOptions<TelemetryEn
     });
 });
 
-if (engineOpts.EnableNdjsonImport || engineOpts.EnableCsvImport)
+if (engineOpts.EnableNdjsonImport || engineOpts.EnableCsvImport || engineOpts.EnableQuarantine)
 {
     NdjsonImportLimits importLimits = NdjsonImportLimits.Create(engineOpts);
     builder.Services.AddSingleton(importLimits);
@@ -273,6 +275,24 @@ if (engineOpts.EnableCsvImport)
 {
     builder.Services.AddSingleton(new CsvSourceMappings(engineOpts, projectCatalog));
     builder.Services.AddScoped<CsvImporter>();
+}
+if (engineOpts.EnableQuarantine)
+{
+    QuarantineLimits quarantineLimits = QuarantineLimits.Create(engineOpts);
+    builder.Services.AddSingleton(quarantineLimits);
+    builder.Services.AddSingleton(services => new QuarantineStore(new QuarantineJournal(
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value.WriteAheadLogDirectory), quarantineLimits));
+    builder.Services.AddHostedService(services => services.GetRequiredService<QuarantineStore>());
+    builder.Services.AddSingleton(services => new QuarantineReplayer(
+        services.GetRequiredService<QuarantineStore>(),
+        projectCatalog,
+        services.GetRequiredService<DurableIngestDispatcher>(),
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value,
+        services.GetRequiredService<IHostApplicationLifetime>(),
+        services.GetRequiredService<ILoggerFactory>(),
+        services.GetService<NdjsonSourceMappings>(),
+        services.GetService<CsvSourceMappings>(),
+        services.GetService<KafkaConnectorSettings>()));
 }
 
 builder.Services.AddSingleton<ClickHouseConnectionFactory>();
@@ -480,6 +500,10 @@ if (engineOpts.EnableNdjsonImport)
 if (engineOpts.EnableImportJobs)
 {
     app.MapImportJobs();
+}
+if (engineOpts.EnableQuarantine)
+{
+    app.MapQuarantine();
 }
 if (s3Sources.Count != 0)
 {

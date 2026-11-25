@@ -42,6 +42,18 @@ public static class ImportNdjsonEndpoint
             return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
         }
         int limit = options.Value.MaxRequestBodyBytes;
+        string onError = context.Request.Query["onError"].ToString();
+        if (!string.IsNullOrEmpty(onError) && onError is not ("stop" or "quarantine"))
+        {
+            NdjsonImportResponse badPolicy = new(0, 0, "invalid_error_policy");
+            return Results.Json(badPolicy, TelemetryAotContext.Default.NdjsonImportResponse, statusCode: badPolicy.StatusCode);
+        }
+        bool quarantineOnError = onError == "quarantine";
+        if (quarantineOnError && !options.Value.EnableQuarantine)
+        {
+            NdjsonImportResponse disabled = new(0, 0, "quarantine_disabled");
+            return Results.Json(disabled, TelemetryAotContext.Default.NdjsonImportResponse, statusCode: disabled.StatusCode);
+        }
         if (IngestValidation.ExceedsBodyLimit(context.Request.ContentLength, limit))
         {
             NdjsonImportResponse oversized = new NdjsonImportResponse(0, 0, "body_too_large");
@@ -49,7 +61,7 @@ public static class ImportNdjsonEndpoint
         }
         IngestValidation.ApplyBodyLimit(context, limit);
         NdjsonImportResponse result = await importer.IngestAsync(
-            reader.Open(context), policy, DateTime.UtcNow, context.RequestAborted);
+            reader.Open(context), policy, DateTime.UtcNow, context.RequestAborted, quarantineOnError);
         return Results.Json(result, TelemetryAotContext.Default.NdjsonImportResponse, statusCode: result.StatusCode);
     }
 
