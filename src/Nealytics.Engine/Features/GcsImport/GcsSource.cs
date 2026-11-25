@@ -24,6 +24,7 @@ internal sealed class GcsSource : IDisposable
         MaxObjectBytes = declaration.MaxObjectBytes;
         Timeout = TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds);
         Format = declaration.Format;
+        Compression = declaration.Compression;
         _key = ownedKey;
         try
         {
@@ -40,6 +41,10 @@ internal sealed class GcsSource : IDisposable
                 if (Format != "ndjson")
                 {
                     writer.WriteStringValue(Format);
+                }
+                if (Compression != "none")
+                {
+                    writer.WriteStringValue("compression:" + Compression);
                 }
                 writer.WriteEndArray();
             }
@@ -62,6 +67,7 @@ internal sealed class GcsSource : IDisposable
     public long MaxObjectBytes { get; }
     public TimeSpan Timeout { get; }
     public string Format { get; }
+    public string Compression { get; }
 
     public string Identity(string key, long generation, long metageneration, string tag, long bytes)
     {

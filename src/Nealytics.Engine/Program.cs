@@ -28,6 +28,7 @@ using Nealytics.Engine.Features.GetFunnel;
 using Nealytics.Engine.Features.GetSchema;
 using Nealytics.Engine.Features.ValidateTelemetry;
 using Nealytics.Engine.Features.GetEventTimeSeries;
+using Nealytics.Engine.Features.ImportParquet;
 using Nealytics.Engine.Features.UpsertReferenceTable;
 using Nealytics.Engine.Features.GetNamedMetric;
 using Nealytics.Engine.Features.GetSavedReport;
@@ -267,7 +268,7 @@ builder.Services.AddOptions<RateLimiterOptions>().Configure<IOptions<TelemetryEn
     });
 });
 
-if (engineOpts.EnableNdjsonImport || engineOpts.EnableCsvImport || engineOpts.EnableQuarantine)
+if (engineOpts.EnableNdjsonImport || engineOpts.EnableCsvImport || engineOpts.EnableParquetImport || engineOpts.EnableQuarantine)
 {
     NdjsonImportLimits importLimits = NdjsonImportLimits.Create(engineOpts);
     builder.Services.AddSingleton(importLimits);
@@ -289,6 +290,11 @@ if (engineOpts.EnableCsvImport)
     builder.Services.AddSingleton(new CsvSourceMappings(engineOpts, projectCatalog));
     builder.Services.AddScoped<CsvImporter>();
 }
+if (engineOpts.EnableParquetImport)
+{
+    builder.Services.AddSingleton(new ParquetSourceMappings(engineOpts, projectCatalog));
+    builder.Services.AddScoped<ParquetImporter>();
+}
 if (engineOpts.EnableQuarantine)
 {
     QuarantineLimits quarantineLimits = QuarantineLimits.Create(engineOpts);
@@ -305,10 +311,12 @@ if (engineOpts.EnableQuarantine)
         services.GetRequiredService<ILoggerFactory>(),
         services.GetService<NdjsonSourceMappings>(),
         services.GetService<CsvSourceMappings>(),
-        services.GetService<KafkaConnectorSettings>()));
+        services.GetService<KafkaConnectorSettings>(),
+        services.GetService<ParquetSourceMappings>()));
 }
 
 builder.Services.AddSingleton<ClickHouseConnectionFactory>();
+ImportJobLimits.ValidateDecompressionOptions(engineOpts);
 if (engineOpts.EnableImportJobs)
 {
     ImportJobLimits jobLimits = ImportJobLimits.Create(engineOpts);
@@ -433,7 +441,8 @@ if (!string.IsNullOrEmpty(engineOpts.AdminReloadKey))
             services.GetRequiredService<ILoggerFactory>(),
             services.GetService<NdjsonSourceMappings>(),
             services.GetService<CsvSourceMappings>(),
-            services.GetRequiredService<JournaledTelemetryBatchWriter>());
+            services.GetRequiredService<JournaledTelemetryBatchWriter>(),
+            parquetMappings: services.GetService<ParquetSourceMappings>());
     });
     builder.Services.AddHostedService<ConfigurationReloadSignalService>();
 }
@@ -507,6 +516,10 @@ app.UseMiddleware<AnalyticsQueryGovernanceMiddleware>();
 if (engineOpts.EnableCsvImport)
 {
     app.MapCsvImport();
+}
+if (engineOpts.EnableParquetImport)
+{
+    app.MapParquetImport();
 }
 if (engineOpts.Kafka?.Enabled == true)
 {

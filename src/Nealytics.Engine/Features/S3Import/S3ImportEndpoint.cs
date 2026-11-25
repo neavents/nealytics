@@ -13,6 +13,7 @@ using Microsoft.Extensions.Options;
 using Nealytics.Engine.Features.ImportCsv;
 using Nealytics.Engine.Features.ImportJobs;
 using Nealytics.Engine.Features.ImportNdjson;
+using Nealytics.Engine.Features.ImportParquet;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Security;
 using Nealytics.Engine.Infrastructure.Serialization;
@@ -95,10 +96,12 @@ public static class S3ImportEndpoint
             DateTime receivedAt = DateTime.UtcNow;
             ImportJobResult result = selected!.Format == "csv"
                 ? await AppendCsvChunkAsync(selected, request, jobId, chunkId, offset, policy!, receivedAt, coordinator, context)
-                : await coordinator.AppendAsync(selected, request, jobId, chunkId, offset,
-                    reader => context.RequestServices.GetRequiredService<NdjsonImporter>()
-                        .IngestAsync(reader, policy!, receivedAt, context.RequestAborted),
-                    context.RequestAborted);
+                : selected.Format == "parquet"
+                    ? await AppendParquetChunkAsync(selected, request, jobId, chunkId, offset, policy!, receivedAt, options.Value.MaxParquetImportBytes, coordinator, context)
+                    : await coordinator.AppendAsync(selected, request, jobId, chunkId, offset,
+                        reader => context.RequestServices.GetRequiredService<NdjsonImporter>()
+                            .IngestAsync(reader, policy!, receivedAt, context.RequestAborted),
+                        context.RequestAborted);
             return result.Job is null ? Error(result.StatusCode, result.Error!)
                 : Results.Json(result.Job, TelemetryAotContext.Default.ImportJobResponse, statusCode: result.StatusCode);
         }
@@ -136,6 +139,24 @@ public static class S3ImportEndpoint
         return coordinator.AppendCsvAsync(selected, request, jobId, chunkId, offset, contract, recordLimit,
             (reader, header) => importer.IngestChunkAsync(
                 reader, mapping, policy, header, receivedAt, context.RequestAborted),
+            context.RequestAborted);
+    }
+
+    private static Task<ImportJobResult> AppendParquetChunkAsync(S3Source selected, S3ObjectSnapshot request,
+        Guid jobId, Guid chunkId, long offset, IngestionKeyPolicy policy, DateTime receivedAt, int maxParquetBytes,
+        S3ImportCoordinator coordinator, HttpContext context)
+    {
+        IServiceProvider services = context.RequestServices;
+        ParquetImporter importer = services.GetRequiredService<ParquetImporter>();
+        ParquetProjectMapping mapping = services.GetRequiredService<ParquetSourceMappings>().Find(selected.ProjectId)!;
+        string contract = services.GetRequiredService<ImportJobContracts>().FindParquet(selected.ProjectId)!;
+        return coordinator.AppendParquetAsync(selected, request, jobId, chunkId, offset, contract, maxParquetBytes,
+            async (schema, rows, spanBytes) =>
+            {
+                ParquetImportResponse receipt = await importer.IngestRowsAsync(
+                    schema, rows, spanBytes, mapping, policy, "parquet", "s3", receivedAt, context.RequestAborted);
+                return new NdjsonImportResponse(receipt.AcceptedRecords, receipt.NextByteOffset, receipt.Error);
+            },
             context.RequestAborted);
     }
 

@@ -52,6 +52,10 @@ public sealed record S3ObjectSnapshot(
             {
                 writer.WriteStringValue(source.Format);
             }
+            if (source.Compression != "none")
+            {
+                writer.WriteStringValue("compression:" + source.Compression);
+            }
             writer.WriteEndArray();
         }
         return Convert.ToHexString(SHA256.HashData(buffer.WrittenSpan));

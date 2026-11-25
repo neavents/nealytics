@@ -1,5 +1,19 @@
 # Implementation evidence
 
+Wave 3 columnar formats, archive compression, and multi-format output (`E11`, `E12`, `E13`) are locally qualified on Linux `x86_64` on `feat/integrations`: Release `-p:TreatWarningsAsErrors=true` build passes with `0` warnings/`0` errors, `24/24` native checks pass, post-hardening full unit suite passes `4,428/4,428` (`29,629/38,462` L `77.03%`, `10,374/13,280` B `78.11%` whole-engine Cobertura), ClickHouse `25.3` integration suites (`91/91` E11 output + `16/16` E12/E13 compressed & Parquet imports) pass, and Wave 3 diff-mode Stryker (`stryker-config.wave3-formats.json --since` `487daae9`) killed `1,734` of `2,585` tested diff mutants prior to follow-on `CS0165` pre-init and paranoid boundary hardening. See [E11 ledger](packages/e11-analytics-output-formats-verification.md), [E12 ledger](packages/e12-parquet-import-verification.md), and [E13 ledger](packages/e13-compressed-object-import-verification.md).
+
+E12 Parquet import & checkpointed object-store Parquet (`POST /api/v1/telemetry/import/parquet`, `?onError=quarantine` + `QuarantineReplayer` `"parquet"` support, `?referenceTable=` C11 upserts, and row-group checkpointed S3/GCS/HTTP `Format: "parquet"` range imports) is locally qualified on Linux `x86_64` on `feat/integrations-e12-parquet-import`: Release `-p:TreatWarningsAsErrors=true` build passes with 0 warnings/errors, `24/24` native checks pass, `4,420/4,420` unit checks pass (`29,181/38,069` L `76.65%`, `10,113/13,052` B `77.48%` whole-engine Cobertura), and `16/16` real ClickHouse `25.3` integration checks pass (including ClickHouse C++ `FORMAT Parquet` roundtrip into `nealytics_core.global_events`). See [E12 ledger](packages/e12-parquet-import-verification.md).
+
+E11 streaming multi-format analytics output (`?format=json|ndjson|csv|parquet`, `Accept` negotiation,
+format-isolated `AnalyticsResultCache`, and zero-reflection Apache Parquet v1 + Snappy/Gzip/Zstd
+codec via `ZstdSharp.Port` `0.7.3`) is locally qualified on Linux `x86_64` on
+`feat/integrations-e11-analytics-output-formats`: Release `-p:TreatWarningsAsErrors=true` build
+passes with 0 warnings/errors, `24/24` native checks pass, `4,406/4,406` unit checks pass
+(`28,562/37,203` L `76.77%`, `9,791/12,592` B `77.75%` whole-engine Cobertura), and `91/91` real
+ClickHouse `25.3` integration checks pass (including feeding Nealytics `?format=parquet` directly
+into ClickHouse `INSERT INTO ... FORMAT Parquet`). See
+[E11 ledger](packages/e11-analytics-output-formats-verification.md).
+
 Wave 2 declarative analytics (`C9` compound segments, sketches & period comparisons; `C10` behavioral
 actor cohorts; `C11` declarative reference lookup tables & `PUT /api/v1/telemetry/references/{table}`
 + CSV/NDJSON bindings) is locally qualified on Linux `x86_64` on `feat/analytics-customization`:

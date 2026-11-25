@@ -153,7 +153,7 @@ public sealed class SavedReportRequestTests
     [InlineData("")]
     public void OnlyTheDocumentedReportParametersAreAccepted(string parameter)
     {
-        Assert.Equal("Only from, to, traffic, filter, tenant, execution, accuracy, compare and cohort are supported report parameters.",
+        Assert.Equal("Only from, to, traffic, filter, tenant, execution, accuracy, compare, cohort and format are supported report parameters.",
             SavedReportRequestFactory.UnsupportedParameter(["from", parameter, "to"]));
     }
 
