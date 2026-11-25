@@ -21,6 +21,10 @@ public readonly struct EventTimeSeriesRequest
 
     public int Limit { get; init; }
 
+    public ComparisonKind Compare { get; init; }
+    public DateTime? PreviousFrom { get; init; }
+    public DateTime? PreviousTo { get; init; }
+
     public QueryScope Scope => new()
     {
         ProjectId = ProjectId,

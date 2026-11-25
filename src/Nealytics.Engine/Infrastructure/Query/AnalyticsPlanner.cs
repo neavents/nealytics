@@ -132,17 +132,9 @@ public sealed class AnalyticsPlanner
         }
         foreach (NamedMetric metric in components)
         {
-            if (metric.Aggregation is not ("count" or "sum" or "avg" or "min" or "max") || metric.WidenSum)
+            if (!SupportsMetric(rollup, metric, scope.EventType))
             {
-                return "A component requires raw aggregation or a wider state type.";
-            }
-            if (!rollup.CoversEventType(scope.EventType ?? metric.EventType))
-            {
-                return "The rollup does not cover every component event type.";
-            }
-            if (metric.Measure is string measure && rollup.MeasureColumn(measure, metric.Aggregation) is null)
-            {
-                return "The rollup does not contain a required measure state.";
+                return MetricIncompatibilityReason(rollup, metric, scope.EventType);
             }
         }
         foreach (QueryFilter filter in scope.Filters ?? [])
@@ -150,6 +142,18 @@ public sealed class AnalyticsPlanner
             if (filter.IsMeasure || !Covered(rollup, filter.Column))
             {
                 return "A row filter is not preserved by this rollup.";
+            }
+        }
+        if (scope.SegmentTree is FilterNode tree)
+        {
+            List<QueryFilter> treeLeaves = [];
+            tree.CollectLeaves(treeLeaves);
+            foreach (QueryFilter filter in treeLeaves)
+            {
+                if (filter.IsMeasure || !Covered(rollup, filter.Column))
+                {
+                    return "A row filter is not preserved by this rollup.";
+                }
             }
         }
         if (report is not null)
@@ -163,6 +167,57 @@ public sealed class AnalyticsPlanner
             }
         }
         return null;
+    }
+
+    private static bool SupportsMetric(Rollup rollup, NamedMetric metric, string? scopeEventType)
+    {
+        if (metric.WidenSum)
+        {
+            return false;
+        }
+        if (!rollup.CoversEventType(scopeEventType ?? metric.EventType))
+        {
+            return false;
+        }
+        if (metric.Aggregation is "count" or "sum" or "avg" or "min" or "max")
+        {
+            return metric.Measure is null || rollup.MeasureColumn(metric.Measure, metric.Aggregation) is not null;
+        }
+        if (metric.Aggregation == "approx_distinct")
+        {
+            if (metric.Dimension is string dimension)
+            {
+                return metric.ResolvedDimension == dimension
+                    && rollup.DistinctColumn(dimension) is not null
+                    && (metric.EventType is null
+                        || rollup.DistinctColumns.Any(column =>
+                            string.Equals(column.Name, dimension, StringComparison.Ordinal)
+                            && column.StoredType.StartsWith("Nullable(", StringComparison.Ordinal)));
+            }
+            return metric.Measure is string m && rollup.MeasureColumn(m, "approx_distinct") is not null;
+        }
+        if (metric.Accuracy == "approximate"
+            && (RollupRegistry.IsQuantile(metric.Aggregation) || RollupRegistry.IsTDigest(metric.Aggregation)))
+        {
+            return metric.Measure is string m && rollup.MeasureColumn(m, metric.Aggregation) is not null;
+        }
+        return false;
+    }
+
+    private static string MetricIncompatibilityReason(Rollup rollup, NamedMetric metric, string? scopeEventType)
+    {
+        bool supportedKind = metric.Aggregation is "count" or "sum" or "avg" or "min" or "max" or "approx_distinct"
+            || (metric.Accuracy == "approximate"
+                && (RollupRegistry.IsQuantile(metric.Aggregation) || RollupRegistry.IsTDigest(metric.Aggregation)));
+        if (!supportedKind || metric.WidenSum)
+        {
+            return "A component requires raw aggregation or a wider state type.";
+        }
+        if (!rollup.CoversEventType(scopeEventType ?? metric.EventType))
+        {
+            return "The rollup does not cover every component event type.";
+        }
+        return "The rollup does not contain a required measure state.";
     }
 
     private bool Covered(Rollup rollup, string column)

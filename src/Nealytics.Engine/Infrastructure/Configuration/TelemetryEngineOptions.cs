@@ -70,6 +70,8 @@ public sealed class RollupOptions
 
     public string Dimensions { get; set; } = "";
 
+    public string DistinctDimensions { get; set; } = "";
+
     public string Measures { get; set; } = "";
 
     public string TenantAttributes { get; set; } = "";

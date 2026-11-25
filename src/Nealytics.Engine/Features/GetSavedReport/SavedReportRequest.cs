@@ -9,6 +9,9 @@ using Nealytics.Engine.Infrastructure.Query;
 public sealed record SavedReportRequest(SavedReport Definition, QueryScope Scope)
 {
     public string Execution { get; init; } = "auto";
+    public ComparisonKind Compare { get; init; }
+    public DateTime? PreviousFrom { get; init; }
+    public DateTime? PreviousTo { get; init; }
 }
 
 public readonly record struct SavedReportRequestResult(
@@ -21,6 +24,12 @@ public sealed class SavedReportValue
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public string? Value { get; init; }
     public string? Unit { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? PreviousValue { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Delta { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DeltaPercent { get; init; }
 }
 
 public sealed class SavedReportGroup
@@ -50,4 +59,10 @@ public sealed class SavedReportResponse
     public string NumericEncoding { get; init; } = "string";
     public string Source { get; init; } = "raw";
     public string Accuracy { get; init; } = "exact";
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Compare { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? PreviousFrom { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DateTime? PreviousTo { get; init; }
 }

@@ -144,6 +144,7 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(TenantAttributesResponse))]
 [JsonSerializable(typeof(ReloadConfigurationResponse))]
 [JsonSerializable(typeof(ReloadErrorResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.EventSegmentGroupOptions))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }

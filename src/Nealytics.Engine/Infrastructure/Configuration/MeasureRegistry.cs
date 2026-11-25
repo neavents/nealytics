@@ -40,7 +40,11 @@ public sealed class MeasureRegistry
 {
     public static readonly FrozenSet<string> SupportedAggregations =
         FrozenSet.ToFrozenSet(
-            ["sum", "avg", "min", "max", "count", "p50", "p75", "p90", "p95", "p99"],
+            [
+                "sum", "avg", "min", "max", "count",
+                "p50", "p75", "p90", "p95", "p99",
+                "approx_distinct", "tdigest_p50", "tdigest_p75", "tdigest_p90", "tdigest_p95", "tdigest_p99",
+            ],
             StringComparer.OrdinalIgnoreCase);
 
     private static readonly Dictionary<string, (string ClickHouseType, MeasureValueKind Kind)> SupportedTypes =
@@ -71,6 +75,12 @@ public sealed class MeasureRegistry
             ["p90"] = "quantile(0.9)",
             ["p95"] = "quantile(0.95)",
             ["p99"] = "quantile(0.99)",
+            ["approx_distinct"] = "uniqCombined64",
+            ["tdigest_p50"] = "quantileTDigest(0.5)",
+            ["tdigest_p75"] = "quantileTDigest(0.75)",
+            ["tdigest_p90"] = "quantileTDigest(0.9)",
+            ["tdigest_p95"] = "quantileTDigest(0.95)",
+            ["tdigest_p99"] = "quantileTDigest(0.99)",
         };
 
     private static readonly Regex NamePattern =

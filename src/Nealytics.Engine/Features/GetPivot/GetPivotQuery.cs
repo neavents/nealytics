@@ -153,8 +153,18 @@ public sealed partial class GetPivotQuery
 
         if (quantileAt > 0)
         {
-            string level = RollupRegistry.QuantileIndex(stateColumn[..quantileAt])!.Value.ToString(CultureInfo.InvariantCulture);
+            string aggName = stateColumn[..quantileAt];
             string column = stateColumn[(quantileAt + 1)..];
+            if (RollupRegistry.TDigestIndex(aggName) is int tdigestLevel)
+            {
+                string levelText = tdigestLevel.ToString(CultureInfo.InvariantCulture);
+                string mergedTd = metric.EventType is null
+                    ? $"quantilesTDigestMerge({RollupRegistry.QuantileLevels})({column})"
+                    : $"quantilesTDigestMergeIf({RollupRegistry.QuantileLevels})({column}, {Condition(index)})";
+                return $"arrayElement({mergedTd}, {levelText})";
+            }
+
+            string level = RollupRegistry.QuantileIndex(aggName)!.Value.ToString(CultureInfo.InvariantCulture);
             string merged = metric.EventType is null
                 ? $"quantilesMerge({RollupRegistry.QuantileLevels})({column})"
                 : $"quantilesMergeIf({RollupRegistry.QuantileLevels})({column}, {Condition(index)})";
@@ -166,7 +176,9 @@ public sealed partial class GetPivotQuery
             PivotMetricKind.Events => "count",
             PivotMetricKind.Sessions => "uniqExact",
             PivotMetricKind.Users => "uniqExact",
-            PivotMetricKind.Measure => metric.CanonicalAggregation!,
+            PivotMetricKind.Measure => metric.CanonicalAggregation == "approx_distinct"
+                ? "uniqCombined64"
+                : metric.CanonicalAggregation!,
             _ => throw new ArgumentOutOfRangeException(nameof(metric), metric.Kind, "Not routable."),
         };
 

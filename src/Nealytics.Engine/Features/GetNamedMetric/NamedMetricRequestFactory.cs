@@ -27,7 +27,8 @@ public static class NamedMetricRequestFactory
         IReadOnlyList<QueryFilter>? additionalFilters = null,
         IReadOnlyList<string>? groupBy = null,
         string? execution = null,
-        string? accuracy = null)
+        string? accuracy = null,
+        string? compare = null)
     {
         if (identity.Rejected)
         {
@@ -52,6 +53,10 @@ public static class NamedMetricRequestFactory
         {
             return new(null, 400, executionViolation);
         }
+        if (!ComparisonWindow.TryParse(compare, out ComparisonKind compareKind, out string? compareError))
+        {
+            return new(null, 400, compareError);
+        }
         EventSegment? selection = null;
         if (!string.IsNullOrEmpty(segment))
         {
@@ -71,6 +76,11 @@ public static class NamedMetricRequestFactory
         {
             return new(null, 400, "Use a valid UTC range [from, to) within years 1900 through 2299.");
         }
+        if (!ComparisonWindow.TryResolvePreviousRange(
+                compareKind, start, end, out DateTime prevStart, out DateTime prevEnd, out string? rangeError))
+        {
+            return new(null, 400, rangeError);
+        }
         if (!TrafficFilter.TryParse(traffic, out string? trafficClass))
         {
             return new(null, 400, TrafficFilter.Rejection(traffic));
@@ -85,12 +95,26 @@ public static class NamedMetricRequestFactory
             return new(null, 400, FilterRejection.Message(parsed, columns, measures, 256));
         }
         IReadOnlyList<QueryFilter> combined = parsed.Filters;
+        IReadOnlyList<QueryFilter> unitPinned = parsed.Filters;
+        FilterNode? segmentTree = null;
         if (selection is not null)
         {
-            List<QueryFilter> conditions = new(selection.CompiledFilters.Count + parsed.Filters.Count);
-            conditions.AddRange(selection.CompiledFilters);
-            conditions.AddRange(parsed.Filters);
-            combined = conditions;
+            if (selection.IsCompound && selection.CompiledTree is not null)
+            {
+                segmentTree = selection.CompiledTree;
+                List<QueryFilter> pinned = new(selection.PinnedFilters.Count + parsed.Filters.Count);
+                pinned.AddRange(selection.PinnedFilters);
+                pinned.AddRange(parsed.Filters);
+                unitPinned = pinned;
+            }
+            else
+            {
+                List<QueryFilter> conditions = new(selection.CompiledFilters.Count + parsed.Filters.Count);
+                conditions.AddRange(selection.CompiledFilters);
+                conditions.AddRange(parsed.Filters);
+                combined = conditions;
+                unitPinned = conditions;
+            }
         }
         if (additionalFilters is not null && additionalFilters.Count != 0)
         {
@@ -98,8 +122,19 @@ public static class NamedMetricRequestFactory
             extended.AddRange(combined);
             extended.AddRange(additionalFilters);
             combined = extended;
+            if (!ReferenceEquals(unitPinned, combined))
+            {
+                List<QueryFilter> extendedPinned = new(unitPinned.Count + additionalFilters.Count);
+                extendedPinned.AddRange(unitPinned);
+                extendedPinned.AddRange(additionalFilters);
+                unitPinned = extendedPinned;
+            }
+            else
+            {
+                unitPinned = extended;
+            }
         }
-        string? violation = MetricProjection.UnitViolation(definition, measures, combined, groupBy);
+        string? violation = MetricProjection.UnitViolation(definition, measures, unitPinned, groupBy);
         if (violation is not null)
         {
             return new(null, 400, violation);
@@ -113,9 +148,10 @@ public static class NamedMetricRequestFactory
             To = end,
             TrafficClass = trafficClass,
             EventType = definition.EventType,
-            Filters = combined
+            Filters = combined,
+            SegmentTree = segmentTree
         };
-        string? budget = AnalyticsQueryBudget.Violation(scope.Filters, groupBy?.Select(columns.ExpressionFor));
+        string? budget = AnalyticsQueryBudget.Violation(scope.Filters, groupBy?.Select(columns.ExpressionFor), scope.SegmentTree);
         if (budget is not null)
         {
             return new(null, 400, budget);
@@ -123,7 +159,10 @@ public static class NamedMetricRequestFactory
         return new(new NamedMetricRequest(definition, scope)
         {
             Segment = selection?.Name,
-            Execution = string.IsNullOrEmpty(execution) ? "auto" : execution
+            Execution = string.IsNullOrEmpty(execution) ? "auto" : execution,
+            Compare = compareKind,
+            PreviousFrom = compareKind == ComparisonKind.None ? null : prevStart,
+            PreviousTo = compareKind == ComparisonKind.None ? null : prevEnd
         }, 200, null);
     }
 

@@ -143,11 +143,11 @@ public static class ConfigurationValidationRunner
         ValidateAdminReloadKey(options.AdminReloadKey, keys);
         DimensionRegistry dimensions = new(options);
         MeasureRegistry measures = new(options, dimensions);
-        NamedMetricRegistry metrics = new(options, measures);
         TenantAttributeRegistry tenantAttributes = new(options);
         ComputedDimensionRegistry computed = new(options, dimensions, measures);
         QueryColumns legacyColumns = new(dimensions, tenantAttributes);
         QueryColumns queryColumns = new(dimensions, tenantAttributes, computed);
+        NamedMetricRegistry metrics = new(options, measures, queryColumns);
         EventSegmentRegistry segments = new(options, queryColumns, measures);
         SavedReportRegistry reports = new(options, metrics, segments);
         RollupRegistry rollups = new(options, dimensions, measures, tenantAttributes);

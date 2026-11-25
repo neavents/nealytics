@@ -413,3 +413,17 @@ unit checks (`100.00%` L & B across `ProjectCatalog`, `AnalyticsResultCache`, `J
 and `112/112` real ClickHouse `25.3` integration checks (`LiveReloadIntegrationTests`,
 `NamedMetricIntegrationTests`, `AnalyticsPlanningIntegrationTests`). See the
 [D9 verification ledger](packages/d9-live-config-reload-verification.md).
+
+### C9: compound segments, approximate sketches & period comparisons
+
+[Package C9](packages/c9-rich-expressions-and-sketches.md) is locally qualified on Linux `x86_64`
+(`feat/analytics-customization-c9-rich-expressions-and-sketches`) and merged into
+`feat/analytics-customization` with `0` warnings / `0` errors Release build, `24/24` native checks,
+`4,347/4,347` unit checks (`76.62%` L / `79.54%` B whole-engine Cobertura; `100.00%` L & B across
+`ScopeClause`, `FilterParser`, `FilterNode`, `FilterRejection`, `QueryFilter`, `NamedMetricRegistry`,
+`SavedReportRequestFactory`, `SavedReportRequest`, `NamedMetricRequest`, `GetAnalyticsPlanEndpoint`,
+`GetNamedMetricEndpoint`, `GetSavedReportEndpoint`, `EventTimeSeriesRequest`, `EventTimeSeriesResponse`,
+and `AnalyticsQueryBudget`), and `114/114` real ClickHouse `25.3` integration checks
+(`RichAnalyticsIntegrationTests`, `NamedMetricIntegrationTests`, `AnalyticsPlanningIntegrationTests`).
+See the [C9 verification ledger](packages/c9-rich-expressions-and-sketches-verification.md).
+Wave 2 diff-mode Stryker checks remain deferred to end of Wave 2 (`C11`).

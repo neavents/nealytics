@@ -582,6 +582,14 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
             }
         }
 
+        foreach (RollupColumn distinctColumn in rollup.DistinctColumns)
+        {
+            if (!storedCreateQuery.Contains(RollupRegistry.DistinctStateColumn(distinctColumn.Name), StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
         return storedCreateQuery.Contains(rollup.BucketFunction, StringComparison.Ordinal);
     }
 
