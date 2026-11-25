@@ -383,3 +383,12 @@ instruction; benchmarks remain stopped and `main` untouched.
 
 See the [5-wave v3 gap-closure roadmap](v3-gap-closure-plan.md) for the bounded zero-SQL packages,
 6-provider bulletproof outbound sink plan (`E14`), and mandatory paranoid test matrix.
+
+### A9: per-tenant read quotas, ClickHouse scan budgets & result cache
+
+[Package A9](packages/a9-query-quotas-and-cache.md) is locally qualified on Linux `x86_64`
+(`feat/correctness-and-safety-a9-query-quotas-and-cache`) with `24/24` native checks, `4,296/4,296`
+unit checks (`100.00%` line & branch coverage across `TenantQueryGate.cs`, `AnalyticsResultCache.cs`,
+`AnalyticsQueryGovernanceMiddleware.cs`, `ClickHouseQueryBudgetFault.cs`, `TelemetryEngineOptions.cs`,
+and `ConfigurationValidationRunner.cs`), and `99/99` real ClickHouse `25.3` integration checks.
+See the [A9 verification ledger](packages/a9-query-quotas-and-cache-verification.md).

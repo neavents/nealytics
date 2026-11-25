@@ -154,6 +154,8 @@ public static class ConfigurationValidationRunner
         ProjectCatalog projects = new(options, baseline);
         _ = new WalLimits(options);
         _ = new WalFileFactory(options);
+        _ = new TenantQueryGate(options);
+        _ = new AnalyticsResultCache(options);
         ClickHouseConnectionFactory database = new(Options.Create(options));
         try
         {
