@@ -57,6 +57,13 @@ using Serilog.Extensions.Logging;
 using Serilog.Formatting.Json;
 using Serilog.Sinks.OpenTelemetry;
 
+if (Nealytics.Engine.Features.ValidateConfiguration.ConfigurationValidationRunner.TryRun(
+    args, Console.Out, Console.Error, out int validationExitCode))
+{
+    Environment.ExitCode = validationExitCode;
+    return;
+}
+
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 string? schemaFile = builder.Configuration["TelemetryEngine:SchemaFile"];

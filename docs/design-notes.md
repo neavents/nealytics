@@ -759,3 +759,16 @@ eagerly inside `AddKafkaConnector` before the consumer opens. Inside `KafkaConne
 only `InvalidDataException` raised by `KafkaRecordParser.Parse` matching the exact `(partition,
 offset)` consumes the single-use atomic flag so subsequent deliveries, other offsets/partitions,
 valid records, and WAL/ClickHouse persistence failures cannot be bypassed or swallowed.
+
+## D7 pre-deployment configuration validation CLI
+
+**Validating configuration before `WebApplication.CreateBuilder` keeps dry runs side-effect free.**
+`Program.cs` dispatches `--validate-config` directly into `ConfigurationValidationRunner.TryRun`
+before configuring Kestrel, DI hosted services, or OpenTelemetry loggers. `ConfigurationManager`
+mirrors host precedence (`appsettings.json`, optional `appsettings.{ASPNETCORE_ENVIRONMENT}.json`,
+environment variables, CLI args, plus `TelemetryEngine:SchemaFile` with env/CLI re-applied after the
+schema file) and instantiates only pure in-memory validators and option parsers, disposing
+`PartitionedRateLimiter`, `ClickHouseConnectionFactory`, `HttpSources`, and `GcsSources` cleanly so no
+WAL directory, `.lock` file, or network socket is created. `DescribeFailure` walks `InnerException`
+to translate `InvalidDataException -> FormatException -> JsonException` chains into a sanitized
+diagnostic without exposing secrets.

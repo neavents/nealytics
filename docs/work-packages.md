@@ -335,3 +335,19 @@ Apache Kafka `4.1.1` + ClickHouse `25.3` `KafkaConnectorIntegrationTests`. See t
 [D6 ledger](packages/d6-kafka-poison-fence-verification.md) and [Kafka guide](kafka-connector.md).
 Stryker runs are deferred per the owner's 2026-11-25 velocity instruction; `D7` config validation
 remains separate; benchmarks remain stopped and `main` untouched.
+
+## D7: pre-deployment configuration validation CLI mode
+
+[Offline CLI configuration validation](packages/d7-config-validation-cli.md) is locally qualified
+on `feat/developer-operator-tools-d7-config-validation-cli`. Running `--validate-config` validates
+schema, security, analytics, WAL, ClickHouse pool, import, object-source, and Kafka contracts purely
+in memory before starting Kestrel or creating WAL directories/leases, reporting structured JSON to
+`stdout` (`0`) or `stderr` (`1`). Local Linux `x86_64` verification passes `24` native checks,
+`4,266` unit checks (including subprocess `dotnet Nealytics.Engine.dll --validate-config`), `100.00%`
+line and branch Cobertura coverage across `ConfigurationValidationResponse.cs` (`6/6` L),
+`ConfigurationValidationRunner.cs` (`98/98` L, `50/50` B), and `GlobalTelemetryPayload.cs` (`20/20` L)
+(whole-engine Native+Unit `19,969/27,364` L, `6,698/8,662` B), and synchronized `Program.cs` byte
+spans across all Stryker configs plus `stryker-config.config-validation.json`. See the
+[D7 ledger](packages/d7-config-validation-cli-verification.md). Stryker runs remain deferred; Category E
+CSV checkpoints (`E9`/`E10`) remain separate bounded packages; benchmarks remain stopped and `main`
+untouched.
