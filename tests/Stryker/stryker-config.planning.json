@@ -39,8 +39,8 @@
       "Features/GetSavedReport/SavedReportRequest.cs{322..374}",
       "Features/GetSavedReport/SavedReportRequest.cs{1871..1923}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{6420..6479}",
-      "Program.cs{15735..15782}",
-      "Program.cs{18990..19016}",
+      "Program.cs{15956..16003}",
+      "Program.cs{19211..19237}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{6480..6543}"
     ]
   }

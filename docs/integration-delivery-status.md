@@ -62,7 +62,9 @@ health is locally qualified on Linux `x86_64`; see the
 (`DELETE /api/v1/telemetry/import/jobs/{jobId:guid}`) is locally qualified on Linux `x86_64`; see the
 [D5 evidence](packages/d5-import-job-retention-verification.md). Operator Kafka poison offset
 fencing (`PoisonSkipPartition`/`PoisonSkipOffset`) is locally qualified on Linux `x86_64`; see the
-[D6 evidence](packages/d6-kafka-poison-fence-verification.md). Config validation (`D7`), token lifecycle,
+[D6 evidence](packages/d6-kafka-poison-fence-verification.md). Offline deployment configuration
+validation (`--validate-config`) is locally qualified on Linux `x86_64`; see the
+[D7 evidence](packages/d7-config-validation-cli-verification.md). Token lifecycle,
 RBAC/audit information, deployment validation, backup/restore and upgrade workflows are operator
 features. Build them as bounded workflows alongside the connector that needs them. Import caps
 must not imply silent eviction or automatic ambiguous replay. Data branches and general background

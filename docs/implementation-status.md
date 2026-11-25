@@ -1,5 +1,14 @@
 # Implementation evidence
 
+D7 pre-deployment configuration validation (`--validate-config`) is locally qualified on Linux
+`x86_64` on `feat/developer-operator-tools-d7-config-validation-cli`: `24` native checks, `4,266`
+unit checks, and `100.00%` line/branch Cobertura coverage on `ConfigurationValidationResponse.cs`,
+`ConfigurationValidationRunner.cs`, and `GlobalTelemetryPayload.cs` (`19,969/27,364` L,
+`6,698/8,662` B whole-engine Native+Unit) pass. See
+[D7 ledger](packages/d7-config-validation-cli-verification.md). Stryker is deferred per owner
+instruction; `linux-arm64`, remote CI, and `archy` CLI remain unrun/unavailable; measurements remain
+stopped and `main` untouched.
+
 D6 operator-controlled Kafka poison offset fence (`Kafka:PoisonSkipPartition` + `PoisonSkipOffset`)
 is locally qualified on Linux `x86_64` on `feat/developer-operator-tools-d6-kafka-poison-fence`:
 `24` native checks, `4,247` unit checks, `100.00%` Cobertura on `KafkaPoisonFence.cs`,
