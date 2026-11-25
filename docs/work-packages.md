@@ -319,3 +319,19 @@ D5 files (`19,667/27,042` L, `6,614/8,576` B whole-engine Native+Unit), `100.00%
 See the [D5 ledger](packages/d5-import-job-retention-verification.md) and
 [import jobs guide](import-jobs.md). Kafka poison offset recovery (`D6`) and config validation
 (`D7`) remain separate bounded packages; benchmarks remain stopped and `main` untouched.
+
+## D6: operator-controlled Kafka poison offset fence
+
+[Operator poison offset fencing](packages/d6-kafka-poison-fence.md) is locally qualified on
+`feat/developer-operator-tools-d6-kafka-poison-fence`. Explicitly configuring
+`Kafka:PoisonSkipPartition` + `Kafka:PoisonSkipOffset` skips a single matching malformed message
+during validation once per host lifetime and commits `offset + 1` while leaving valid records,
+other partitions/offsets, and WAL/dispatch failures strictly fail-closed. Local Linux `x86_64`
+verification passes `24` native checks, `4,247` unit checks, `100.00%` line and branch Cobertura
+coverage on `KafkaPoisonFence.cs`, `KafkaConnector.cs`, and `KafkaConnectorOptions.cs` (`24/27` L,
+`12/16` B on `KafkaConnectorRegistration.cs` with `39–41` native `librdkafka` callbacks covered by
+real-broker tests; whole-engine Native+Unit `19,703/27,078` L, `6,638/8,600` B), and `5/5` real
+Apache Kafka `4.1.1` + ClickHouse `25.3` `KafkaConnectorIntegrationTests`. See the
+[D6 ledger](packages/d6-kafka-poison-fence-verification.md) and [Kafka guide](kafka-connector.md).
+Stryker runs are deferred per the owner's 2026-11-25 velocity instruction; `D7` config validation
+remains separate; benchmarks remain stopped and `main` untouched.

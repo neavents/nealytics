@@ -1,6 +1,7 @@
 namespace Nealytics.Engine.Features.KafkaIngestion;
 
 using System;
+using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using Confluent.Kafka;
@@ -16,10 +17,11 @@ internal sealed class KafkaConnector : BackgroundService
     private readonly Func<IConsumer<Ignore, byte[]>> _createConsumer;
     private readonly IHostApplicationLifetime _lifetime;
     private readonly KafkaSourceHealth _health;
+    private readonly KafkaPoisonFence _poisonFence;
 
     public KafkaConnector(KafkaConnectorSettings settings, KafkaRecordParser parser,
         DurableIngestDispatcher dispatcher, Func<IConsumer<Ignore, byte[]>> createConsumer,
-        IHostApplicationLifetime lifetime, KafkaSourceHealth health)
+        IHostApplicationLifetime lifetime, KafkaSourceHealth health, KafkaPoisonFence? poisonFence = null)
     {
         _settings = settings;
         _parser = parser;
@@ -27,6 +29,7 @@ internal sealed class KafkaConnector : BackgroundService
         _createConsumer = createConsumer;
         _lifetime = lifetime;
         _health = health;
+        _poisonFence = poisonFence ?? KafkaPoisonFence.Disabled;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -53,9 +56,12 @@ internal sealed class KafkaConnector : BackgroundService
                     partition = record.Partition.Value;
                     offset = record.Offset.Value;
                     stage = "validate";
-                    GlobalTelemetryPayload payload = _parser.Parse(record.Message.Value, DateTime.UtcNow);
-                    stage = "persist-and-dispatch";
-                    await _dispatcher.AppendAsync(payload, cancellationToken);
+                    GlobalTelemetryPayload? payload = TryParseRecord(record.Message.Value, partition, offset);
+                    if (payload is not null)
+                    {
+                        stage = "persist-and-dispatch";
+                        await _dispatcher.AppendAsync(payload, cancellationToken);
+                    }
                     stage = "commit";
                     committedOffset[0] = new TopicPartitionOffset(record.TopicPartition, record.Offset + 1);
                     consumer.Commit(committedOffset);
@@ -80,5 +86,17 @@ internal sealed class KafkaConnector : BackgroundService
         {
             _health.Stopped();
         }
+    }
+
+    private GlobalTelemetryPayload? TryParseRecord(byte[]? value, int partition, long offset)
+    {
+        try
+        {
+            return _parser.Parse(value, DateTime.UtcNow);
+        }
+        catch (InvalidDataException) when (_poisonFence.TryConsume(partition, offset))
+        {
+        }
+        return null;
     }
 }

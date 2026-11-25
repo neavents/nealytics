@@ -17,4 +17,6 @@ public sealed class KafkaConnectorOptions
     public int MaxMessageBytes { get; set; } = 65_536;
     public int QueueBufferKiB { get; set; } = 1_024;
     public int MaxPollIntervalMs { get; set; } = 300_000;
+    public int? PoisonSkipPartition { get; set; }
+    public long? PoisonSkipOffset { get; set; }
 }

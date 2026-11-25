@@ -51,7 +51,8 @@ internal static class KafkaTestSupport
     internal sealed class Harness : IAsyncDisposable
     {
         private readonly string _directory = Path.Combine(Path.GetTempPath(), "nealytics-kafka-" + Guid.NewGuid().ToString("N"));
-        public Harness(string path = "managed", int capacity = 8, IWalFile? file = null, Func<IConsumer<Ignore, byte[]>>? factory = null)
+        public Harness(string path = "managed", int capacity = 8, IWalFile? file = null,
+            Func<IConsumer<Ignore, byte[]>>? factory = null, KafkaPoisonFence? poisonFence = null)
         {
             var options = Options();
             options.WriteAheadLogDirectory = _directory;
@@ -73,7 +74,7 @@ internal static class KafkaTestSupport
                 token.ThrowIfCancellationRequested();
                 throw new InvalidOperationException("test consumer cancellation did not propagate");
             });
-            Connector = new KafkaConnector(Settings, Parser, dispatcher, factory ?? (() => Consumer), lifetime, Health);
+            Connector = new KafkaConnector(Settings, Parser, dispatcher, factory ?? (() => Consumer), lifetime, Health, poisonFence);
         }
         public KafkaConnectorSettings Settings { get; }
         public KafkaRecordParser Parser { get; }

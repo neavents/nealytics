@@ -21,6 +21,8 @@ internal static class KafkaConnectorRegistration
         {
             throw new InvalidOperationException("Kafka at-least-once ingestion cannot qualify the append-only analytics rollup assertion.");
         }
+        KafkaPoisonFence poisonFence = KafkaPoisonFence.Create(kafka);
+        services.AddSingleton(poisonFence);
         services.AddSingleton(provider => KafkaConnectorSettings.Create(
             kafka, provider.GetRequiredService<ApiKeyValidator>(), projects));
         services.AddSingleton(provider => new KafkaRecordParser(

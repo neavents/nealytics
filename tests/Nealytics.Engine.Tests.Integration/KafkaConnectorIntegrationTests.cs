@@ -97,6 +97,39 @@ public sealed class KafkaConnectorIntegrationTests : IAsyncLifetime
         Assert.Equal(2, await Count(project));
     }
 
+    [Fact]
+    public async Task ArmedPoisonFenceSkipsOneFailingOffsetOnRestartAndResumesConsumption()
+    {
+        string suffix = "poison";
+        string group = Group + suffix;
+        string project = Project + suffix;
+        using var producer = new ProducerBuilder<Null, byte[]>(new ProducerConfig { BootstrapServers = Servers }).Build();
+        var validFirst = await producer.ProduceAsync(new TopicPartition(Topic, 0), new() { Value = Event(project, 1, false) });
+        var poison = await producer.ProduceAsync(new TopicPartition(Topic, 0), new() { Value = Encoding.UTF8.GetBytes("{invalid}") });
+        var validSecond = await producer.ProduceAsync(new TopicPartition(Topic, 0), new() { Value = Event(project, 2, false) });
+
+        await using (var blocked = new Factory(Servers, Topic, group, project, "custom", false))
+        {
+            using var client = blocked.CreateClient();
+            var connector = blocked.Services.GetServices<IHostedService>().OfType<KafkaConnector>().Single();
+            var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => connector.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(30)));
+            Assert.Contains("during validate", failure.Message);
+            Assert.Contains("partition 0, offset " + poison.Offset.Value, failure.Message);
+            Assert.Equal(validFirst.Offset + 1, Committed(group, 0));
+        }
+        await WaitForCount(project, 1);
+
+        await using (var fenced = new Factory(Servers, Topic, group, project, "custom", false,
+            poisonSkipPartition: 0, poisonSkipOffset: poison.Offset.Value))
+        {
+            using var client = fenced.CreateClient();
+            await WaitForOffset(group, 0, validSecond.Offset + 1);
+            await WaitForCount(project, 2);
+            Assert.False(fenced.Services.GetServices<IHostedService>().OfType<KafkaConnector>().Single().ExecuteTask!.IsCompleted);
+        }
+        Assert.Equal(2, await Count(project));
+    }
+
     private byte[] Event(string project, int sequence, bool mapped) => mapped ? JsonSerializer.SerializeToUtf8Bytes(new
     {
         source = new { id = Guid.NewGuid(), time = DateTime.UtcNow, tenant = "t" }
@@ -150,7 +183,8 @@ public sealed class KafkaConnectorIntegrationTests : IAsyncLifetime
     public async Task DisposeAsync()
     {
         await _broker.DisposeAsync();
-        await ClickHouseTestSupport.DeleteProjectsAsync(Project + "managedFalse", Project + "customFalse", Project + "managedTrue", Project + "customTrue");
+        await ClickHouseTestSupport.DeleteProjectsAsync(
+            Project + "managedFalse", Project + "customFalse", Project + "managedTrue", Project + "customTrue", Project + "poison");
     }
 
     private sealed class Factory : TestWebApplicationFactory
@@ -158,7 +192,8 @@ public sealed class KafkaConnectorIntegrationTests : IAsyncLifetime
         private readonly string _schema = Path.Combine(Path.GetTempPath(), "kafka-schema-" + Guid.NewGuid().ToString("N") + ".json");
         private readonly string? _previousSchema;
         private readonly string _wal = Path.Combine(Path.GetTempPath(), "kafka-wal-" + Guid.NewGuid().ToString("N"));
-        public Factory(string servers, string topic, string group, string project, string path, bool mapped)
+        public Factory(string servers, string topic, string group, string project, string path, bool mapped,
+            int? poisonSkipPartition = null, long? poisonSkipOffset = null)
         {
             _previousSchema = Environment.GetEnvironmentVariable("TelemetryEngine__SchemaFile");
             File.WriteAllText(_schema, JsonSerializer.Serialize(new
@@ -169,6 +204,7 @@ public sealed class KafkaConnectorIntegrationTests : IAsyncLifetime
                     IngestionKeys = new[] { new { Key = "integration-source-key", Scope = "server", ProjectId = project, EventTypes = "action" } },
                     Kafka = new { Enabled = true, BootstrapServers = servers, Topic = topic, GroupId = group,
                         ProjectKey = "integration-source-key", SecurityProtocol = "plaintext", InitialOffset = "earliest",
+                        PoisonSkipPartition = poisonSkipPartition, PoisonSkipOffset = poisonSkipOffset,
                         SourceMapping = mapped ? new SourceMappingOptions
                         {
                             Fields = new()

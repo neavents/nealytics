@@ -169,3 +169,20 @@ raw `librdkafka` diagnostics. Security failures outrank assignment loss, which o
 and rebalance notifications until a nonempty partition assignment or manual offset commit confirms
 progress; terminal `failed` and `stopped` states are latched until restart. See the
 [D3 verification ledger](packages/d3-kafka-source-health-verification.md).
+
+## Operator poison offset fence (`PoisonSkipPartition` / `PoisonSkipOffset`)
+
+Because valid consumption never skips invalid records automatically, a malformed message stops the
+connector fail-closed at `(partition, offset)`. After inspecting the poison offset, an operator can
+arm a one-shot skip fence for restart by setting **both**:
+
+- `TelemetryEngine:Kafka:PoisonSkipPartition`: non-negative partition ID (`int`).
+- `TelemetryEngine:Kafka:PoisonSkipOffset`: non-negative offset strictly below `long.MaxValue`.
+
+If a validation failure (`InvalidDataException`) occurs at that exact `(partition, offset)` during
+the host lifetime, `KafkaConnector` skips durable dispatch once, commits `offset + 1`, marks source
+health confirmed, and continues consuming subsequent messages. Valid messages at that offset are
+ingested normally, all other partitions/offsets fail closed, a second failure at the same offset in
+the same process fails closed, and WAL/dispatch or broker failures are never swallowed. Remove both
+settings once ingestion advances past the poison offset. See
+[D6 poison fence ledger](packages/d6-kafka-poison-fence-verification.md).
