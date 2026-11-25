@@ -22,9 +22,9 @@
       "Features/BatchProcessor/MeasureColumnBuffer.cs{2399..2454}",
       "Features/IngestTelemetry/DurableIngestDispatcher.cs{638..2254}",
       "Program.cs{5345..7604}",
-      "Program.cs{16042..18367}",
-      "Program.cs{19429..19586}",
-      "Program.cs{24064..24088}",
+      "Program.cs{16100..18425}",
+      "Program.cs{19487..19644}",
+      "Program.cs{24122..24146}",
       "Features/GetSchema/SchemaResponse.cs{2979..3088}"
     ],
     "mutation-level": "Complete",

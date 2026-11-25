@@ -475,3 +475,17 @@ and `QuarantineReplayer`; `90.59%` L on `ParquetObjectRangeReader`; `89.63%` L o
 `HttpImportIntegrationTests`, `ImportJobIntegrationTests`, `QuarantineIntegrationTests`). See the
 [E12 verification ledger](packages/e12-parquet-import-verification.md). Wave 3 diff-mode Stryker runs at
 the end of Wave 3 (`E13`).
+
+### E13: compressed object-store streaming
+
+[Package E13](packages/e13-compressed-object-import.md) is locally qualified on Linux `x86_64`
+(`feat/integrations-e13-compressed-object-import`) and merged into `feat/integrations`, completing
+**Wave 3** (`E11` + `E12` + `E13`): `0` warnings / `0` errors Release build, `24/24` native checks,
+`4,428/4,428` unit checks (`77.03%` L / `78.11%` B whole-engine Cobertura; `100.00%` L on
+`ImportJobLimits`; `98.88%` L on `ImportJobState`; `96.50%` L on `ImportJobCoordinator`; `90.29%` L on
+`BoundedDecompressionStream`), `16/16` real ClickHouse `25.3` integration checks
+(`CompressedObjectImportIntegrationTests`, `ParquetImportIntegrationTests`,
+`HttpImportIntegrationTests`, `ImportJobIntegrationTests`), and Wave 3 diff-mode Stryker
+(`stryker-config.wave3-formats.json --since` `487daae9`: `1,734` killed of `2,585` tested diff mutants
+prior to `CS0165` pre-init fix and paranoid test hardening). See the
+[E13 verification ledger](packages/e13-compressed-object-import-verification.md).

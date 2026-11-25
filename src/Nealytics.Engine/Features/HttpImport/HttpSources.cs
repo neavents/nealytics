@@ -69,7 +69,8 @@ internal sealed class HttpSources : IDisposable
             || !IsValidSourceName(declaration.Name)
             || existing.ContainsKey(declaration.Name)
             || !IsValidProjectId(declaration.ProjectId, projects)
-            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options))
+            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options)
+            || !IsSupportedCompression(declaration.Compression, declaration.Format))
         {
             throw InvalidDeclaration();
         }
@@ -91,13 +92,18 @@ internal sealed class HttpSources : IDisposable
             key,
             declaration.MaxObjectBytes,
             TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds),
-            declaration.Format);
+            declaration.Format,
+            declaration.Compression);
     }
 
     private static bool IsSupportedFormat(string? format, string projectId, TelemetryEngineOptions options) =>
         (format == "ndjson" && options.EnableNdjsonImport)
         || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId))
         || (format == "parquet" && options.EnableParquetImport && options.ParquetSourceMappings.ContainsKey(projectId));
+
+    private static bool IsSupportedCompression(string? compression, string? format) =>
+        compression is "none" or "gzip" or "zstd"
+        && (format != "parquet" || compression == "none");
 
     private static bool IsValidSourceName(string? value) =>
         value is not null

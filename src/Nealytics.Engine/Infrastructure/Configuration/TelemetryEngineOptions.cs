@@ -218,6 +218,9 @@ public sealed class TelemetryEngineOptions
     public int ImportMaxConcurrency { get; set; } = 2;
     public bool EnableImportJobs { get; set; }
     public int ImportJobMaxJobs { get; set; } = 256;
+    public int ImportMaxCompressedBytes { get; set; } = 16_777_216;
+    public long ImportMaxDecompressedBytes { get; set; } = 67_108_864;
+    public int ImportMaxDecompressionRatio { get; set; } = 32;
     public List<GcsSourceOptions> GcsSources { get; set; } = [];
     public List<HttpSourceOptions> HttpSources { get; set; } = [];
     public List<S3SourceOptions> S3Sources { get; set; } = [];

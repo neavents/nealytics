@@ -223,6 +223,7 @@ public static class ConfigurationValidationRunner
         {
             _ = new ParquetSourceMappings(options, projects);
         }
+        ImportJobLimits.ValidateDecompressionOptions(options);
         if (options.EnableImportJobs)
         {
             ImportJobLimits jobLimits = ImportJobLimits.Create(options);

@@ -564,4 +564,73 @@ public sealed class ParquetImportParanoidTests
             builder.ConfigureServices(services => services.AddSingleton<IReferenceAttributeWriter>(RefWriter));
         }
     }
+
+    [Fact]
+    public async Task ParquetResponseCodesExactBoundariesAndCoordinatorValidationEnforceContracts()
+    {
+        Assert.True(new ParquetImportResponse(2, 10, null).Complete);
+        Assert.Equal(3, new ParquetImportResponse(2, 10, null).NextRecord);
+        Assert.False(new ParquetImportResponse(0, 0, "body_too_large").Complete);
+        Assert.Equal(413, new ParquetImportResponse(0, 0, "body_too_large").StatusCode);
+        Assert.Equal(413, new ParquetImportResponse(0, 0, "record_too_large").StatusCode);
+        Assert.Equal(413, new ParquetImportResponse(0, 0, "quarantine_payload_too_large").StatusCode);
+        Assert.Equal(429, new ParquetImportResponse(0, 0, "quarantine_full").StatusCode);
+        Assert.Equal(503, new ParquetImportResponse(0, 0, "quarantine_unavailable").StatusCode);
+        Assert.Equal(400, new ParquetImportResponse(0, 0, "invalid_parquet").StatusCode);
+
+        TelemetryEngineOptions refOpts = new()
+        {
+            Dimensions = [new() { Name = "sku", Type = "String" }],
+            ReferenceTables = [new() { Name = "products", JoinColumn = "sku", Attributes = [new() { Name = "category" }] }],
+        };
+        ReferenceTable table = new ReferenceTableRegistry(refOpts, new DimensionRegistry(refOpts)).Find("products")!;
+
+        await using MemoryStream pqMs = new();
+        await using (ParquetStreamWriter w = new(pqMs, [new("sku", ParquetColumnKind.String, false), new("category", ParquetColumnKind.String, false)], ParquetCompressionKind.Snappy, 10))
+        {
+            await w.WriteRowAsync([ParquetCell.FromString("s1"), ParquetCell.FromString("c1")], CancellationToken.None);
+            await w.CompleteAsync(CancellationToken.None);
+        }
+        byte[] pqBytes = pqMs.ToArray();
+
+        // Exact 12-byte corrupt magic & exact 256 vs 257 tenantId boundary!
+        Assert.Equal(400, ParquetImporter.ParseReferenceRows("PAR1xxxxxxxx"u8.ToArray(), table, "p", "t1", 10).StatusCode);
+        Assert.Equal(200, ParquetImporter.ParseReferenceRows(pqBytes, table, "p", new string('t', 256), 10).StatusCode);
+        Assert.Equal(400, ParquetImporter.ParseReferenceRows(pqBytes, table, "p", new string('t', 257), 10).StatusCode);
+
+        string dir = Path.Combine(Path.GetTempPath(), "nealytics-pq-coord-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        try
+        {
+            TelemetryEngineOptions jobOpts = new() { EnableParquetImport = true, EnableImportJobs = true };
+            ProjectCatalog catalog = new(jobOpts, ProjectContext.Compile("default", jobOpts));
+            ImportJobLimits limits = ImportJobLimits.Create(jobOpts);
+            using ImportJobJournal journal = new(dir);
+            using ImportJobStore store = new(journal, limits.Jobs);
+            using ImportJobCoordinator coordinator = new(store, new ImportJobContracts(jobOpts, catalog, limits), limits);
+
+            string srcId = new('A', 64);
+            string hash = new('B', 64);
+            Assert.Equal(400, (await coordinator.AppendParquetAsync(
+                new(Guid.NewGuid(), Guid.NewGuid(), srcId, 10, 0), "default", new('C', 64), -1, hash,
+                () => Task.FromResult(new NdjsonImportResponse(0, 0, null)), CancellationToken.None)).StatusCode);
+            Assert.Equal(400, (await coordinator.AppendParquetAsync(
+                new(Guid.NewGuid(), Guid.NewGuid(), srcId, 10, 0), "default", new('C', 64), 11, hash,
+                () => Task.FromResult(new NdjsonImportResponse(0, 0, null)), CancellationToken.None)).StatusCode);
+            Assert.Equal(400, (await coordinator.AppendParquetAsync(
+                new(Guid.NewGuid(), Guid.NewGuid(), srcId, 10, 0), "default", new('C', 64), 10, "not-a-hash",
+                () => Task.FromResult(new NdjsonImportResponse(0, 0, null)), CancellationToken.None)).StatusCode);
+
+            Guid rejectedJobId = Guid.NewGuid();
+            ImportJobResult rej = await coordinator.AppendParquetAsync(
+                new(rejectedJobId, Guid.NewGuid(), srcId, 10, 0), "default", new('C', 64), 10, hash,
+                () => Task.FromResult(new NdjsonImportResponse(0, 0, "invalid_parquet")), CancellationToken.None);
+            Assert.Equal(400, rej.StatusCode);
+            Assert.Equal("rejected", rej.Job!.State);
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, true);
+        }
+    }
 }

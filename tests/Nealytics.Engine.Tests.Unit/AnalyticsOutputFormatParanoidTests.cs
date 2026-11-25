@@ -331,4 +331,70 @@ public sealed class AnalyticsOutputFormatParanoidTests
         Assert.NotEqual(kCsv, kParquet);
         Assert.NotEqual(kJson, kParquet);
     }
+
+    [Fact]
+    public async Task NegotiationWeightsCacheTokensFlushThresholdsAndProjectionsAreExact()
+    {
+        DefaultHttpContext ctxUpper = new();
+        ctxUpper.Request.QueryString = new QueryString("?format=CSV");
+        Assert.True(AnalyticsOutputNegotiation.TryResolve(ctxUpper.Request, out AnalyticsOutputFormatKind fmtUpper, out int statusUpper, out string? errUpper));
+        Assert.Equal(AnalyticsOutputFormatKind.Csv, fmtUpper);
+        Assert.Equal(200, statusUpper);
+        Assert.Null(errUpper);
+        Assert.Equal("csv", AnalyticsOutputNegotiation.CacheToken(ctxUpper.Request));
+
+        DefaultHttpContext ctxWeighted = new();
+        ctxWeighted.Request.Headers.Accept = "text/csv;level=1;q=0.5, application/x-ndjson;q=0.9";
+        Assert.True(AnalyticsOutputNegotiation.TryResolve(ctxWeighted.Request, out AnalyticsOutputFormatKind fmtWeighted, out _, out _));
+        Assert.Equal(AnalyticsOutputFormatKind.Ndjson, fmtWeighted);
+
+        DefaultHttpContext ctxNotAcc = new();
+        ctxNotAcc.Request.Headers.Accept = "application/xml";
+        Assert.False(AnalyticsOutputNegotiation.TryResolve(ctxNotAcc.Request, out _, out int status406, out _));
+        Assert.Equal(406, status406);
+        Assert.Equal("406", AnalyticsOutputNegotiation.CacheToken(ctxNotAcc.Request));
+
+        DefaultHttpContext ctxBadFmt = new();
+        ctxBadFmt.Request.QueryString = new QueryString("?format=nope");
+        Assert.Equal("invalid", AnalyticsOutputNegotiation.CacheToken(ctxBadFmt.Request));
+
+        DateTime now = new(2090, 6, 15, 0, 0, 0, DateTimeKind.Utc);
+        TabularTable tsNoSeries = AnalyticsTabularProjections.FromTimeSeries(new()
+        {
+            From = now,
+            To = now.AddHours(2),
+            Points = [new() { Bucket = now, Count = 5 }],
+        });
+        Assert.Equal(2, tsNoSeries.Columns.Count);
+        Assert.Single(tsNoSeries.Rows);
+        Assert.Equal(5, tsNoSeries.Rows[0][1].Int64Value);
+
+        TabularTable tsWithSeries = AnalyticsTabularProjections.FromTimeSeries(new()
+        {
+            From = now,
+            To = now.AddHours(2),
+            Points = [new() { Bucket = now, Series = "web", Count = 7 }, new() { Bucket = now.AddHours(1), Series = "ios", Count = 3 }],
+            Compare = "previous_period",
+            PreviousPoints = [new() { Bucket = now.AddHours(-2), Count = 4 }],
+        });
+        Assert.Equal(5, tsWithSeries.Columns.Count);
+        Assert.Equal("web", tsWithSeries.Rows[0][1].StringValue);
+        Assert.Equal(3, tsWithSeries.Rows[0][4].Int64Value);
+        Assert.True(tsWithSeries.Rows[1][3].IsNull);
+
+        // Exercise TabularOutputWriter >= 16_384 flush thresholds across NDJSON and CSV!
+        List<ParquetCell[]> bigRows = new(650);
+        for (int i = 0; i < 650; i++)
+        {
+            bigRows.Add([ParquetCell.FromString($"row_key_{i}_padded_for_16kb_flush_boundary"), ParquetCell.FromInt64(i)]);
+        }
+        TabularTable bigTable = new([new("k", ParquetColumnKind.String, false), new("v", ParquetColumnKind.Int64, false)], bigRows);
+        foreach (AnalyticsOutputFormatKind kind in new[] { AnalyticsOutputFormatKind.Ndjson, AnalyticsOutputFormatKind.Csv, AnalyticsOutputFormatKind.Parquet })
+        {
+            DefaultHttpContext outCtx = new();
+            outCtx.Response.Body = new MemoryStream();
+            await new TabularHttpResult(kind, bigTable).ExecuteAsync(outCtx);
+            Assert.True(outCtx.Response.Body.Length > (kind == AnalyticsOutputFormatKind.Parquet ? 512 : 16_384));
+        }
+    }
 }

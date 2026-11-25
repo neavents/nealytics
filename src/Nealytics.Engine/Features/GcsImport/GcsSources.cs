@@ -77,7 +77,8 @@ internal sealed class GcsSources : IDisposable
             || !IsValidIdentifierToken(declaration.Name, 64)
             || existing.ContainsKey(declaration.Name)
             || !IsValidProjectId(declaration.ProjectId, projects)
-            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options))
+            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options)
+            || !IsSupportedCompression(declaration.Compression, declaration.Format))
         {
             throw InvalidDeclaration();
         }
@@ -101,6 +102,10 @@ internal sealed class GcsSources : IDisposable
         (format == "ndjson" && options.EnableNdjsonImport)
         || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId))
         || (format == "parquet" && options.EnableParquetImport && options.ParquetSourceMappings.ContainsKey(projectId));
+
+    private static bool IsSupportedCompression(string? compression, string? format) =>
+        compression is "none" or "gzip" or "zstd"
+        && (format != "parquet" || compression == "none");
 
     private static bool IsValidProjectId(string? projectId, ProjectCatalog projects) =>
         !string.IsNullOrWhiteSpace(projectId)

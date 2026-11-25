@@ -13,4 +13,5 @@ public sealed class HttpSourceOptions
     public long MaxObjectBytes { get; set; } = 1_099_511_627_776;
     public int RequestTimeoutSeconds { get; set; } = 30;
     public string Format { get; set; } = "ndjson";
+    public string Compression { get; set; } = "none";
 }
