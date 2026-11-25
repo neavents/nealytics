@@ -1,5 +1,14 @@
 # Implementation evidence
 
+D5 explicit terminal import-job retention (`DELETE /api/v1/telemetry/import/jobs/{jobId:guid}`) is
+locally qualified on Linux `x86_64` on `feat/developer-operator-tools-d5-import-job-retention`:
+`24` native checks, `4,240` unit checks, `100.00%` changed-file Cobertura lines/branches
+(`19,667/27,042` lines, `6,614/8,576` branches whole-engine Native+Unit), `100.00%` Stryker (`jobs`
+`639/639` with zero `CS0165` rollbacks), and `6/6` real ClickHouse `ImportJobIntegrationTests`
+pass. See [D5 ledger](packages/d5-import-job-retention-verification.md) and
+[import jobs guide](import-jobs.md). `linux-arm64` host checks, remote CI, and `archy` CLI remain
+unrun/unavailable; measurements remain stopped and `main` untouched.
+
 D4 explicit uncertain import-job reconciliation (`POST /api/v1/telemetry/import/jobs/{jobId:guid}/reconcile`)
 is locally qualified on Linux `x86_64` on `feat/developer-operator-tools-d4-import-job-reconciliation`:
 `24` native checks, `4,228` unit checks, `100.00%` changed-file Cobertura lines/branches (`19,626/27,001`

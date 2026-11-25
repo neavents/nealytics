@@ -739,3 +739,13 @@ re-admitting an ambiguous chunk. `"confirm"` advances `[ChunkOffset, ChunkOffset
 caller-supplied `acceptedRecords` (or `0` when omitted), and `"abort"` seals the job as `"rejected"`
 with `"reconciliation_aborted"`. All three paths serialize through `ObjectImportControl.ReadAsync`,
 `TelemetryAotContext.Default.ImportJobReconcileRequest`, and the per-job non-blocking semaphore.
+
+## D5 terminal import-job retention
+
+**Explicit terminal deletion reclaims bounded history slots without silent eviction or WAL mutation.**
+`DELETE /api/v1/telemetry/import/jobs/{jobId:guid}` acquires the per-job non-blocking semaphore,
+verifies project ownership (`404 job_not_found`) and terminal status (`complete` or `rejected`; else
+`409 job_not_terminal`), unlinks the JSON manifest and synchronizes the `import-jobs` directory via
+`ImportJobJournal.Delete`, and removes the state entry from `ImportJobStore` under `_sync`. Missing
+or unlinking failures fault `ImportJobStore` (`503 job_storage_unavailable`) cleanly while healthy
+deletions leave WAL/ClickHouse telemetry intact and return `204 No Content`.

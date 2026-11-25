@@ -34,6 +34,32 @@ internal sealed class ImportJobCoordinator : IDisposable
             : new(200, state.Response(), null);
     }
 
+    public ImportJobResult Delete(Guid id, string project)
+    {
+        if (!_gate.Wait(0))
+        {
+            return ImportJobResult.Reject(429, "job_busy");
+        }
+        try
+        {
+            ImportJobState? state = _store.Find(id);
+            if (state is null || state.ProjectId != project)
+            {
+                return ImportJobResult.Reject(404, "job_not_found");
+            }
+            if (state.Status is not ("complete" or "rejected"))
+            {
+                return ImportJobResult.Reject(409, "job_not_terminal");
+            }
+            _store.Delete(id);
+            return new(204, null, null);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public ImportJobResult Reconcile(Guid id, string project, ImportJobReconcileRequest? request)
     {
         if (!IsValidReconcileRequest(request))
