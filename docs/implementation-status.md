@@ -1,5 +1,13 @@
 # Implementation evidence
 
+E9 durable checkpointed CSV import jobs (`Content-Type: text/csv` on `/api/v1/telemetry/import/jobs`)
+are locally qualified on Linux `x86_64` on `feat/integrations-e9-csv-import-jobs`: `24` native checks,
+`4,275` unit checks, `100.00%` line/branch Cobertura coverage across all 11 changed maintained files
+(`20,151/27,551` L, `6,811/8,774` B whole-engine Native+Unit), and `8/8` real ClickHouse
+`ImportJobIntegrationTests` pass. See [E9 ledger](packages/e9-csv-import-jobs-verification.md) and
+[import jobs guide](import-jobs.md). Stryker is deferred per owner instruction; `linux-arm64`, remote
+CI, and `archy` CLI remain unrun/unavailable; measurements remain stopped and `main` untouched.
+
 D7 pre-deployment configuration validation (`--validate-config`) is locally qualified on Linux
 `x86_64` on `feat/developer-operator-tools-d7-config-validation-cli`: `24` native checks, `4,266`
 unit checks, and `100.00%` line/branch Cobertura coverage on `ConfigurationValidationResponse.cs`,

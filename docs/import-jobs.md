@@ -183,6 +183,21 @@ unknown or cross-project IDs return `404 job_not_found`; storage failures return
 job_storage_unavailable`. Automatic TTL or silent FIFO eviction remain intentionally absent.
 
 Disable EnableImportJobs to remove routes/services and retain manifests. Older binaries ignore
-the folder and recover ordinary WAL records but cannot serve this protocol. No WAL format, DDL,
-backend default or mandatory service changes. Scheduling, staging, source fetching, and S3/GCS
-CSV checkpoints remain separate packages. Benchmarks remain disabled.
+the folder and recover ordinary WAL records but cannot serve this protocol.
+
+## Checkpointed CSV import jobs (E9)
+
+When `EnableCsvImport = true` alongside `EnableImportJobs = true`, chunk endpoints accept
+`Content-Type: text/csv` (and optional `charset=utf-8; header=present`):
+
+- Chunk `0` (`offset = 0`) validates and stores the CSV header column array in `ImportJobState.CsvHeader`
+  (`<= 4096` bytes, `1..256` unique names `1..128` chars) and locks `Format = "csv"` with the
+  per-project `"import-contract-csv-v1"` digest (`ImportJobContracts.FindCsv`). Missing CSV project
+  mappings return `404 csv_mapping_not_found`.
+- Subsequent chunks (`offset > 0`) reuse the saved header without stripping mid-file BOM bytes and
+  reject format switches (`application/x-ndjson` vs `text/csv`) with `409 format_conflict`.
+- Non-final CSV chunks must end at a complete record newline outside quoted fields (or after a
+  framing error); partial trailing quotes fail closed with `400 invalid_chunk_boundary`.
+
+No WAL format, DDL, backend default or mandatory service changes. Scheduling, staging, and E10
+object-store CSV remain separate packages. Benchmarks remain disabled.

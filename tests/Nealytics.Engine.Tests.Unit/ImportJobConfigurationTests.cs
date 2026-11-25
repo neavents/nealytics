@@ -30,15 +30,18 @@ public sealed class ImportJobConfigurationTests
     }
 
     [Theory]
-    [InlineData(false, 1, 1)]
-    [InlineData(true, 0, 1)]
-    [InlineData(true, 4097, 1)]
-    [InlineData(true, 1, 0)]
-    [InlineData(true, 1, -1)]
-    public void StartupRejectsUnsupportedLimits(bool ndjson, int jobs, int bytes)
+    [InlineData(false, false, 1, 1)]
+    [InlineData(true, false, 0, 1)]
+    [InlineData(true, false, 4097, 1)]
+    [InlineData(true, false, 1, 0)]
+    [InlineData(true, false, 1, -1)]
+    public void StartupRejectsUnsupportedLimits(bool ndjson, bool csv, int jobs, int bytes)
     {
-        var options = new TelemetryEngineOptions { EnableNdjsonImport = ndjson, ImportJobMaxJobs = jobs, MaxRequestBodyBytes = bytes };
-        Assert.Equal("Import jobs require NDJSON import, 1–4096 jobs and a positive body limit.",
+        var options = new TelemetryEngineOptions
+        {
+            EnableNdjsonImport = ndjson, EnableCsvImport = csv, ImportJobMaxJobs = jobs, MaxRequestBodyBytes = bytes
+        };
+        Assert.Equal("Import jobs require NDJSON or CSV import, 1–4096 jobs and a positive body limit.",
             Assert.Throws<InvalidOperationException>(() => ImportJobLimits.Create(options)).Message);
     }
 

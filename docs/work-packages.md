@@ -351,3 +351,17 @@ spans across all Stryker configs plus `stryker-config.config-validation.json`. S
 [D7 ledger](packages/d7-config-validation-cli-verification.md). Stryker runs remain deferred; Category E
 CSV checkpoints (`E9`/`E10`) remain separate bounded packages; benchmarks remain stopped and `main`
 untouched.
+
+## E9: durable checkpointed CSV import jobs
+
+[Durable CSV checkpoint jobs](packages/e9-csv-import-jobs.md) are locally qualified on
+`feat/integrations-e9-csv-import-jobs`. CSV-only, NDJSON-only, and dual job hosts support
+`Content-Type: text/csv` on `/api/v1/telemetry/import/jobs/{jobId}/chunks/{chunkId}` with persisted
+`Format`/`CsvHeader` manifests, `"import-contract-csv-v1"` contract fencing, zero-allocation
+multiline quote boundary checks, resumed `allowBom: false` row ingestion, `409 format_conflict`
+isolation, and D4/D5 compatibility. Local Linux `x86_64` verification passes `24` native checks,
+`4,275` unit checks, `100.00%` line and branch Cobertura coverage across all 11 changed maintained
+files (`20,151/27,551` L, `6,811/8,774` B whole-engine Native+Unit), and `8/8` real ClickHouse
+`ImportJobIntegrationTests`. See the [E9 ledger](packages/e9-csv-import-jobs-verification.md).
+Stryker runs remain deferred; object-store CSV (`E10`) remains a separate package; benchmarks remain
+stopped and `main` untouched.

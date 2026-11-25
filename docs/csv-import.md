@@ -104,8 +104,11 @@ visibility or exactly-once ingestion. An admitted event remains engine-owned aft
 disconnect. Missing receipts, storage faults or shutdown can leave an uncertain prefix; do not
 automatically replay it. EventId alone does not deduplicate aggregate delivery.
 
-CSV uploads have no D1 job/checkpoint identity or cross-chunk header state. S3 continues to accept
-NDJSON only: its LF framing is not a valid CSV multiline framing rule. Durable CSV jobs, S3 CSV,
-GCS/URL sources, other delimiters/encodings and Parquet remain separate packages. Disabling CSV
-removes its route and leaves acknowledged WAL recovery intact. No DDL/persistent-format/default
-backend change is introduced. Benchmarks remain disabled.
+CSV uploads also support durable E9 caller-driven chunk jobs on
+`/api/v1/telemetry/import/jobs/{jobId}/chunks/{chunkId}` when `EnableImportJobs = true` (even on
+CSV-only hosts with `EnableNdjsonImport = false`), storing the serialized CSV header column order on
+chunk `0` and enforcing clean quoted-multiline boundaries (`CsvChunkBoundary`). See
+[import jobs](import-jobs.md) and [E9 verification](packages/e9-csv-import-jobs-verification.md).
+Object-store CSV (S3, HTTP, GCS), other delimiters/encodings and Parquet remain separate packages.
+Disabling CSV removes its route and leaves acknowledged WAL recovery intact. No
+DDL/persistent-format/default backend change is introduced. Benchmarks remain disabled.

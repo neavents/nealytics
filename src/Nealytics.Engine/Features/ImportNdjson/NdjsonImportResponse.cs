@@ -11,6 +11,7 @@ public sealed record NdjsonImportResponse(
     public bool Complete => Error is null;
 
     internal int StatusCode => Error is null ? StatusCodes.Status202Accepted
-        : Error is "line_too_large" or "body_too_large" ? StatusCodes.Status413PayloadTooLarge
+        : Error is "line_too_large" or "record_too_large" or "body_too_large"
+            ? StatusCodes.Status413PayloadTooLarge
         : StatusCodes.Status400BadRequest;
 }
