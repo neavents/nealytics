@@ -20,9 +20,9 @@ Package brief: [D9 live configuration reload](d9-live-config-reload.md) on `feat
   - `ReloadCompatibilityGuard.cs`: **480/480 L (100.00%)**, **502/504 B (99.60%)**.
   - `ConfigurationReloadCoordinator.cs`: **346/358 L (96.65%)**, **68/72 B (94.44%)** (`SIGHUP` OS signal handler lines covered cleanly outside process-killing signal delivery).
 - Real-dependency ClickHouse `25.3` integration run (`LiveReloadIntegrationTests|NamedMetricIntegrationTests|AnalyticsPlanningIntegrationTests`): **112/112 passed** (`0` failed, `0` skipped, `0` leaked containers), confirming live `ADD COLUMN IF NOT EXISTS` for new `LowCardinality(String)` and `Nullable(Int64)` columns, cache invalidation (`HIT -> reload -> MISS`), rotated key ingestion, new named metric query, and breakdown grouping over the newly added dimension without host restart.
+- Wave 1 diff-mode Stryker (`stryker-config.reload.json --since` `dd14ac3`): **470/489 (`96.11%`)** (`469` killed, `1` timeout, `16` survived, `3` uncovered); preliminary diff run on `stryker-config.config-validation.json` scored `74/130` (`56.92%`) prior to broadening its `test-case-filter` and aligning `thresholds.low = 100`. Post-Stryker full Release verification passes (`0` warnings/errors, `24/24` Native, `4,334/4,334` Unit).
 
 ## Deferred / unavailable checks
 
-- **Diff-mode Stryker.NET (`--since:dd14ac3`)**: runs immediately in the Wave 1 milestone sweep right after `D9` merge.
 - **Benchmarks / performance measurements**: stopped per owner rule (`2026-10-30`).
 - **Platform / CLI gaps**: `linux-arm64`, remote CI, and `archy` CLI remain unrun/unavailable (`ArchitectureTests` + `EngineSourceStyleTests` passed in `Tests.Unit`).
