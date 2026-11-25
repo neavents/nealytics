@@ -23,9 +23,9 @@ Package brief: [D8 ingestion quarantine](d8-ingestion-quarantine.md) on `feat/de
   - `QuarantineReplayer.cs`: **174/176 L (98.86%), 104/108 B (96.30%)** (line `115` post-`await foreach` fallback unreachable on non-empty payloads validated by `QuarantineEntry`; line `61` null vs non-null `kafkaSettings?.SourceMapping`)
   - `CsvImporter.cs`, `CsvImportResponse.cs`, `ImportCsvEndpoint.cs`, `NdjsonImporter.cs`, `NdjsonImportResponse.cs`, `NdjsonRecordReader.cs`, `ImportNdjsonEndpoint.cs`, `KafkaConnector.cs`, `KafkaConnectorSettings.cs`, `KafkaRecordParser.cs`, `ConfigurationValidationRunner.cs`, `KafkaConnectorOptions.cs`, `TelemetryEngineOptions.cs`: **100.00% L & B**
 - Real-dependency ClickHouse `25.3` + Apache Kafka `4.1.1` integration run (`QuarantineIntegrationTests|KafkaConnectorIntegrationTests|NdjsonImportIntegrationTests|CsvImportIntegrationTests`): **12/12 passed** (`0` failed, `0` skipped), verifying Kafka poison quarantine + CSV `?onError=quarantine` + valid ingest restart survival + quarantine delete + ClickHouse row count parity, with `0` leaked containers.
+- Wave 1 diff-mode Stryker (`stryker-config.quarantine.json --since` `dd14ac3`): **291/341 (`85.34%`)** (`291` killed, `49` survived, `1` uncovered), plus follow-on post-run hardening in `QuarantineEntry.cs` (`byte[] decoded = [];` eliminating `CS0165` safe-mode rollback) and `QuarantineParanoidTests.cs` (`4,334/4,334` full Unit & `24/24` Native pass).
 
 ## Deferred / unavailable checks
 
-- **Diff-mode Stryker.NET (`--since:dd14ac3`)**: scheduled at Wave 1 milestone completion after `D9` per owner velocity & diff-mode instructions (`2026-11-25`).
 - **Benchmarks / performance measurements**: stopped per owner rule (`2026-10-30`).
 - **Platform / CLI gaps**: `linux-arm64`, remote CI, and `archy` CLI remain unrun/unavailable (`ArchitectureTests` + `EngineSourceStyleTests` passed in `Tests.Unit`).

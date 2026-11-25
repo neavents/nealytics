@@ -40,6 +40,21 @@ public sealed class QuarantineParanoidTests
             Assert.Throws<InvalidOperationException>(() =>
                 QuarantineLimits.Create(new TelemetryEngineOptions { QuarantineMaxPayloadBytes = invalidBytes }));
         }
+        QuarantineLimits minLimits = QuarantineLimits.Create(new TelemetryEngineOptions
+        {
+            QuarantineMaxRecords = 1,
+            QuarantineMaxPayloadBytes = 256
+        });
+        QuarantineLimits maxLimits = QuarantineLimits.Create(new TelemetryEngineOptions
+        {
+            QuarantineMaxRecords = 4_096,
+            QuarantineMaxPayloadBytes = 65_536
+        });
+        Assert.Equal(1, minLimits.MaxRecords);
+        Assert.Equal(256, minLimits.MaxPayloadBytes);
+        Assert.Equal(4_096, maxLimits.MaxRecords);
+        Assert.Equal(65_536, maxLimits.MaxPayloadBytes);
+
         QuarantineLimits validLimits = QuarantineLimits.Create(new TelemetryEngineOptions
         {
             QuarantineMaxRecords = 64,
@@ -97,10 +112,25 @@ public sealed class QuarantineParanoidTests
             Directory.Delete(dir, true);
         }
 
-        // QuarantineEntry validation edge matrix.
+        // QuarantineEntry validation exact inclusive boundaries & failure matrix.
         string okPayload = Convert.ToBase64String("{}"u8.ToArray());
         var validEntry = new QuarantineEntry(Guid.NewGuid(), "p", "ndjson", "upload", 1, "invalid_json", okPayload, null, DateTime.UtcNow);
         validEntry.Validate(validLimits);
+        (validEntry with
+        {
+            ProjectId = new string('p', 256),
+            SourceName = new string('s', 512),
+            Position = 0,
+            Error = new string('e', 256),
+            PayloadBase64 = Convert.ToBase64String(new byte[512]),
+            SourceKind = "csv",
+            CsvHeader = JsonSerializer.Serialize(new[] { new string('x', 4_090) }, TelemetryAotContext.Default.StringArray)
+        }).Validate(validLimits);
+        (validEntry with
+        {
+            SourceKind = "csv",
+            CsvHeader = JsonSerializer.Serialize(Enumerable.Range(0, 256).Select(i => "c" + i).ToArray(), TelemetryAotContext.Default.StringArray)
+        }).Validate(validLimits);
 
         string longHeader = JsonSerializer.Serialize(new[] { new string('x', 4_100) }, TelemetryAotContext.Default.StringArray);
         string tooManyHeaderCols = JsonSerializer.Serialize(Enumerable.Range(0, 257).Select(i => "c" + i).ToArray(), TelemetryAotContext.Default.StringArray);
@@ -144,9 +174,20 @@ public sealed class QuarantineParanoidTests
                 Assert.Throws<IOException>(() => new QuarantineJournal(dir));
 
                 string qDir = Path.Combine(Path.GetFullPath(dir), "quarantine");
-                // Valid temp file cleaned on Load.
-                File.WriteAllText(Path.Combine(qDir, Guid.NewGuid().ToString("N") + ".tmp"), "partial");
+                // Exactly MaxRecords (2) valid temp files succeed & get cleaned on Load.
+                File.WriteAllText(Path.Combine(qDir, Guid.NewGuid().ToString("N") + ".tmp"), "partial1");
+                File.WriteAllText(Path.Combine(qDir, Guid.NewGuid().ToString("N") + ".tmp"), "partial2");
                 Assert.Empty(journal.Load(limits).ToArray());
+                Assert.Empty(Directory.GetFiles(qDir, "*.tmp"));
+
+                // Exact 65-byte empty-payload .json manifest (sha256 + newline, no json) fails framing check.
+                byte[] emptyFramed = new byte[65];
+                Encoding.ASCII.GetBytes(Convert.ToHexString(SHA256.HashData([])), emptyFramed.AsSpan(0, 64));
+                emptyFramed[64] = (byte)'\n';
+                string emptyJsonFile = Path.Combine(qDir, Guid.NewGuid().ToString("N") + ".json");
+                File.WriteAllBytes(emptyJsonFile, emptyFramed);
+                Assert.Throws<InvalidDataException>(() => journal.Load(limits).ToArray());
+                File.Delete(emptyJsonFile);
 
                 // Non-GUID temp file fails recovery cleanly.
                 string badTmp = Path.Combine(qDir, "notguid.tmp");
@@ -522,13 +563,35 @@ public sealed class QuarantineParanoidTests
                 _ => { },
                 (s, d) => File.Move(s, d, true),
                 p => { if (failDelete) throw new IOException("delete fail"); File.Delete(p); });
-            using var delStore = new QuarantineStore(delJournal, new QuarantineLimits(4, 256));
-            Assert.Equal(QuarantineRecordOutcome.Stored,
-                delStore.TryRecord("p", "kafka", "t:0", 1, "bad", "{}"u8.ToArray(), null, DateTime.UtcNow, out Guid delId));
-            failDelete = true;
-            Assert.Throws<IOException>(() => delStore.Delete(delId, "p"));
-            Assert.Equal(QuarantineRecordOutcome.Faulted,
-                delStore.TryRecord("p", "kafka", "t:0", 2, "bad", "{}"u8.ToArray(), null, DateTime.UtcNow, out _));
+            using (var delStore = new QuarantineStore(delJournal, new QuarantineLimits(4, 256)))
+            {
+                Assert.Equal(QuarantineRecordOutcome.Stored,
+                    delStore.TryRecord("p", "kafka", "t:0", 1, "bad", "{}"u8.ToArray(), null, DateTime.UtcNow, out Guid delId));
+                // Exact 256-byte payload + exact 256-char error preserved; List bounds & OrderBy pagination checked.
+                Assert.Equal(QuarantineRecordOutcome.Stored,
+                    delStore.TryRecord("p", "kafka", "t:0", 2, new string('x', 256), new byte[256], null, DateTime.UtcNow, out Guid exactId));
+                Assert.Equal(256, delStore.Find(exactId, "p")!.Error.Length);
+                Assert.Throws<ArgumentNullException>(() => delStore.TryRecord("p", "kafka", "t:0", 1, "e", null!, null, DateTime.UtcNow, out _));
+                Assert.Throws<ArgumentOutOfRangeException>(() => delStore.List("p", 0, Guid.Empty, null));
+                Assert.Throws<ArgumentOutOfRangeException>(() => delStore.List("p", 101, Guid.Empty, null));
+                QuarantinePageResponse exactOne = delStore.List("p", 1, Guid.Empty, null);
+                Assert.Single(exactOne.Items);
+                Assert.NotNull(exactOne.NextAfter);
+                QuarantinePageResponse exactTwo = delStore.List("p", 2, Guid.Empty, null);
+                Assert.Equal(2, exactTwo.Items.Length);
+                Assert.Null(exactTwo.NextAfter);
+                Assert.True(exactTwo.Items[0].QuarantineId.CompareTo(exactTwo.Items[1].QuarantineId) < 0);
+
+                failDelete = true;
+                var delIo = Assert.Throws<IOException>(() => delStore.Delete(delId, "p"));
+                Assert.False(string.IsNullOrWhiteSpace(delIo.Message));
+                var readyIo = Assert.Throws<IOException>(() => delStore.Find(delId, "p"));
+                Assert.Contains("unavailable", readyIo.Message);
+                Assert.Equal(QuarantineRecordOutcome.Faulted,
+                    delStore.TryRecord("p", "kafka", "t:0", 3, "bad", "{}"u8.ToArray(), null, DateTime.UtcNow, out _));
+                delStore.Dispose();
+                Assert.Throws<ObjectDisposedException>(() => delStore.Find(delId, "p"));
+            }
 
             // 4. KafkaConnector null Message.Value in quarantine mode records [] without crashing.
             string kDir = Path.Combine(dir, "kafka");
@@ -790,12 +853,25 @@ public sealed class QuarantineParanoidTests
                 Assert.Equal(HttpStatusCode.Unauthorized, (await client.DeleteAsync($"/api/v1/telemetry/quarantine/{Guid.NewGuid()}")).StatusCode);
 
                 client.DefaultRequestHeaders.Add("X-Project-Key", "alpha-key");
-                // List validation query params
-                Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/v1/telemetry/quarantine?limit=0")).StatusCode);
-                Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/v1/telemetry/quarantine?limit=101")).StatusCode);
-                Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/v1/telemetry/quarantine?limit=abc")).StatusCode);
-                Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/v1/telemetry/quarantine?after=not-guid")).StatusCode);
-                Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/api/v1/telemetry/quarantine?sourceKind=ftp")).StatusCode);
+                // List validation query params + exact error tags + endpoint route names
+                var qRoutes = qHost.Services.GetRequiredService<Microsoft.AspNetCore.Routing.EndpointDataSource>()
+                    .Endpoints.OfType<Microsoft.AspNetCore.Routing.RouteEndpoint>()
+                    .Select(e => e.Metadata.GetMetadata<Microsoft.AspNetCore.Routing.IEndpointNameMetadata>()?.EndpointName)
+                    .ToHashSet();
+                Assert.Contains("ListQuarantine", qRoutes);
+                Assert.Contains("GetQuarantine", qRoutes);
+                Assert.Contains("ReplayQuarantine", qRoutes);
+                Assert.Contains("DeleteQuarantine", qRoutes);
+
+                Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/telemetry/quarantine?limit=1")).StatusCode);
+                Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/telemetry/quarantine?limit=100")).StatusCode);
+                Assert.Contains("invalid_quarantine_list_request", await (await client.GetAsync("/api/v1/telemetry/quarantine?limit=0")).Content.ReadAsStringAsync());
+                Assert.Contains("invalid_quarantine_list_request", await (await client.GetAsync("/api/v1/telemetry/quarantine?limit=101")).Content.ReadAsStringAsync());
+                Assert.Contains("invalid_quarantine_list_request", await (await client.GetAsync("/api/v1/telemetry/quarantine?limit=abc")).Content.ReadAsStringAsync());
+                Assert.Contains("invalid_quarantine_list_request", await (await client.GetAsync("/api/v1/telemetry/quarantine?after=not-guid")).Content.ReadAsStringAsync());
+                Assert.Contains("invalid_quarantine_list_request", await (await client.GetAsync("/api/v1/telemetry/quarantine?sourceKind=ftp")).Content.ReadAsStringAsync());
+                Assert.Contains("quarantine_not_found", await (await client.GetAsync($"/api/v1/telemetry/quarantine/{Guid.NewGuid()}")).Content.ReadAsStringAsync());
+                Assert.Contains("quarantine_not_found", await (await client.DeleteAsync($"/api/v1/telemetry/quarantine/{Guid.NewGuid()}")).Content.ReadAsStringAsync());
                 Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/telemetry/quarantine?sourceKind=csv")).StatusCode);
                 Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/telemetry/quarantine?sourceKind=kafka")).StatusCode);
                 Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/telemetry/quarantine?sourceKind=ndjson")).StatusCode);
@@ -830,10 +906,10 @@ public sealed class QuarantineParanoidTests
                 Assert.Equal(HttpStatusCode.ServiceUnavailable, faultCsv.StatusCode);
                 Assert.Contains("quarantine_unavailable", await faultCsv.Content.ReadAsStringAsync());
 
-                Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/api/v1/telemetry/quarantine")).StatusCode);
-                Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync($"/api/v1/telemetry/quarantine/{Guid.NewGuid()}")).StatusCode);
-                Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.PostAsync($"/api/v1/telemetry/quarantine/{Guid.NewGuid()}/replay", null)).StatusCode);
-                Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.DeleteAsync($"/api/v1/telemetry/quarantine/{Guid.NewGuid()}")).StatusCode);
+                Assert.Contains("quarantine_storage_unavailable", await (await client.GetAsync("/api/v1/telemetry/quarantine")).Content.ReadAsStringAsync());
+                Assert.Contains("quarantine_storage_unavailable", await (await client.GetAsync($"/api/v1/telemetry/quarantine/{Guid.NewGuid()}")).Content.ReadAsStringAsync());
+                Assert.Contains("quarantine_storage_unavailable", await (await client.PostAsync($"/api/v1/telemetry/quarantine/{Guid.NewGuid()}/replay", null)).Content.ReadAsStringAsync());
+                Assert.Contains("quarantine_storage_unavailable", await (await client.DeleteAsync($"/api/v1/telemetry/quarantine/{Guid.NewGuid()}")).Content.ReadAsStringAsync());
             }
 
             // Fresh 2-slot host (after qHost disposed) to verify quarantine_full on both CSV & NDJSON

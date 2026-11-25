@@ -52,7 +52,7 @@ public sealed record QuarantineEntry(
         {
             throw new InvalidDataException("Quarantine record metadata is invalid.");
         }
-        byte[] decoded;
+        byte[] decoded = [];
         try
         {
             decoded = Convert.FromBase64String(PayloadBase64);
