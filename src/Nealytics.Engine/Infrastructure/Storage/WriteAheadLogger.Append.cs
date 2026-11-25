@@ -17,16 +17,18 @@ public sealed partial class WriteAheadLogger
         _operations.Enter();
         try
         {
+            _operations.ThrowIfFailed();
             PendingAppend pending;
-            await _synchronization.Serialization.WaitAsync(cancellationToken);
+            WalRecordBuffer recordBuffer = _recordEncoders.Rent();
             try
             {
-                _operations.ThrowIfFailed();
-                pending = await EnqueueSerializedAsync(payload, cancellationToken);
+                payload.WalRecordId = Guid.NewGuid();
+                WalRecordEncoding.Serialize(payload, recordBuffer);
+                pending = await EnqueueEncodedAsync(recordBuffer.WrittenMemory, 1, cancellationToken);
             }
             finally
             {
-                _synchronization.Serialization.Release();
+                _recordEncoders.Return(recordBuffer);
             }
 
             await pending.Completion.Task;
@@ -35,15 +37,6 @@ public sealed partial class WriteAheadLogger
         {
             _operations.Exit();
         }
-    }
-
-    private async Task<PendingAppend> EnqueueSerializedAsync(
-        GlobalTelemetryPayload payload, CancellationToken cancellationToken)
-    {
-        payload.WalRecordId = Guid.NewGuid();
-        _recordBuffer.Reset();
-        WalRecordEncoding.Serialize(payload, _recordBuffer);
-        return await EnqueueEncodedAsync(_recordBuffer.WrittenMemory, 1, cancellationToken);
     }
 
     private async Task<PendingAppend> EnqueueEncodedAsync(
@@ -91,6 +84,7 @@ public sealed partial class WriteAheadLogger
     {
         ChannelReader<PendingAppend> reader = _pending.Reader;
         List<PendingAppend> group = new List<PendingAppend>(_limits.InitialGroupCapacity);
+        List<ReadOnlyMemory<byte>> segments = new List<ReadOnlyMemory<byte>>(_limits.InitialGroupCapacity);
         try
         {
             while (await reader.WaitToReadAsync())
@@ -99,17 +93,19 @@ public sealed partial class WriteAheadLogger
                 int records = 0;
                 while (reader.TryPeek(out PendingAppend? next)
                     && next.Records <= _limits.FlushRecords - records
-                    && next.Length <= _limits.FlushBytes - bytes)
+                    && next.Length <= _limits.FlushBytes - bytes
+                    && reader.TryRead(out PendingAppend? entry))
                 {
-                    PendingAppend entry = await reader.ReadAsync();
                     group.Add(entry);
+                    segments.Add(entry.Buffer.AsMemory(0, entry.Length));
                     bytes += entry.Length;
                     records += entry.Records;
                 }
 
-                await FlushGroupAsync(group, records);
+                await FlushGroupAsync(group, segments, bytes, records);
                 CompleteGroup(group, null);
                 group.Clear();
+                segments.Clear();
             }
         }
         catch (Exception error)
@@ -123,19 +119,31 @@ public sealed partial class WriteAheadLogger
         }
     }
 
-    private async Task FlushGroupAsync(List<PendingAppend> group, int records)
+    private async Task FlushGroupAsync(
+        List<PendingAppend> group,
+        List<ReadOnlyMemory<byte>> segments,
+        int totalBytes,
+        int records)
     {
         long flushStartTicks = Stopwatch.GetTimestamp();
         await _synchronization.File.WaitAsync();
         try
         {
             _operations.ThrowIfFailed();
-            foreach (PendingAppend entry in group)
+            if (_file is IBatchWalFile batchFile)
             {
-                await _file.AppendAsync(entry.Buffer.AsMemory(0, entry.Length));
-                _persistedBytes += entry.Length;
+                await batchFile.WriteAndFlushAsync(segments, totalBytes);
+                _persistedBytes += totalBytes;
             }
-            await _file.FlushAsync();
+            else
+            {
+                foreach (PendingAppend entry in group)
+                {
+                    await _file.AppendAsync(entry.Buffer.AsMemory(0, entry.Length));
+                    _persistedBytes += entry.Length;
+                }
+                await _file.FlushAsync();
+            }
 
             _persistedRecords += records;
             Interlocked.Add(ref _uncommittedRecords, records);

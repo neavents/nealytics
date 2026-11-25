@@ -12,8 +12,8 @@ common=(
     -isystem "$liburing_source/src/include"
     "$native_root/wal/tests/nea_wal_tests.c" "$liburing_source/src/liburing.a"
     -Wl,--wrap=io_uring_submit_and_wait -Wl,--wrap=__io_uring_get_cqe
-    -Wl,--wrap=io_uring_queue_init -Wl,--wrap=calloc -Wl,--wrap=malloc -Wl,--wrap=free
-    -Wl,--wrap=io_uring_register_files
+    -Wl,--wrap=io_uring_queue_init -Wl,--wrap=calloc -Wl,--wrap=posix_memalign -Wl,--wrap=free
+    -Wl,--wrap=io_uring_register_files -Wl,--wrap=io_uring_register_buffers
 )
 
 cc "${common[@]}" -O0 --coverage -o "$output/nea_wal_tests"

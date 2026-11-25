@@ -13,8 +13,10 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Nealytics.Engine.Features.BatchProcessor;
+using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Features.GetActiveUsers;
 using Nealytics.Engine.Features.GetBreakdown;
 using Nealytics.Engine.Features.GetDistribution;
@@ -23,11 +25,21 @@ using Nealytics.Engine.Features.GetFunnel;
 using Nealytics.Engine.Features.GetSchema;
 using Nealytics.Engine.Features.ValidateTelemetry;
 using Nealytics.Engine.Features.GetEventTimeSeries;
+using Nealytics.Engine.Features.GetNamedMetric;
+using Nealytics.Engine.Features.GetSavedReport;
+using Nealytics.Engine.Features.GetAnalyticsPlan;
 using Nealytics.Engine.Features.GetProjectTimeline;
 using Nealytics.Engine.Features.GetRetention;
 using Nealytics.Engine.Features.GetSessionAnalytics;
 using Nealytics.Engine.Features.GetTopEvents;
 using Nealytics.Engine.Features.IngestTelemetry;
+using Nealytics.Engine.Features.ImportNdjson;
+using Nealytics.Engine.Features.ImportCsv;
+using Nealytics.Engine.Features.ImportJobs;
+using Nealytics.Engine.Features.S3Import;
+using Nealytics.Engine.Features.HttpImport;
+using Nealytics.Engine.Features.GcsImport;
+using Nealytics.Engine.Features.SourceMapping;
 using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
@@ -44,6 +56,13 @@ using Serilog.Events;
 using Serilog.Extensions.Logging;
 using Serilog.Formatting.Json;
 using Serilog.Sinks.OpenTelemetry;
+
+if (Nealytics.Engine.Features.ValidateConfiguration.ConfigurationValidationRunner.TryRun(
+    args, Console.Out, Console.Error, out int validationExitCode))
+{
+    Environment.ExitCode = validationExitCode;
+    return;
+}
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -67,11 +86,49 @@ builder.Services.AddSingleton(dimensionRegistry);
 MeasureRegistry measureRegistry = new(engineOpts, dimensionRegistry);
 builder.Services.AddSingleton(measureRegistry);
 
+NamedMetricRegistry namedMetricRegistry = new(engineOpts, measureRegistry);
+builder.Services.AddSingleton(namedMetricRegistry);
+
 TenantAttributeRegistry tenantAttributeRegistry = new(engineOpts);
 builder.Services.AddSingleton(tenantAttributeRegistry);
 
+ComputedDimensionRegistry computedDimensionRegistry = new(engineOpts, dimensionRegistry, measureRegistry);
+builder.Services.AddSingleton(computedDimensionRegistry);
+QueryColumns legacyColumns = new(dimensionRegistry, tenantAttributeRegistry);
+builder.Services.AddSingleton(legacyColumns);
+QueryColumns queryColumns = new(dimensionRegistry, tenantAttributeRegistry, computedDimensionRegistry);
+builder.Services.AddSingleton(new AnalyticsColumns(queryColumns));
+
+EventSegmentRegistry eventSegmentRegistry = new(engineOpts, queryColumns, measureRegistry);
+builder.Services.AddSingleton(eventSegmentRegistry);
+
+SavedReportRegistry savedReportRegistry = new(engineOpts, namedMetricRegistry, eventSegmentRegistry);
+builder.Services.AddSingleton(savedReportRegistry);
+
 RollupRegistry rollupRegistry = new(engineOpts, dimensionRegistry, measureRegistry, tenantAttributeRegistry);
 builder.Services.AddSingleton(rollupRegistry);
+
+ProjectContext defaultProject = new(null, dimensionRegistry, measureRegistry, tenantAttributeRegistry,
+    computedDimensionRegistry, legacyColumns, new AnalyticsColumns(queryColumns), namedMetricRegistry,
+    eventSegmentRegistry, savedReportRegistry, rollupRegistry);
+ProjectCatalog projectCatalog = new(engineOpts, defaultProject);
+builder.Services.AddSingleton(projectCatalog);
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<ProjectRequestContext>();
+if (projectCatalog.Enabled)
+{
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.Dimensions);
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.Measures);
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.TenantAttributes);
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.ComputedDimensions);
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.Columns);
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.Analytics);
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.NamedMetrics);
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.EventSegments);
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.SavedReports);
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.Rollups);
+}
+
 
 builder.WebHost.ConfigureKestrel(serverOptions =>
 {
@@ -195,27 +252,122 @@ builder.Services.AddOptions<RateLimiterOptions>().Configure<IOptions<TelemetryEn
     });
 });
 
+if (engineOpts.EnableNdjsonImport || engineOpts.EnableCsvImport)
+{
+    NdjsonImportLimits importLimits = NdjsonImportLimits.Create(engineOpts);
+    builder.Services.AddSingleton(importLimits);
+    builder.Services.Configure<RateLimiterOptions>(options =>
+        options.AddConcurrencyLimiter("ndjson-import", limiter =>
+        {
+            limiter.PermitLimit = importLimits.Concurrency;
+            limiter.QueueLimit = 0;
+        }));
+}
+
+if (engineOpts.EnableNdjsonImport)
+{
+    builder.Services.AddSingleton(new NdjsonSourceMappings(engineOpts, projectCatalog));
+    builder.Services.AddScoped<NdjsonImporter>();
+}
+if (engineOpts.EnableCsvImport)
+{
+    builder.Services.AddSingleton(new CsvSourceMappings(engineOpts, projectCatalog));
+    builder.Services.AddScoped<CsvImporter>();
+}
+
 builder.Services.AddSingleton<ClickHouseConnectionFactory>();
+if (engineOpts.EnableImportJobs)
+{
+    ImportJobLimits jobLimits = ImportJobLimits.Create(engineOpts);
+    builder.Services.AddSingleton(jobLimits);
+    builder.Services.AddSingleton(new ImportJobContracts(engineOpts, projectCatalog, jobLimits));
+    builder.Services.AddSingleton(services => new ImportJobStore(new ImportJobJournal(
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value.WriteAheadLogDirectory), jobLimits.Jobs));
+    builder.Services.AddHostedService(services => services.GetRequiredService<ImportJobStore>());
+    builder.Services.AddSingleton<ImportJobCoordinator>();
+}
+using HttpSources httpSources = new(engineOpts, projectCatalog);
+if (httpSources.Count != 0)
+{
+    builder.Services.AddSingleton(httpSources);
+    builder.Services.AddSingleton<HttpObjectClient>();
+    builder.Services.AddSingleton<HttpImportCoordinator>();
+}
+
+using GcsSources gcsSources = new(engineOpts, projectCatalog);
+if (gcsSources.Count != 0)
+{
+    builder.Services.AddSingleton(gcsSources);
+    builder.Services.AddSingleton<GcsObjectClient>();
+    builder.Services.AddSingleton<GcsImportCoordinator>();
+}
+
 builder.Services.AddSingleton<WriteAheadLogger>();
+S3Sources s3Sources = new(engineOpts, projectCatalog);
+if (s3Sources.Count != 0)
+{
+    builder.Services.AddSingleton(s3Sources);
+    builder.Services.AddSingleton<S3ObjectClient>();
+    builder.Services.AddSingleton<S3ImportCoordinator>();
+}
 builder.Services.AddSingleton<TelemetryChannelBroker>();
 builder.Services.AddSingleton<ApiKeyValidator>();
-builder.Services.AddSingleton<IngestGate>();
 builder.Services.AddSingleton<ITenantAttributeWriter, ClickHouseTenantAttributeWriter>();
-builder.Services.AddSingleton<DimensionSanitizer>();
-builder.Services.AddSingleton<MeasureSanitizer>();
-builder.Services.AddSingleton<BeaconBatchIngestor>();
+if (projectCatalog.Enabled)
+{
+    builder.Services.AddScoped<IngestGate>();
+    builder.Services.AddScoped<DimensionSanitizer>();
+    builder.Services.AddScoped<MeasureSanitizer>();
+    builder.Services.AddScoped<BeaconBatchIngestor>();
+}
+else
+{
+    builder.Services.AddSingleton<IngestGate>();
+    builder.Services.AddSingleton<DimensionSanitizer>();
+    builder.Services.AddSingleton<MeasureSanitizer>();
+    builder.Services.AddSingleton<BeaconBatchIngestor>();
+}
 builder.Services.AddSingleton<IngestionRequestReader>();
 builder.Services.AddSingleton<DurableIngestDispatcher>();
-builder.Services.AddHostedService<ClickHouseSchemaMigrator>();
-builder.Services.AddSingleton<ClickHouseBatchWriter>();
+if (projectCatalog.Enabled)
+{
+    StorageSchema storage = projectCatalog.Storage;
+    builder.Services.AddHostedService(services => new ClickHouseSchemaMigrator(
+        services.GetRequiredService<ClickHouseConnectionFactory>(), storage.Dimensions, storage.Measures, storage.Rollups,
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>(), services.GetRequiredService<ILogger<ClickHouseSchemaMigrator>>(),
+        storage.TenantAttributes));
+    builder.Services.AddSingleton(services => new ClickHouseBatchWriter(
+        services.GetRequiredService<ClickHouseConnectionFactory>(), storage.Dimensions, storage.Measures,
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>(), services.GetRequiredService<ILogger<ClickHouseBatchWriter>>()));
+}
+else
+{
+    builder.Services.AddHostedService<ClickHouseSchemaMigrator>();
+    builder.Services.AddSingleton<ClickHouseBatchWriter>();
+}
 builder.Services.AddSingleton<IDeliveryBatchWriter>(services => services.GetRequiredService<ClickHouseBatchWriter>());
 builder.Services.AddSingleton<TelemetryDeliveryJournal>();
-builder.Services.AddSingleton<ITelemetryBatchWriter, JournaledTelemetryBatchWriter>();
+if (projectCatalog.Enabled)
+{
+    builder.Services.AddSingleton<ITelemetryBatchWriter>(services => new JournaledTelemetryBatchWriter(
+        services.GetRequiredService<IDeliveryBatchWriter>(), services.GetRequiredService<TelemetryDeliveryJournal>(),
+        services.GetRequiredService<WriteAheadLogger>(), services.GetRequiredService<IOptions<TelemetryEngineOptions>>(),
+        projectCatalog.Storage.Rollups));
+}
+else
+{
+    builder.Services.AddSingleton<ITelemetryBatchWriter, JournaledTelemetryBatchWriter>();
+}
 builder.Services.AddHostedService<TelemetryBatchProcessor>();
+
+builder.Services.AddKafkaConnector(engineOpts, projectCatalog);
 
 builder.Services.AddScoped<GetProjectTimelineQuery>();
 builder.Services.AddScoped<GetSessionAnalyticsQuery>();
 builder.Services.AddScoped<GetEventTimeSeriesQuery>();
+builder.Services.AddScoped<GetNamedMetricQuery>();
+builder.Services.AddScoped<GetSavedReportQuery>();
+builder.Services.AddScoped<AnalyticsPlanner>();
 builder.Services.AddScoped<GetActiveUsersQuery>();
 builder.Services.AddScoped<GetTopEventsQuery>();
 builder.Services.AddScoped<GetBreakdownQuery>();
@@ -224,8 +376,14 @@ builder.Services.AddScoped<GetPivotQuery>();
 builder.Services.AddScoped<GetDistributionQuery>();
 builder.Services.AddScoped<GetRetentionQuery>();
 builder.Services.AddSingleton<GetEventTypesQuery>();
-builder.Services.AddSingleton<GetColumnPopulationQuery>();
-builder.Services.AddSingleton(new QueryColumns(dimensionRegistry, tenantAttributeRegistry));
+if (projectCatalog.Enabled)
+{
+    builder.Services.AddScoped<GetColumnPopulationQuery>();
+}
+else
+{
+    builder.Services.AddSingleton<GetColumnPopulationQuery>();
+}
 
 static void ConfigureOtlp(OtlpExporterOptions options)
 {
@@ -289,13 +447,45 @@ app.UseCors();
 app.UseMiddleware<StorageUnavailableMiddleware>();
 app.UseRateLimiter();
 app.UseAuthentication();
+app.UseProjectSchemas();
 app.UseAuthorization();
 
+if (engineOpts.EnableCsvImport)
+{
+    app.MapCsvImport();
+}
+if (engineOpts.Kafka?.Enabled == true)
+{
+    app.MapKafkaSourceHealth();
+}
+if (httpSources.Count != 0)
+{
+    app.MapHttpImport();
+}
+if (gcsSources.Count != 0)
+{
+    app.MapGcsImport();
+}
 app.MapTelemetryIngestion();
 app.MapBeaconIngestion();
+if (engineOpts.EnableNdjsonImport)
+{
+    app.MapNdjsonImport();
+}
+if (engineOpts.EnableImportJobs)
+{
+    app.MapImportJobs();
+}
+if (s3Sources.Count != 0)
+{
+    app.MapS3Import();
+}
 app.MapGetProjectTimeline();
 app.MapGetSessionAnalytics();
 app.MapGetEventTimeSeries();
+app.MapGetNamedMetric();
+app.MapGetSavedReport();
+app.MapGetAnalyticsPlan();
 app.MapGetActiveUsers();
 app.MapGetTopEvents();
 app.MapGetBreakdown();

@@ -131,6 +131,25 @@ named feat/correctness-and-safety cannot also contain child refs beneath that sa
 | B4 | feat/ingestion-performance-b4-beacon-microbatches |
 | B5 | feat/ingestion-performance-b5-custom-ingestion |
 | B6 | feat/ingestion-performance-b6-qualification |
+| C1 named metrics | feat/analytics-customization-c1-named-metrics |
+| C2 event segments | feat/analytics-customization-c2-event-segments |
+| C3 saved reports | feat/analytics-customization-c3-saved-reports |
+| C4 typed formulas | feat/analytics-customization-c4-formulas |
+| C5 report shapes and parameters | feat/analytics-customization-c5-report-shapes |
+| C6 computed dimensions | feat/analytics-customization-c6-computed-dimensions |
+| C7 project contexts | feat/analytics-customization-c7-project-contexts |
+| C8 query planning and accuracy | feat/analytics-customization-c8-query-planning |
+| E1 Kafka connector | feat/integrations-e1-kafka-connector |
+| E2 bounded NDJSON import | feat/integrations-e2-ndjson-import |
+| E3 declarative source mapping | feat/integrations-e3-source-mapping |
+| D1 durable import checkpoints | feat/developer-operator-tools-d1-import-checkpoints |
+| D2 import-job discovery | feat/developer-operator-tools-d2-import-job-discovery |
+| D3 Kafka source health | feat/developer-operator-tools-d3-kafka-source-health |
+| E4 S3 object import | feat/integrations-e4-s3-import |
+| E5 headered CSV import | feat/integrations-e5-csv-import |
+| E6 named HTTP object import | feat/integrations-e6-http-import |
+| E7 generation-pinned GCS import | feat/integrations-e7-gcs-import |
+| E8 Kafka security qualification | feat/integrations-e8-kafka-security |
 
 New C-F steps receive branches when their bounded package scope is defined. Do not invent an
 implementation sequence for those categories just to populate branch names.

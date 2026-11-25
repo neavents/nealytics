@@ -143,7 +143,7 @@ public sealed class TelemetryEngineOptions
 
     public string IngestionExecutionPath { get; set; } = "managed";
     public int MaxConcurrentIngestionRequests { get; set; } = 64;
-    public long IngestionRequestByteBudget { get; set; } = 16_777_216;
+    public long IngestionRequestByteBudget { get; set; } = 67_108_864;
     public int MaxQueryLimit { get; set; } = 10_000;
     public int RateLimitPermitCount { get; set; } = 1_000;
     public int RateLimitWindowSeconds { get; set; } = 10;
@@ -176,4 +176,36 @@ public sealed class TelemetryEngineOptions
     public int MaxConcurrentConnections { get; set; } = 20_000;
     public bool EnableRequestDecompression { get; set; } = true;
     public bool EnablePrometheusScrape { get; set; } = false;
+
+    public List<ProjectSchemaOptions> ProjectSchemas { get; set; } = [];
+    public int MaxProjectSchemas { get; set; } = 128;
+    public bool AllowLegacyProjectSchema { get; set; }
+    public bool EnableAnalyticsRollupPlanning { get; set; }
+    public bool AnalyticsRollupSourceIsAppendOnly { get; set; }
+
+    public List<ComputedDimensionOptions> ComputedDimensions { get; set; } = [];
+    public int MaxComputedDimensions { get; set; } = 32;
+
+    public List<NamedMetricOptions> NamedMetrics { get; set; } = [];
+    public int MaxNamedMetrics { get; set; } = 128;
+
+    public List<EventSegmentOptions> EventSegments { get; set; } = [];
+    public int MaxEventSegments { get; set; } = 128;
+
+    public List<SavedReportOptions> SavedReports { get; set; } = [];
+    public int MaxSavedReports { get; set; } = 128;
+    public KafkaConnectorOptions? Kafka { get; set; }
+
+    public bool EnableCsvImport { get; set; }
+    public Dictionary<string, SourceMappingOptions> CsvSourceMappings { get; set; } = [];
+    public bool EnableNdjsonImport { get; set; }
+    public Dictionary<string, SourceMappingOptions> NdjsonSourceMappings { get; set; } = [];
+    public int ImportMaxLineBytes { get; set; } = 65_536;
+    public int ImportMaxRecords { get; set; } = 1_000;
+    public int ImportMaxConcurrency { get; set; } = 2;
+    public bool EnableImportJobs { get; set; }
+    public int ImportJobMaxJobs { get; set; } = 256;
+    public List<GcsSourceOptions> GcsSources { get; set; } = [];
+    public List<HttpSourceOptions> HttpSources { get; set; } = [];
+    public List<S3SourceOptions> S3Sources { get; set; } = [];
 }

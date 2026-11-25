@@ -1,16 +1,16 @@
 # Nealytics delivery categories and work packages
 
-Status: Implementation index 0.2
+Status: Implementation index 0.3
 
 Owner update, 2026-10-30: all benchmarking and performance measurement are stopped. Continue
-the A/B implementation and functional qualification using the engineering rules. Measurement
+implementation and functional qualification using the engineering rules. Measurement
 requirements in the original package descriptions are deferred by this instruction. Do not
 resume them or switch defaults automatically.
 
-Date: 2026-10-29
+Date: 2026-11-04
 
 Purpose: A short execution index for the [detailed roadmap](product-strategy-and-roadmap.md).
-Implementation is active on the A/B feature branches; consult the
+The A/B functional milestone and selected C1–C8 scope are qualified; consult the
 [evidence ledger](implementation-status.md) for passed and remaining gates. Categories organize scope; they are not single
 implementation tasks, delivery estimates, or a commitment to implement every possible integration.
 
@@ -25,7 +25,7 @@ category/step branches with no integration into main. Creating branches does not
 | --- | --- | --- | --- |
 | A. Correctness and resource safety | HTTP/WAL contracts, replay and rollup correctness, bounded queues/recovery, read/write capacity | Establish guarantees and contain failures; no new product APIs in the same change | Required foundation, with targeted fixes alongside B |
 | B. Ingestion performance | Native Linux io_uring WAL, managed fallback, custom ingestion dispatcher, microbatching, body-reader/tracing tuning | Existing producers send the same requests and receive the same durable acknowledgment contract | Immediate product priority |
-| C. Analytics customization | Named metrics, event segments, saved reports, typed transforms, project schemas, query planning, rollup accuracy modes | Define and execute analytics; separate definition changes from physical data migrations | Next product area after the ingestion foundation |
+| C. Analytics customization | Named metrics, event segments, saved reports, typed transforms, project schemas, query planning, rollup accuracy modes | Define and execute analytics; separate definition changes from physical data migrations | Selected C1–C8 scope qualified; extensions remain separate |
 | D. Developer and operator tools | Schema/deployment APIs, jobs/progress, SDKs, local workflows, quarantine, scoped deletion, usage/audit information, RBAC/token lifecycle, optional admin UI/SSO | Management and background work use explicit budgets outside the hot path | Incremental; build only the piece needed by the next capability |
 | E. Optional integrations | File/URL imports, Kafka, S3/GCS, database/DynamoDB adapters, exports/sinks, MCP, BI adapters | One adapter per package; optional runtime components and separately tested delivery semantics | Select from concrete customer needs |
 | F. Future hosted platform | Provisioning, billing, organization/seat management, managed regions, coordinated multi-region operations | No mandatory hosted dependency in the engine | Outside current implementation scope |
@@ -85,14 +85,53 @@ handoff in custom mode. Broad qualification is consolidated at implementation mi
 
 ## 3. How to split the later work
 
+The owner selected [C completion](packages/c-completion-plan.md) on 2026-11-03. C4–C8 are
+implemented on separate step branches: [formulas](packages/c4-formulas.md),
+[report shapes/parameters](packages/c5-report-shapes.md),
+[computed dimensions](packages/c6-computed-dimensions.md),
+[project contexts](packages/c7-project-contexts.md) and
+[planning/accuracy](packages/c8-query-planning.md). All C4–C8 mutation gates pass at 100%; the
+qualified steps are integrated on `feat/analytics-customization`, with main untouched. See the [category evidence](packages/c-verification.md) and
+[operator guide](analytics-customization.md).
+
+C1 is functionally qualified on `feat/analytics-customization-c1-named-metrics`; see the
+[named metrics brief](packages/c1-named-metrics.md) and
+[verification evidence](packages/c1-verification.md). The category branch includes the qualified
+A/B prerequisites through a normal feature merge. The owner authorized continuing beyond A/B;
+The selected C1–C8 track is qualified, with D/E following bounded customer workflows.
+
+C2 is functionally qualified on `feat/analytics-customization-c2-event-segments`; see the
+[reusable event-segment brief](packages/c2-event-segments.md) and
+[verification evidence](packages/c2-verification.md). It adds one bounded AND selection
+to named metrics without changing ingestion or introducing user/session cohort semantics.
+
+The selected C implementation includes named metrics/formulas, event segments, scalar/grouped/
+time-series reports, typed parameters, deterministic read-time transforms, logical project
+schemas and opt-in hybrid planning. Qualification includes 2,874 unit cases, 297 integration
+cases, changed-code coverage, scoped mutation and a published native/custom executable check.
+Broader scripts, historical cohorts, external enrichment, automatic rollups,
+result caching and live definition deployment are deferred in the completion contract.
+D1 import checkpoints are qualified; delivered E scopes are listed below.
+Hosted-platform work remains outside current scope.
+
+C3 is functionally qualified on `feat/analytics-customization-c3-saved-reports`; see the
+[saved scalar-report brief](packages/c3-saved-reports.md) and
+[verification evidence](packages/c3-verification.md). It combines up to 16 named metrics
+and one shared optional segment in one scoped query. C4 and C5 deliver formulas and grouped
+reports as separate bounded packages.
+
+The [C1 timestamp review](packages/c1-time-boundary-review.md) records an inherited DateTime
+parameter-inference limitation in legacy reads. The new metric slice binds timestamps explicitly;
+broader legacy corrections remain a separate compatibility review.
+
 Deliver an end-to-end slice per package, rather than a whole subsystem:
 
 - C: one named metric through declaration, validation, execution, and schema discovery. Add formula
   composition, reusable segments, project overrides, and hybrid plans in separate follow-ups.
 - D: one resumable backfill job with persisted status. Add scheduling, exports, deletion, and
   general job APIs only as distinct workflows become necessary.
-- E: one NDJSON file import before multiple formats and connectors. Treat each connector's
-  credentials, checkpointing, retries, and compatibility as its own delivery scope.
+- E: the selected Kafka baseline leads, followed by one bounded NDJSON import. Treat each
+  connector's credentials, checkpointing, retries, and compatibility as its own delivery scope.
 
 Each package needs a named owner/selected scope when work starts, but categories do not imply
 separate services, teams, or permanent plugin frameworks. Preserve the simple self-hosted topology.
@@ -113,6 +152,234 @@ enablement are different changes. If a package introduces an unrelated failure m
 An operator switch is useful rollout control, but it does not reverse DDL or guarantee rollback
 of changed persistent formats. Do not promise a fixed duration before the brief is understood.
 
-Work initially stays on the A/B track. C-E are organized backlog, not simultaneous projects.
+Work proceeds sequentially through bounded packages. C-E are not simultaneous projects.
 Review one package's evidence before building on its changed contract; retain the longer roadmap
 as design context rather than a checklist to execute in one turn.
+
+## E1: Kafka first
+
+Owner selection, 2026-11-04: category E leads with the [Kafka connector](packages/e1-kafka-connector.md)
+before category D. The first adapter is one optional topic/group pinned to one project, with
+explicit at-least-once delivery and bounded resource settings. NDJSON work is preserved unfinished
+on `feat/integrations-e1-ndjson-import` and is not a prerequisite or part of this branch.
+Other imports, sinks, connectors and hosting remain separately selected future packages.
+
+E1's bounded implementation is now functionally qualified; see the [evidence ledger](packages/e1-kafka-verification.md)
+and [operator guide](kafka-connector.md). This does not complete category E or select its next adapter.
+
+## E2: bounded file import
+
+On the owner's continuation, proceed with the [bounded NDJSON import](packages/e2-ndjson-import.md)
+from the roadmap and the preserved unfinished implementation. Keep Kafka qualified and optional.
+One streamed request returns the accepted-prefix receipt; URL fetching, automatic retry, durable
+jobs, additional formats and other connectors remain separate packages.
+
+E2 is now functionally qualified; see the [evidence ledger](packages/e2-ndjson-verification.md)
+and [operator guide](ndjson-import.md). E1 Kafka and E2 file import are the delivered integration
+baselines. No next connector, general job service or hosted platform is selected by this milestone.
+
+## E3: declarative source mapping
+
+The owner's continuation after the integration-gap review selects [source mapping](packages/e3-source-mapping.md)
+as the next bounded delivery. Kafka and project-pinned NDJSON share compiled nested-object field
+bindings, string defaults and custom scalar conversion, while preserving policy checks and source
+receipts. The bounded implementation is qualified on `feat/integrations-e3-source-mapping`;
+see the [evidence ledger](packages/e3-source-mapping-verification.md).
+Custom time formats, scripts, durable jobs, storage sources, sinks and connector expansion remain
+separate packages. See the [configuration contract](source-mapping.md).
+
+## D1: durable import checkpoints
+
+The owner's continuation after E3 selects the [import-checkpoint foundation](packages/d1-import-checkpoints.md).
+It adds persisted caller-driven NDJSON chunk progress and confirmed retry receipts, with fail-closed
+reconciliation for ambiguous admissions. The bounded D1 step is functionally qualified; see the
+[evidence ledger](packages/d1-import-checkpoints-verification.md) and [operator contract](import-jobs.md).
+Scheduling, retention, reconciliation
+resolution and external storage adapters remain separate workflows.
+
+## E4: S3 object import
+
+The continuing roadmap goal selects [checkpointed S3 object import](packages/e4-s3-import.md) after
+D1. Named operator-configured sources inspect and conditionally read one object into bounded
+NDJSON chunks, reusing project policy and D1 receipts. The bounded E4 step is functionally
+qualified on feat/integrations-e4-s3-import; see the [evidence ledger](packages/e4-s3-import-verification.md)
+and [remaining integration groups](integration-delivery-status.md). Scans, notifications, scheduling, formats beyond NDJSON,
+other storage adapters and sinks remain distinct packages.
+
+## E5: bounded headered CSV import
+
+After qualified E4, continue the integration roadmap with [headered CSV uploads](packages/e5-csv-import.md)
+on feat/integrations-e5-csv-import. This adds a second explicit file format with compiled field
+bindings, bounded multiline-record parsing and accepted-prefix delivery through existing policy/WAL
+contracts. The bounded implementation is functionally qualified; see the
+[evidence ledger](packages/e5-csv-import-verification.md) and [operator contract](csv-import.md).
+Durable CSV jobs, S3 CSV framing, Parquet, additional sources and sinks remain distinct steps.
+
+## E6: checkpointed named HTTP sources
+
+After qualified E5, continue the source-expansion group with [named HTTP NDJSON objects](packages/e6-http-import.md)
+on feat/integrations-e6-http-import. The prepared contract uses operator-selected URLs, strong
+conditional ranges and D1 receipts with bounded transport and secret-safe source identities.
+Identity uses a configured per-source 32-byte secret key, with explicit restart/rotation fences.
+Local runtime implementation is qualified; remote/x64 checks are deferred by the owner. GCS,
+further formats, database adapters and sinks remain separate steps.
+
+E6 runtime is implemented at 118da51. All 3,933 local units, 319 real-dependency integrations,
+517 changed executable lines/303 branch outcomes and nine actual ARM64 published connector
+checks pass. HTTP/S3 mutation detects all executable mutants; the deadline assertion recheck also
+passes without timeout. See the [E6 ledger](packages/e6-http-import-verification.md). Actual x64 and
+remote CI are deferred by the owner on 2026-11-06; development continues locally. No main integration.
+
+## E7: generation-pinned GCS objects
+
+Continue the object-source group locally with [GCS NDJSON imports](packages/e7-gcs-import.md) on
+feat/integrations-e7-gcs-import, based on local E6 merge 2278bf4. Start with the shared concrete
+request signer and provider protocol boundaries, then add declarations, conditional generation
+reads and D1 composition. No GCS route or provider qualification is claimed by the foundation.
+Remote/x64 gates remain deferred; actual local tests, coverage and mutation continue normally.
+
+E7's signing foundation is locally verified at 83113c9: 847 focused cases, four real-dependency
+S3 regressions, complete 49-line/six-branch changed coverage, 519 killed mutants and canonical/
+mapped published ARM64 S3 checks. See the [foundation ledger](packages/e7-gcs-import-verification.md).
+The adapter milestone below now adds named declarations, conditional ranges and checkpoint composition.
+
+The GCS adapter is locally qualified at production ced3b09: 4,182 full unit cases, 323 full
+real-dependency integrations, all eleven actual ARM64 published connector checks, all 557 changed
+executable lines/357 branch outcomes, 567 killed GCS/shared mutants and 519 killed S3/shared mutants.
+See the [adapter ledger](packages/e7-gcs-import-adapter-verification.md) and [operator guide](gcs-import.md).
+Remote CI/actual x64 remain owner-deferred; live Google-service verification is unrun. Neither
+full category E nor live-provider qualification is claimed.
+
+## D2: bounded import-job discovery
+
+After locally qualified E7, add [project-scoped job discovery](packages/d2-import-job-discovery.md)
+on feat/developer-operator-tools-d2-import-job-discovery. This read-only operator workflow reuses
+persisted states with bounded keyset pages, existing pinned server authorization and fault fencing.
+Local qualification passes 4,233 units, 323 integrations, all 52 changed executable lines/34
+branch outcomes, 123 killed mutants and canonical/mapped actual ARM64 NDJSON/job checks. See the
+[evidence ledger](packages/d2-import-job-discovery-verification.md). Retention, deletion, scheduling
+and reconciliation actions remain separate steps. Remote/x64 checks remain owner-deferred, measurements stopped and main untouched.
+
+## E8: Kafka TLS and SASL qualification
+
+Continue the Kafka operational group with [real encrypted broker qualification](packages/e8-kafka-security.md)
+on feat/integrations-e8-kafka-security after D2. Exercise existing TLS/SASL settings and rejection
+behavior with ephemeral secured broker fixtures, preserving mapping, durable offsets and packaged
+io_uring/custom execution. Local qualification passes 4,233 units, 348 real-dependency integrations,
+185 killed Kafka mutants and thirteen published actual ARM64 scenarios. Engine/native/packaging
+sources remain unchanged; whole-engine coverage and inherited gaps remain explicit in the
+[evidence ledger](packages/e8-kafka-security-verification.md). Independent source health, poison
+recovery and broader topology remain separate steps. Remote/x64 checks remain owner-deferred.
+
+## D3: project-scoped Kafka source health
+
+After qualified E8, [observed connector health](packages/d3-kafka-source-health.md) is locally
+qualified on `feat/developer-operator-tools-d3-kafka-source-health` at `e26a7f0` and merged into
+`feat/developer-operator-tools`. A bounded read-only snapshot (`GET /api/v1/telemetry/sources/kafka/default`)
+distinguishes assignment, transport/security failure and lifecycle state without probing the broker or
+changing offsets/retries. Local Linux x64 qualification passes `24` native checks, `4,209` unit checks,
+`40` real-broker Kafka integration checks, `100.00%` line/branch coverage on modified files, `100.00%`
+across five Stryker suites (`kafka`, `mapping`, `jobs`, `directory`, `http-import`), and canonical/mapped/
+13-scenario encrypted published `amd64` container checks. Follow-on x86_64 qualification on
+`feat/developer-operator-tools` passes all `359/359` `Tests.Integration` cases (excluding stopped
+`PerformanceMeasurement`) plus all 11 published `amd64` container/native connector checks (`ndjson`,
+`ndjson --mapped`, `ndjson --jobs`, `csv`, `s3`, `s3 --mapped`, `http-import`, `http-import --mapped`,
+`gcs`, `gcs --mapped`, and `native/test_artifact.py`). See the
+[D3 verification ledger](packages/d3-kafka-source-health-verification.md),
+[x86_64 connector ledger](packages/x64-connector-qualification.md), and
+[Kafka guide](kafka-connector.md). Source repair, additional declarations, active lag probes,
+live Google-service GCS checks, `linux-arm64` host runs, remote CI, and `archy` CLI checks remain
+separate, unrun, or unavailable; benchmarks remain stopped and main untouched.
+
+## D4: explicit uncertain import-job reconciliation
+
+[Explicit reconciliation](packages/d4-import-job-reconciliation.md) is locally qualified on
+`feat/developer-operator-tools-d4-import-job-reconciliation`. Project-pinned server keys can
+resolve `needs_reconciliation` jobs via `POST /api/v1/telemetry/import/jobs/{jobId:guid}/reconcile`
+using `"discard"`, `"confirm"`, or `"abort"`, preserving tenant isolation, AOT JSON bounds, and
+atomic manifest commits without changing disk manifest format or running background probes.
+Local Linux `x86_64` verification passes `24` native checks, `4,228` unit checks, `100.00%` line
+and branch Cobertura coverage across all 5 changed D4 files (`19,626/27,001` L, `6,592/8,554` B
+whole-engine Native+Unit), `100.00%` across `stryker-config.jobs.json` (`599/599`) and
+`stryker-config.http-import.json` (`499/499`), and `5/5` real ClickHouse `ImportJobIntegrationTests`.
+See the [D4 ledger](packages/d4-import-job-reconciliation-verification.md) and
+[import jobs guide](import-jobs.md). Terminal retention/deletion (`D5`), Kafka poison offset
+recovery (`D6`), and config validation (`D7`) remain separate bounded packages.
+
+## D5: explicit terminal import-job retention and deletion
+
+[Explicit terminal retention](packages/d5-import-job-retention.md) is locally qualified on
+`feat/developer-operator-tools-d5-import-job-retention`. Project-pinned server keys can explicitly
+delete terminal (`complete` or `rejected`) jobs via `DELETE /api/v1/telemetry/import/jobs/{jobId:guid}`
+(`204 No Content`), unlinking and dirsyncing manifests to reclaim `ImportJobMaxJobs` capacity without
+silent eviction or WAL/ClickHouse mutation. Local Linux `x86_64` verification passes `24` native
+checks, `4,240` unit checks, `100.00%` line and branch Cobertura coverage across all 4 modified
+D5 files (`19,667/27,042` L, `6,614/8,576` B whole-engine Native+Unit), `100.00%` Stryker across
+`stryker-config.jobs.json` (`639/639`), and `6/6` real ClickHouse `ImportJobIntegrationTests`.
+See the [D5 ledger](packages/d5-import-job-retention-verification.md) and
+[import jobs guide](import-jobs.md). Kafka poison offset recovery (`D6`) and config validation
+(`D7`) remain separate bounded packages; benchmarks remain stopped and `main` untouched.
+
+## D6: operator-controlled Kafka poison offset fence
+
+[Operator poison offset fencing](packages/d6-kafka-poison-fence.md) is locally qualified on
+`feat/developer-operator-tools-d6-kafka-poison-fence`. Explicitly configuring
+`Kafka:PoisonSkipPartition` + `Kafka:PoisonSkipOffset` skips a single matching malformed message
+during validation once per host lifetime and commits `offset + 1` while leaving valid records,
+other partitions/offsets, and WAL/dispatch failures strictly fail-closed. Local Linux `x86_64`
+verification passes `24` native checks, `4,247` unit checks, `100.00%` line and branch Cobertura
+coverage on `KafkaPoisonFence.cs`, `KafkaConnector.cs`, and `KafkaConnectorOptions.cs` (`24/27` L,
+`12/16` B on `KafkaConnectorRegistration.cs` with `39–41` native `librdkafka` callbacks covered by
+real-broker tests; whole-engine Native+Unit `19,703/27,078` L, `6,638/8,600` B), and `5/5` real
+Apache Kafka `4.1.1` + ClickHouse `25.3` `KafkaConnectorIntegrationTests`. See the
+[D6 ledger](packages/d6-kafka-poison-fence-verification.md) and [Kafka guide](kafka-connector.md).
+Stryker runs are deferred per the owner's 2026-11-25 velocity instruction; `D7` config validation
+remains separate; benchmarks remain stopped and `main` untouched.
+
+## D7: pre-deployment configuration validation CLI mode
+
+[Offline CLI configuration validation](packages/d7-config-validation-cli.md) is locally qualified
+on `feat/developer-operator-tools-d7-config-validation-cli`. Running `--validate-config` validates
+schema, security, analytics, WAL, ClickHouse pool, import, object-source, and Kafka contracts purely
+in memory before starting Kestrel or creating WAL directories/leases, reporting structured JSON to
+`stdout` (`0`) or `stderr` (`1`). Local Linux `x86_64` verification passes `24` native checks,
+`4,266` unit checks (including subprocess `dotnet Nealytics.Engine.dll --validate-config`), `100.00%`
+line and branch Cobertura coverage across `ConfigurationValidationResponse.cs` (`6/6` L),
+`ConfigurationValidationRunner.cs` (`98/98` L, `50/50` B), and `GlobalTelemetryPayload.cs` (`20/20` L)
+(whole-engine Native+Unit `19,969/27,364` L, `6,698/8,662` B), and synchronized `Program.cs` byte
+spans across all Stryker configs plus `stryker-config.config-validation.json`. See the
+[D7 ledger](packages/d7-config-validation-cli-verification.md). Stryker runs remain deferred; Category E
+CSV checkpoints (`E9`/`E10`) remain separate bounded packages; benchmarks remain stopped and `main`
+untouched.
+
+## E9: durable checkpointed CSV import jobs
+
+[Durable CSV checkpoint jobs](packages/e9-csv-import-jobs.md) are locally qualified on
+`feat/integrations-e9-csv-import-jobs`. CSV-only, NDJSON-only, and dual job hosts support
+`Content-Type: text/csv` on `/api/v1/telemetry/import/jobs/{jobId}/chunks/{chunkId}` with persisted
+`Format`/`CsvHeader` manifests, `"import-contract-csv-v1"` contract fencing, zero-allocation
+multiline quote boundary checks, resumed `allowBom: false` row ingestion, `409 format_conflict`
+isolation, and D4/D5 compatibility. Local Linux `x86_64` verification passes `24` native checks,
+`4,275` unit checks, `100.00%` line and branch Cobertura coverage across all 11 changed maintained
+files (`20,151/27,551` L, `6,811/8,774` B whole-engine Native+Unit), and `8/8` real ClickHouse
+`ImportJobIntegrationTests`. See the [E9 ledger](packages/e9-csv-import-jobs-verification.md).
+Stryker runs remain deferred; benchmarks remain stopped and `main` untouched.
+
+## E10: object-store CSV import framing
+
+[Object-store CSV import](packages/e10-object-csv-import.md) is locally qualified on
+`feat/integrations-e10-object-csv-import` and merged into `feat/integrations`. S3, HTTP, and GCS
+sources accept `Format: "csv"` (when `EnableCsvImport = true` and `CsvSourceMappings[projectId]` is
+configured), fold non-NDJSON format into source/snapshot identity digests, frame chunk ranges with
+`CsvChunkBoundary.Length`, and persist chunk-`0` headers through E9 `ImportJobCoordinator.AppendCsvAsync`
+(supporting CSV-only hosts where `EnableNdjsonImport = false`). Local Linux `x86_64` verification
+passes `24` native checks, `4,281` unit checks, `100.00%` line coverage across all 18 changed
+files (`20,162/27,650` L, `6,865/8,828` B whole-engine Unit), and `28/28` real ClickHouse `25.3` +
+MinIO S3 + HTTP + GCS integration checks. See the
+[E10 ledger](packages/e10-object-csv-import-verification.md). Stryker runs remain deferred per owner
+instruction; benchmarks remain stopped and `main` untouched.
+
+## Next v3 gap-closure track (Waves 1–5: A9, D8–D12, C9–C11, E11–E16)
+
+See the [5-wave v3 gap-closure roadmap](v3-gap-closure-plan.md) for the bounded zero-SQL packages,
+6-provider bulletproof outbound sink plan (`E14`), and mandatory paranoid test matrix.

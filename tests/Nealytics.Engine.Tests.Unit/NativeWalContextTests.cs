@@ -35,21 +35,29 @@ public sealed class NativeWalContextTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void ContextOwnsItsHandleAndPassesOperationsThroughTheNativeBoundary(bool registered)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void ContextOwnsItsHandleAndPassesOperationsThroughTheNativeBoundary(bool registered, bool bufferRegistered)
     {
-        TestApi api = new() { Registered = registered };
+        TestApi api = new() { Registered = registered, BufferRegistered = bufferRegistered };
         LiburingWalContext context = new(PathName, 4096, 8, api);
         Assert.Equal(registered, context.IsFileRegistered);
+        Assert.Equal(bufferRegistered, context.IsBufferRegistered);
         Assert.Equal(4096U, api.Capacity);
         Assert.Equal(8U, api.Entries);
         Assert.True(api.File >= 0);
         context.Append(new byte[] { 1, 2, 3 });
+        Assert.True(context.TryGetStagingBuffer(2, out Span<byte> staging));
+        staging[0] = 4;
+        staging[1] = 5;
+        context.CommitFlush(2);
         context.Flush();
         context.Truncate();
         Assert.Equal([1, 2, 3], api.Record);
         Assert.Equal(1, api.AppendCalls);
+        Assert.Equal(1, api.StagingCalls);
+        Assert.Equal(1, api.CommitCalls);
         Assert.Equal(1, api.FlushCalls);
         Assert.Equal(1, api.TruncateCalls);
         context.Dispose();
@@ -57,6 +65,8 @@ public sealed class NativeWalContextTests : IDisposable
         Assert.Equal(1, api.DestroyCalls);
         Assert.Equal((nint)42, api.DestroyedHandle);
         Assert.Throws<ObjectDisposedException>(() => context.Append(new byte[1]));
+        Assert.Throws<ObjectDisposedException>(() => context.TryGetStagingBuffer(1, out _));
+        Assert.Throws<ObjectDisposedException>(() => context.CommitFlush(1));
         Assert.Throws<ObjectDisposedException>(() => context.Flush());
         Assert.Throws<ObjectDisposedException>(() => context.Truncate());
         using FileStream exclusive = new(PathName, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
@@ -79,7 +89,7 @@ public sealed class NativeWalContextTests : IDisposable
     public void MissingApisAndIncompatibleAbisAreRefusedBeforeOpeningTheFile()
     {
         Assert.Throws<ArgumentNullException>(() => new LiburingWalContext(PathName, 4096, 8, null!));
-        TestApi api = new() { Version = 2 };
+        TestApi api = new() { Version = 1 };
         InvalidOperationException error = Assert.Throws<InvalidOperationException>(
             () => new LiburingWalContext(PathName, 4096, 8, api));
         Assert.Contains("ABI", error.Message);
@@ -121,23 +131,29 @@ public sealed class NativeWalContextTests : IDisposable
     }
 
     [Theory]
-    [InlineData("append")]
-    [InlineData("flush")]
-    [InlineData("truncate")]
-    public void NegativeNativeStatusesAreReportedWithTheOperationAndErrno(string operation)
+    [InlineData("append", "append")]
+    [InlineData("staging", "append")]
+    [InlineData("commit", "flush")]
+    [InlineData("flush", "flush")]
+    [InlineData("truncate", "truncate")]
+    public void NegativeNativeStatusesAreReportedWithTheOperationAndErrno(string call, string expectedOperation)
     {
-        TestApi api = new() { FailureOperation = operation };
+        TestApi api = new() { FailureOperation = expectedOperation };
         using LiburingWalContext context = new(PathName, 4096, 8, api);
         NativeWalException error = Assert.Throws<NativeWalException>(() =>
         {
-            switch (operation)
+            switch (call)
             {
                 case "append": context.Append(new byte[1]); break;
+                case "staging": context.TryGetStagingBuffer(1, out _); break;
+                case "commit": context.CommitFlush(1); break;
                 case "flush": context.Flush(); break;
                 default: context.Truncate(); break;
             }
         });
-        Assert.Equal("Native WAL " + operation + " failed with errno 28.", error.Message);
+        Assert.Equal("Native WAL " + expectedOperation + " failed with errno 28.", error.Message);
+        Assert.Equal(28, error.ErrorCode);
+        Assert.Equal(expectedOperation, error.Operation);
         Assert.Equal(28, Assert.IsType<Win32Exception>(error.InnerException).NativeErrorCode);
     }
 
@@ -177,19 +193,38 @@ public sealed class NativeWalContextTests : IDisposable
         }
     }
 
+    [Fact]
+    public void StagingBufferReturnsFalseWhenNativePointerIsZeroAndRejectsNegativeInputs()
+    {
+        TestApi api = new() { NullStagingPointer = true };
+        using LiburingWalContext context = new(PathName, 4096, 8, api);
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.TryGetStagingBuffer(-1, out _));
+        Assert.Throws<ArgumentOutOfRangeException>(() => context.CommitFlush(-1));
+        Assert.False(context.TryGetStagingBuffer(4, out Span<byte> buffer));
+        Assert.Equal(0, buffer.Length);
+    }
+
     public void Dispose() => Directory.Delete(_directory, true);
 
-    private sealed class TestApi : INativeWalApi
+    private sealed class TestApi : INativeWalApi, IDisposable
     {
-        public uint Version { get; init; } = 1;
+        private readonly byte[] _stagingBuffer = new byte[4096];
+        private readonly GCHandle _stagingPin;
+
+        public TestApi() => _stagingPin = GCHandle.Alloc(_stagingBuffer, GCHandleType.Pinned);
+        public uint Version { get; init; } = 2;
         public int CreatedHandle { get; init; } = 42;
         public bool Registered { get; init; }
+        public bool BufferRegistered { get; init; }
+        public bool NullStagingPointer { get; init; }
         public string FailureOperation { get; init; } = string.Empty;
         public IOException Failure { get; } = new("injected native API exception");
         public int DestroyStatus { get; init; }
         public int CreateCalls { get; private set; }
         public int DestroyCalls { get; private set; }
         public int AppendCalls { get; private set; }
+        public int StagingCalls { get; private set; }
+        public int CommitCalls { get; private set; }
         public int FlushCalls { get; private set; }
         public int TruncateCalls { get; private set; }
         public int File { get; private set; }
@@ -222,6 +257,21 @@ public sealed class NativeWalContextTests : IDisposable
             return FailureOperation == "append" ? -28 : 0;
         }
 
+        public int StagingBuffer(NativeWalHandle context, nuint required, out nint buffer)
+        {
+            Assert.False(context.IsInvalid);
+            StagingCalls++;
+            buffer = NullStagingPointer ? 0 : _stagingPin.AddrOfPinnedObject();
+            return FailureOperation == "append" ? -28 : 0;
+        }
+
+        public int Commit(NativeWalHandle context, nuint addedLength)
+        {
+            Assert.False(context.IsInvalid);
+            CommitCalls++;
+            return FailureOperation == "flush" ? -28 : 0;
+        }
+
         public int Flush(NativeWalHandle context)
         {
             Assert.False(context.IsInvalid);
@@ -246,11 +296,25 @@ public sealed class NativeWalContextTests : IDisposable
             return Registered ? 1 : 0;
         }
 
+        public int RegisteredBuffer(NativeWalHandle context)
+        {
+            Assert.False(context.IsInvalid);
+            return BufferRegistered ? 1 : 0;
+        }
+
         public int Destroy(nint context)
         {
             DestroyCalls++;
             DestroyedHandle = context;
             return DestroyStatus;
+        }
+
+        public void Dispose()
+        {
+            if (_stagingPin.IsAllocated)
+            {
+                _stagingPin.Free();
+            }
         }
     }
 }
