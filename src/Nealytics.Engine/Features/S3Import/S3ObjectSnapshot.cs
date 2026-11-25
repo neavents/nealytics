@@ -48,6 +48,10 @@ public sealed record S3ObjectSnapshot(
             writer.WriteStringValue(version);
             writer.WriteStringValue(tag);
             writer.WriteNumberValue(bytes);
+            if (source.Format != "ndjson")
+            {
+                writer.WriteStringValue(source.Format);
+            }
             writer.WriteEndArray();
         }
         return Convert.ToHexString(SHA256.HashData(buffer.WrittenSpan));

@@ -10,7 +10,7 @@ using Nealytics.Engine.Infrastructure.Configuration;
 internal sealed record S3Source(
     string Name, string ProjectId, Uri Endpoint, string Bucket, string Region, string Prefix,
     string AccessKey, string SecretKey, string SessionToken, bool PathStyle, long MaxObjectBytes,
-    TimeSpan Timeout);
+    TimeSpan Timeout, string Format = "ndjson");
 
 internal sealed class S3Sources
 {
@@ -25,7 +25,8 @@ internal sealed class S3Sources
     {
         if (options.S3Sources is null
             || options.S3Sources.Count > 32
-            || (options.S3Sources.Count != 0 && (!options.EnableNdjsonImport || !options.EnableImportJobs)))
+            || (options.S3Sources.Count != 0
+                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport))))
         {
             throw new InvalidOperationException("S3 accepts at most 32 sources and requires NDJSON import jobs.");
         }
@@ -33,7 +34,7 @@ internal sealed class S3Sources
         Dictionary<string, S3Source> sources = new(StringComparer.Ordinal);
         foreach (S3SourceOptions declaration in options.S3Sources)
         {
-            S3Source compiled = CompileSource(declaration, sources, projects);
+            S3Source compiled = CompileSource(declaration, sources, projects, options);
             sources.Add(compiled.Name, compiled);
         }
         _sources = sources.ToFrozenDictionary(StringComparer.Ordinal);
@@ -57,12 +58,14 @@ internal sealed class S3Sources
     private static S3Source CompileSource(
         S3SourceOptions? declaration,
         Dictionary<string, S3Source> existing,
-        ProjectCatalog projects)
+        ProjectCatalog projects,
+        TelemetryEngineOptions options)
     {
         if (declaration is null
             || !IsValidIdentifierToken(declaration.Name, 64)
             || existing.ContainsKey(declaration.Name)
-            || !IsValidProjectId(declaration.ProjectId, projects))
+            || !IsValidProjectId(declaration.ProjectId, projects)
+            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options))
         {
             throw InvalidDeclaration();
         }
@@ -93,8 +96,13 @@ internal sealed class S3Sources
             declaration.SessionToken,
             declaration.PathStyle,
             declaration.MaxObjectBytes,
-            TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds));
+            TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds),
+            declaration.Format);
     }
+
+    private static bool IsSupportedFormat(string? format, string projectId, TelemetryEngineOptions options) =>
+        (format == "ndjson" && options.EnableNdjsonImport)
+        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId));
 
     private static bool IsValidProjectId(string? projectId, ProjectCatalog projects) =>
         !string.IsNullOrWhiteSpace(projectId)

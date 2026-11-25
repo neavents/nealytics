@@ -785,3 +785,7 @@ admitting framing errors so `CsvImporter` persists accepted prefixes). `ImportJo
 `TelemetryAotContext.Default.StringArray`), while `ImportJobContracts.FindCsv` hashes
 `"import-contract-csv-v1"` independently so `ImportJobCoordinator.AppendCoreAsync` enforces
 `409 format_conflict` and `409 contract_changed` without duplicating gate, lease, D4, or D5 logic.
+
+## E10 object-store CSV import framing
+
+S3, HTTP, and GCS sources now declare an optional `Format` (`"ndjson"` default or `"csv"`). Object-source compilation enforces `EnableNdjsonImport` for `"ndjson"` and `EnableCsvImport` plus a matching `CsvSourceMappings[projectId]` for `"csv"` without altering the top-level declaration exception contract. When `Format` is `"ndjson"`, configuration and snapshot identity digests remain byte-identical; non-`"ndjson"` formats fold into the identity digest so CSV and NDJSON checkpoints cannot collide. Range reads frame `"csv"` chunks through `CsvChunkBoundary.Length(..., offset == 0, _input.LineBytes, _input.Records)` so chunk `0` strips an optional UTF-8 BOM and persists the header column array via `ImportJobCoordinator.AppendCsvAsync`, while resumed chunks frame complete quoted records without BOM stripping (`allowBom: false`). Object endpoints resolve `NdjsonImporter` or `CsvImporter` dynamically from request services so CSV-only hosts (`EnableNdjsonImport = false`) require no NDJSON registration.

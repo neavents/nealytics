@@ -176,4 +176,119 @@ public sealed class GcsImportIntegrationTests
             if (Directory.Exists(directory)) Directory.Delete(directory, true);
         }
     }
+
+    [Theory]
+    [InlineData("managed")]
+    [InlineData("custom")]
+    public async Task RetainedGcsCsvGenerationsResumeAcrossRestart(string path)
+    {
+        string suffix = Guid.NewGuid().ToString("N")[..12];
+        string project = "e10_gcs_" + suffix; string measure = "e10_gcs_amount_" + suffix;
+        string directory = Path.Combine(Path.GetTempPath(), "nealytics-gcs-csv-integration-" + suffix);
+        string Row(int value) => Guid.NewGuid().ToString("D") + ","
+            + DateTime.UtcNow.AddHours(-1).ToString("O", System.Globalization.CultureInfo.InvariantCulture)
+            + ",t," + value.ToString(System.Globalization.CultureInfo.InvariantCulture) + ",\"quoted\r\nvalue\"\r\n";
+        byte[] first = Encoding.UTF8.GetBytes("\uFEFF\"event,id\",time,tenant,amount,details\r\n" + Row(2));
+        byte[] original = [.. first, .. Encoding.UTF8.GetBytes(Row(4))];
+        var builder = WebApplication.CreateSlimBuilder(); builder.Logging.ClearProviders();
+        builder.WebHost.UseKestrel().UseUrls("http://127.0.0.1:0");
+        await using var origin = builder.Build();
+        origin.MapMethods("/{bucket}/{**key}", ["GET", "HEAD"], async context =>
+        {
+            string tag = "\"" + Convert.ToHexString(SHA256.HashData(original)) + "\"";
+            if ((context.Request.Headers.IfMatch.Count != 0 && context.Request.Headers.IfMatch.ToString() != tag)
+                || (context.Request.Headers.TryGetValue("x-goog-if-generation-match", out var pinned) && pinned != "17")
+                || (context.Request.Headers.TryGetValue("x-goog-if-metageneration-match", out var pinnedMeta) && pinnedMeta != "3"))
+            {
+                context.Response.StatusCode = 412; return;
+            }
+            context.Response.Headers.ETag = tag;
+            context.Response.Headers["x-goog-generation"] = "17";
+            context.Response.Headers["x-goog-metageneration"] = "3";
+            context.Response.Headers["x-goog-stored-content-length"] = original.Length.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            context.Response.Headers["x-goog-stored-content-encoding"] = "identity";
+            if (context.Request.Method == "HEAD") { context.Response.ContentLength = original.Length; return; }
+            string range = context.Request.Headers.Range.ToString();
+            string[] coordinates = range[6..].Split('-');
+            int start = int.Parse(coordinates[0], System.Globalization.CultureInfo.InvariantCulture);
+            int end = int.Parse(coordinates[1], System.Globalization.CultureInfo.InvariantCulture);
+            context.Response.StatusCode = 206; context.Response.ContentLength = end - start + 1;
+            context.Response.Headers.ContentRange = $"bytes {start}-{end}/{original.Length}";
+            await context.Response.Body.WriteAsync(original.AsMemory(start, end - start + 1));
+        });
+        await origin.StartAsync();
+        string url = origin.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+        void Configure(TelemetryEngineOptions options)
+        {
+            options.EnableNdjsonImport = false; options.EnableCsvImport = true;
+            options.EnableImportJobs = true; options.ImportMaxRecords = 1;
+            options.CsvSourceMappings[project] = new()
+            {
+                Fields = new()
+                {
+                    ["eventId"] = new() { Path = ["event,id"] },
+                    ["timestamp"] = new() { Path = ["time"] },
+                    ["projectId"] = new() { Default = project },
+                    ["tenantId"] = new() { Path = ["tenant"] },
+                    ["eventType"] = new() { Default = "action" },
+                    ["measures." + measure] = new() { Path = ["amount"] },
+                    ["metadataJson"] = new() { Path = ["details"] }
+                }
+            };
+            options.GcsSources = [new()
+            {
+                Name = "source", ProjectId = project, Endpoint = url, AllowInsecureHttp = true, Format = "csv",
+                Bucket = "fixture-bucket", Prefix = "events/", AccessKey = "fixture-access", SecretKey = "fixture-secret",
+                IdentityKey = Convert.ToBase64String(Enumerable.Repeat((byte)19, 32).ToArray())
+            }];
+        }
+        string route = "/api/v1/telemetry/import/gcs/source";
+        Guid job = Guid.NewGuid(); Guid chunk = Guid.NewGuid();
+        string firstRoute = route + "/jobs/" + job + "/chunks/" + chunk + "?offset=0";
+        GcsObjectSnapshot snapshot;
+        try
+        {
+            await using (var engine = new NdjsonImportIntegrationTests.Factory(project, measure, path, false,
+                directory: directory, preserveWal: true, configure: Configure))
+            {
+                using var client = engine.CreateClient(); client.DefaultRequestHeaders.Add("X-Project-Key", "import-key");
+                using var inspection = await client.PostAsJsonAsync(route + "/inspect", new { key = "events/file.csv" });
+                Assert.Equal(HttpStatusCode.OK, inspection.StatusCode);
+                snapshot = (await inspection.Content.ReadFromJsonAsync<GcsObjectSnapshot>())!;
+                using var accepted = await client.PostAsJsonAsync(firstRoute, snapshot);
+                Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
+                using var progress = JsonDocument.Parse(await accepted.Content.ReadAsStringAsync());
+                Assert.Equal(first.Length, progress.RootElement.GetProperty("nextByteOffset").GetInt64());
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                while (await ClickHouseTestSupport.CountAsync(project) != 1) await Task.Delay(25, deadline.Token);
+            }
+            await using (var restarted = new NdjsonImportIntegrationTests.Factory(project, measure, path, false,
+                directory: directory, preserveWal: true, configure: Configure))
+            {
+                using var client = restarted.CreateClient(); client.DefaultRequestHeaders.Add("X-Project-Key", "import-key");
+                using var last = await client.PostAsJsonAsync(route + "/jobs/" + job + "/chunks/" + Guid.NewGuid() + "?offset=" + first.Length, snapshot);
+                Assert.Equal(HttpStatusCode.Accepted, last.StatusCode);
+                using var result = JsonDocument.Parse(await last.Content.ReadAsStringAsync());
+                Assert.Equal("complete", result.RootElement.GetProperty("state").GetString());
+                Assert.Equal(2, result.RootElement.GetProperty("acceptedRecords").GetInt64());
+                using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+                while (await ClickHouseTestSupport.CountAsync(project) != 2) await Task.Delay(25, deadline.Token);
+                var token = new JwtSecurityToken(claims: [new Claim("project_id", project), new Claim("tenant_id", "t")],
+                    expires: DateTime.UtcNow.AddMinutes(5), signingCredentials: new SigningCredentials(
+                        new SymmetricSecurityKey(Encoding.UTF8.GetBytes("this-is-a-test-jwt-key-at-least-32-bytes-long!!")), SecurityAlgorithms.HmacSha256));
+                using var query = new HttpRequestMessage(HttpMethod.Get, "/api/v1/analytics/metrics/total");
+                query.Headers.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
+                using var response = await client.SendAsync(query); Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+                using var total = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+                Assert.Equal("6", total.RootElement.GetProperty("value").GetString());
+            }
+        }
+        finally
+        {
+            await origin.StopAsync();
+            await ClickHouseTestSupport.DeleteProjectsAsync(project);
+            await ClickHouseTestSupport.ExecuteAsync($"ALTER TABLE nealytics_core.global_events DROP COLUMN IF EXISTS {measure}");
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
+    }
 }

@@ -105,10 +105,9 @@ disconnect. Missing receipts, storage faults or shutdown can leave an uncertain 
 automatically replay it. EventId alone does not deduplicate aggregate delivery.
 
 CSV uploads also support durable E9 caller-driven chunk jobs on
-`/api/v1/telemetry/import/jobs/{jobId}/chunks/{chunkId}` when `EnableImportJobs = true` (even on
-CSV-only hosts with `EnableNdjsonImport = false`), storing the serialized CSV header column order on
+`/api/v1/telemetry/import/jobs/{jobId}/chunks/{chunkId}` and E10 object-store CSV imports (`Format: "csv"` on S3, HTTP, and GCS sources) when `EnableImportJobs = true` (even on CSV-only hosts with `EnableNdjsonImport = false`), storing the serialized CSV header column order on
 chunk `0` and enforcing clean quoted-multiline boundaries (`CsvChunkBoundary`). See
-[import jobs](import-jobs.md) and [E9 verification](packages/e9-csv-import-jobs-verification.md).
-Object-store CSV (S3, HTTP, GCS), other delimiters/encodings and Parquet remain separate packages.
+[import jobs](import-jobs.md), [E9 verification](packages/e9-csv-import-jobs-verification.md), and [E10 verification](packages/e10-object-csv-import-verification.md).
+Other delimiters/encodings and Parquet remain separate packages.
 Disabling CSV removes its route and leaves acknowledged WAL recovery intact. No
 DDL/persistent-format/default backend change is introduced. Benchmarks remain disabled.

@@ -23,6 +23,7 @@ internal sealed class GcsSource : IDisposable
         SecretKey = declaration.SecretKey;
         MaxObjectBytes = declaration.MaxObjectBytes;
         Timeout = TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds);
+        Format = declaration.Format;
         _key = ownedKey;
         try
         {
@@ -36,6 +37,10 @@ internal sealed class GcsSource : IDisposable
                 writer.WriteStringValue(Endpoint.AbsoluteUri);
                 writer.WriteStringValue(Bucket);
                 writer.WriteStringValue(Prefix);
+                if (Format != "ndjson")
+                {
+                    writer.WriteStringValue(Format);
+                }
                 writer.WriteEndArray();
             }
             _configuration = Digest(buffer.WrittenMemory.Span);
@@ -56,6 +61,7 @@ internal sealed class GcsSource : IDisposable
     public string SecretKey { get; }
     public long MaxObjectBytes { get; }
     public TimeSpan Timeout { get; }
+    public string Format { get; }
 
     public string Identity(string key, long generation, long metageneration, string tag, long bytes)
     {

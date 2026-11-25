@@ -138,6 +138,107 @@ public sealed class S3ImportIntegrationTests : IAsyncLifetime
         }
     }
 
+    [Theory]
+    [InlineData("managed")]
+    [InlineData("custom")]
+    public async Task VersionedS3CsvImportsResumeBomAndMultilineQuotesAcrossEngineRestart(string execution)
+    {
+        string project = "s3_csv_" + _suffix;
+        string measure = "s3_csv_amount_" + _suffix;
+        string directory = Path.Combine(Path.GetTempPath(), "nealytics-s3-csv-restart-" + Guid.NewGuid().ToString("N"));
+        string key = "events/日本語 +%.csv";
+        string objectPath = "/" + Bucket + "/" + Uri.EscapeDataString(key).Replace("%2F", "/", StringComparison.Ordinal);
+        var source = new S3SourceOptions
+        {
+            Name = "source", ProjectId = project, Endpoint = Endpoint, Bucket = Bucket, Region = "us-east-1",
+            Prefix = "events/", AccessKey = _access, SecretKey = _secret, AllowInsecureHttp = true, Format = "csv"
+        };
+        string Row(int value) => Guid.NewGuid().ToString("D") + ","
+            + DateTime.UtcNow.AddHours(-1).ToString("O", CultureInfo.InvariantCulture)
+            + ",t," + value.ToString(CultureInfo.InvariantCulture) + ",\"quoted, \"\"multiline\"\"\r\nline\"\r\n";
+        string headerAndFirst = "\uFEFF\"event,id\",time,tenant,amount,details\r\n" + Row(2);
+        string second = Row(4);
+        byte[] original = Encoding.UTF8.GetBytes(headerAndFirst + second);
+        await Seed(HttpMethod.Put, objectPath, original, "text/csv");
+        void Configure(TelemetryEngineOptions options)
+        {
+            options.EnableNdjsonImport = false;
+            options.EnableCsvImport = true;
+            options.EnableImportJobs = true;
+            options.ImportMaxRecords = 1;
+            options.S3Sources = [source];
+            options.CsvSourceMappings[project] = new()
+            {
+                Fields = new()
+                {
+                    ["eventId"] = new() { Path = ["event,id"] },
+                    ["timestamp"] = new() { Path = ["time"] },
+                    ["projectId"] = new() { Default = project },
+                    ["tenantId"] = new() { Path = ["tenant"] },
+                    ["eventType"] = new() { Default = "action" },
+                    ["measures." + measure] = new() { Path = ["amount"] },
+                    ["metadataJson"] = new() { Path = ["details"] }
+                }
+            };
+        }
+        Guid job = Guid.NewGuid(); Guid firstId = Guid.NewGuid();
+        string route = "/api/v1/telemetry/import/s3/source";
+        string firstRoute = route + "/jobs/" + job + "/chunks/" + firstId + "?offset=0";
+        S3ObjectSnapshot snapshot;
+        string receipt;
+        try
+        {
+            await using (var factory = new NdjsonImportIntegrationTests.Factory(project, measure, execution, false,
+                directory: directory, preserveWal: true, configure: Configure))
+            {
+                using var client = factory.CreateClient();
+                client.DefaultRequestHeaders.Add("X-Project-Key", "import-key");
+                using var inspect = await client.PostAsJsonAsync(route + "/inspect", new S3ObjectRequest(key, null));
+                Assert.Equal(HttpStatusCode.OK, inspect.StatusCode);
+                snapshot = JsonSerializer.Deserialize(await inspect.Content.ReadAsStringAsync(), TelemetryAotContext.Default.S3ObjectSnapshot)!;
+                Assert.Equal(original.Length, snapshot.Bytes);
+                await Seed(HttpMethod.Put, objectPath, Encoding.UTF8.GetBytes("\uFEFF\"event,id\",time,tenant,amount,details\r\n" + Row(100)), "text/csv");
+                using var response = await client.PostAsJsonAsync(firstRoute, snapshot);
+                Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+                receipt = await response.Content.ReadAsStringAsync();
+                using var ready = JsonDocument.Parse(receipt);
+                Assert.Equal("ready", ready.RootElement.GetProperty("state").GetString());
+                Assert.Equal(Encoding.UTF8.GetByteCount(headerAndFirst), ready.RootElement.GetProperty("nextByteOffset").GetInt64());
+                await WaitCount(project, 1);
+            }
+            await using (var restarted = new NdjsonImportIntegrationTests.Factory(project, measure, execution, false,
+                directory: directory, preserveWal: true, configure: Configure))
+            {
+                using var client = restarted.CreateClient();
+                client.DefaultRequestHeaders.Add("X-Project-Key", "import-key");
+                using var repeated = await client.PostAsJsonAsync(firstRoute, snapshot);
+                Assert.Equal(HttpStatusCode.Accepted, repeated.StatusCode);
+                Assert.Equal(receipt, await repeated.Content.ReadAsStringAsync());
+                string next = route + "/jobs/" + job + "/chunks/" + Guid.NewGuid() + "?offset=" + Encoding.UTF8.GetByteCount(headerAndFirst);
+                using var final = await client.PostAsJsonAsync(next, snapshot);
+                Assert.Equal(HttpStatusCode.Accepted, final.StatusCode);
+                using var completed = JsonDocument.Parse(await final.Content.ReadAsStringAsync());
+                Assert.Equal("complete", completed.RootElement.GetProperty("state").GetString());
+                Assert.Equal(2, completed.RootElement.GetProperty("acceptedRecords").GetInt64());
+                Assert.Equal(original.Length, completed.RootElement.GetProperty("nextByteOffset").GetInt64());
+                await WaitCount(project, 2);
+                using var query = new HttpRequestMessage(HttpMethod.Get, "/api/v1/analytics/metrics/total");
+                query.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token(project));
+                using var aggregate = await client.SendAsync(query);
+                Assert.Equal(HttpStatusCode.OK, aggregate.StatusCode);
+                using var result = JsonDocument.Parse(await aggregate.Content.ReadAsStringAsync());
+                Assert.Equal("6", result.RootElement.GetProperty("value").GetString());
+                Assert.Equal(2, await ClickHouseTestSupport.CountAsync(project));
+            }
+        }
+        finally
+        {
+            await ClickHouseTestSupport.DeleteProjectsAsync(project);
+            await ClickHouseTestSupport.ExecuteAsync($"ALTER TABLE nealytics_core.global_events DROP COLUMN IF EXISTS {measure}");
+            if (Directory.Exists(directory)) Directory.Delete(directory, true);
+        }
+    }
+
     private static async Task WaitCount(string project, long count)
     {
         using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(20));

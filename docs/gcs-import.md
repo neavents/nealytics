@@ -96,7 +96,7 @@ and identity key preserve descriptors across restart. HMAC credential rotation p
 identity; rotating the private identity key or changing resource selection fences old descriptors.
 This does not alter HTTP source header/URL rotation behavior.
 
-The adapter accepts uncompressed UTF-8 NDJSON only. It requires stored content encoding identity
+The adapter accepts uncompressed UTF-8 NDJSON (default `Format: "ndjson"`) or headered CSV (`Format: "csv"` when `EnableCsvImport = true` and `CsvSourceMappings[projectId]` is configured, including CSV-only hosts with `EnableNdjsonImport = false`), using `CsvChunkBoundary` framing and E9 persisted CSV headers across resumed generation-pinned chunks. It requires stored content encoding identity
 and a stored length, disables redirects/proxies/cookie storage/decompression, and rejects full-body
 fallback, transcoding, weak/missing validators, missing/duplicate/malformed generation headers,
 truncated/extra bytes and mismatched metadata. A complete-object CRC32C/MD5 is not a checksum of
