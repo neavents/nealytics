@@ -19,8 +19,7 @@ public static class KafkaSourceHealthEndpoint
         KafkaSourceHealth health)
     {
         context.Response.Headers.CacheControl = "no-store";
-        string key = IngestValidation.ResolveProjectKey(context.Request.Headers["X-Project-Key"].ToString(),
-            context.Request.Query["k"].ToString());
+        string key = IngestValidation.ResolveProjectKey(context.Request);
         if (!keys.TryResolve(key, out IngestionKeyPolicy? policy))
         {
             return Results.Unauthorized();

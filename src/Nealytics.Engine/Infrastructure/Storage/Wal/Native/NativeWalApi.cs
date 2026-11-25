@@ -23,11 +23,19 @@ internal sealed class NativeWalApi : INativeWalApi
         }
     }
 
+    public int StagingBuffer(NativeWalHandle context, nuint required, out nint buffer) =>
+        NativeWalMethods.StagingBuffer(context, required, out buffer);
+
+    public int Commit(NativeWalHandle context, nuint addedLength) =>
+        NativeWalMethods.Commit(context, addedLength);
+
     public int Flush(NativeWalHandle context) => NativeWalMethods.Flush(context);
 
     public int Truncate(NativeWalHandle context) => NativeWalMethods.Truncate(context);
 
     public int RegisteredFile(NativeWalHandle context) => NativeWalMethods.RegisteredFile(context);
+
+    public int RegisteredBuffer(NativeWalHandle context) => NativeWalMethods.RegisteredBuffer(context);
 
     public int Destroy(nint context) => NativeWalMethods.Destroy(context);
 }

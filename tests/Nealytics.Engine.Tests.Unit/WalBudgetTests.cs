@@ -259,7 +259,7 @@ public sealed class WalBudgetTests
         System.Threading.Channels.BoundedChannelOptions channel = limits.CreateChannelOptions();
         Assert.Equal(records, channel.Capacity);
         Assert.True(channel.SingleReader);
-        Assert.True(channel.SingleWriter);
+        Assert.False(channel.SingleWriter);
         Assert.Equal(System.Threading.Channels.BoundedChannelFullMode.Wait, channel.FullMode);
     }
 }

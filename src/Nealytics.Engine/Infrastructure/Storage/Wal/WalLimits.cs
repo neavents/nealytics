@@ -37,7 +37,7 @@ internal sealed class WalLimits
     public BoundedChannelOptions CreateChannelOptions() => new BoundedChannelOptions(PendingRecords)
     {
         SingleReader = true,
-        SingleWriter = true,
+        SingleWriter = false,
         FullMode = BoundedChannelFullMode.Wait
     };
 }

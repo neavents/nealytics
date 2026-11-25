@@ -107,8 +107,7 @@ public static class ImportJobsEndpoint
 
     private static IResult? Authenticate(HttpContext context, ApiKeyValidator keys, out IngestionKeyPolicy? policy)
     {
-        string key = IngestValidation.ResolveProjectKey(context.Request.Headers["X-Project-Key"].ToString(),
-            context.Request.Query["k"].ToString());
+        string key = IngestValidation.ResolveProjectKey(context.Request);
         if (!keys.TryResolve(key, out policy))
         {
             return Results.Unauthorized();

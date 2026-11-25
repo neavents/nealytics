@@ -16,7 +16,7 @@ public sealed class NativeFileIntegrationTests : IDisposable
     {
         Assert.True(OperatingSystem.IsLinux(), "This qualification project requires a real Linux host.");
         Assert.Contains(RuntimeInformation.ProcessArchitecture, new[] { Architecture.X64, Architecture.Arm64 });
-        Assert.Equal(1U, NativeWalMethods.AbiVersion());
+        Assert.Equal(2U, NativeWalMethods.AbiVersion());
         Directory.CreateDirectory(_directory);
     }
 
@@ -24,7 +24,8 @@ public sealed class NativeFileIntegrationTests : IDisposable
     public async Task LinkedWriteAndFsyncPersistTheCopiedBytes()
     {
         string path = Path.Combine(_directory, "records.log");
-        await using NativeWalFile file = new(new LiburingWalContext(path, 4096, 8));
+        await using NativeWalFile file = new(() => new LiburingWalContext(path, 4096, 8), preflight: false);
+        Assert.True(file.IsBufferRegistered);
         byte[] bytes = Encoding.UTF8.GetBytes("native-λ\n");
         await file.AppendAsync(bytes);
         bytes.AsSpan().Fill(0);
@@ -35,7 +36,12 @@ public sealed class NativeFileIntegrationTests : IDisposable
         Assert.Equal("native-λ\n", await File.ReadAllTextAsync(path));
         await file.AppendAsync("next\n"u8.ToArray());
         await file.FlushAsync();
-        Assert.Equal("native-λ\nnext\n", await File.ReadAllTextAsync(path));
+        await file.WriteAndFlushAsync(["staged\n"u8.ToArray()], 7);
+        Assert.Equal("native-λ\nnext\nstaged\n", await File.ReadAllTextAsync(path));
+
+        using LiburingWalContext direct = new(Path.Combine(_directory, "direct.log"), 4096, 8);
+        Assert.True(direct.TryGetStagingBuffer(4, out Span<byte> span));
+        Assert.Equal(4, span.Length);
     }
 
     [Fact]
@@ -43,7 +49,7 @@ public sealed class NativeFileIntegrationTests : IDisposable
     {
         string path = Path.Combine(_directory, "offset.log");
         await File.WriteAllTextAsync(path, "old\n");
-        await using NativeWalFile file = new(new LiburingWalContext(path, 4096, 8));
+        await using NativeWalFile file = new(() => new LiburingWalContext(path, 4096, 8), preflight: false);
         await file.AppendAsync("second\n"u8.ToArray());
         await file.FlushAsync();
         Assert.Equal("old\nsecond\n", await File.ReadAllTextAsync(path));
@@ -59,7 +65,7 @@ public sealed class NativeFileIntegrationTests : IDisposable
     public async Task EmptyAppendsAndRepeatedEmptyBarriersAreValid()
     {
         string path = Path.Combine(_directory, "empty.log");
-        await using NativeWalFile file = new(new LiburingWalContext(path, 4096, 8));
+        await using NativeWalFile file = new(() => new LiburingWalContext(path, 4096, 8), preflight: false);
         await file.AppendAsync(ReadOnlyMemory<byte>.Empty);
         await file.FlushAsync();
         await file.FlushAsync();
@@ -80,7 +86,7 @@ public sealed class NativeFileIntegrationTests : IDisposable
             WalMaxFlushBytes = 16_384
         };
         string path = Path.Combine(_directory, "telemetry_wal.log");
-        NativeWalFile native = new(new LiburingWalContext(path, settings.WalMaxFlushBytes, 8));
+        NativeWalFile native = new(() => new LiburingWalContext(path, settings.WalMaxFlushBytes, 8), preflight: false);
         IOptions<TelemetryEngineOptions> options = Options.Create(settings);
         Guid[] expected = Enumerable.Range(0, 200).Select(_ => Guid.NewGuid()).ToArray();
         await using (WriteAheadLogger wal = new(options, native))

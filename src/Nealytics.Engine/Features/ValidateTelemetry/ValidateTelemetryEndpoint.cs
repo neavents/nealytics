@@ -26,9 +26,7 @@ public static class ValidateTelemetryEndpoint
             IngestGate gate,
             CancellationToken cancellationToken) =>
         {
-            string clientProjectKey = IngestValidation.ResolveProjectKey(
-                context.Request.Headers["X-Project-Key"],
-                context.Request.Query["k"]);
+            string clientProjectKey = IngestValidation.ResolveProjectKey(context.Request);
 
             if (clientProjectKey.Length == 0 || !keyValidator.TryResolve(clientProjectKey, out IngestionKeyPolicy? policy))
             {

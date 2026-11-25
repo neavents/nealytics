@@ -22,6 +22,8 @@ internal sealed class WalRecordBuffer : IBufferWriter<byte>, IDisposable
         _pool = pool ?? ArrayPool<byte>.Shared;
     }
 
+    public int Capacity => _buffer.Length;
+
     public ReadOnlyMemory<byte> WrittenMemory => _buffer.AsMemory(0, _written);
 
     public void Reset() => _written = 0;

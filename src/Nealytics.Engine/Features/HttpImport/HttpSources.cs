@@ -14,40 +14,30 @@ internal sealed class HttpSources : IDisposable
         "host", "range", "accept-encoding", "connection", "keep-alive", "upgrade", "trailer",
         "transfer-encoding", "te", "expect"
     }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+
     private readonly FrozenDictionary<string, HttpSource> _sources;
 
     public HttpSources(TelemetryEngineOptions options, ProjectCatalog projects)
-        : this(options, projects, Key)
+        : this(options, projects, DecodeNewKey)
     {
     }
 
     internal HttpSources(TelemetryEngineOptions options, ProjectCatalog projects, Func<string?, byte[]> decodeKey)
     {
-        if (options.HttpSources is null || options.HttpSources.Count > 32
+        if (options.HttpSources is null
+            || options.HttpSources.Count > 32
             || (options.HttpSources.Count != 0 && (!options.EnableNdjsonImport || !options.EnableImportJobs)))
         {
             throw new InvalidOperationException("HTTP accepts at most 32 sources and requires NDJSON import jobs.");
         }
+
         Dictionary<string, HttpSource> sources = new(StringComparer.Ordinal);
         try
         {
             foreach (HttpSourceOptions declaration in options.HttpSources)
             {
-                if (declaration is null || !Name(declaration.Name) || sources.ContainsKey(declaration.Name)
-                    || string.IsNullOrWhiteSpace(declaration.ProjectId) || declaration.ProjectId.Length > 256
-                    || projects.Resolve(declaration.ProjectId) is null
-                    || declaration.Url is null || declaration.Url.Length > 16_384
-                    || !Uri.TryCreate(declaration.Url, UriKind.Absolute, out Uri? url) || url.AbsoluteUri.Length > 16_384
-                    || (url.Scheme != "https" && !(url.Scheme == "http" && declaration.AllowInsecureHttp))
-                    || url.UserInfo.Length != 0 || url.Fragment.Length != 0
-                    || declaration.MaxObjectBytes < 1 || declaration.RequestTimeoutSeconds is < 1 or > 120)
-                {
-                    throw Invalid();
-                }
-                FrozenDictionary<string, string> headers = Headers(declaration.Headers);
-                byte[] key = decodeKey(declaration.IdentityKey);
-                sources.Add(declaration.Name, new(declaration.Name, declaration.ProjectId, url, headers,
-                    key, declaration.MaxObjectBytes, TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds)));
+                HttpSource compiled = CompileSource(declaration, sources, projects, decodeKey);
+                sources.Add(compiled.Name, compiled);
             }
             _sources = sources.ToFrozenDictionary(StringComparer.Ordinal);
         }
@@ -66,52 +56,145 @@ internal sealed class HttpSources : IDisposable
     public HttpSource? Find(string name, string project) =>
         _sources.TryGetValue(name, out HttpSource? source) && source.ProjectId == project ? source : null;
 
-    private static bool Name(string? value) => value is not null && value.Length is > 0 and <= 64
+    private static HttpSource CompileSource(
+        HttpSourceOptions? declaration,
+        Dictionary<string, HttpSource> existing,
+        ProjectCatalog projects,
+        Func<string?, byte[]> decodeKey)
+    {
+        if (declaration is null
+            || !IsValidSourceName(declaration.Name)
+            || existing.ContainsKey(declaration.Name)
+            || !IsValidProjectId(declaration.ProjectId, projects))
+        {
+            throw InvalidDeclaration();
+        }
+
+        Uri url = ParseEndpointUrl(declaration.Url, declaration.AllowInsecureHttp);
+
+        if (declaration.MaxObjectBytes < 1 || declaration.RequestTimeoutSeconds is < 1 or > 120)
+        {
+            throw InvalidDeclaration();
+        }
+
+        FrozenDictionary<string, string> headers = CompileValidatedHeaders(declaration.Headers);
+        byte[] key = decodeKey(declaration.IdentityKey);
+        return new HttpSource(
+            declaration.Name,
+            declaration.ProjectId,
+            url,
+            headers,
+            key,
+            declaration.MaxObjectBytes,
+            TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds));
+    }
+
+    private static bool IsValidSourceName(string? value) =>
+        value is not null
+        && value.Length is > 0 and <= 64
         && value.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
 
-    private static FrozenDictionary<string, string> Headers(Dictionary<string, string>? declarations)
+    private static bool IsValidProjectId(string? projectId, ProjectCatalog projects) =>
+        !string.IsNullOrWhiteSpace(projectId)
+        && projectId.Length <= 256
+        && projects.Resolve(projectId) is not null;
+
+    private static Uri ParseEndpointUrl(string? rawUrl, bool allowInsecureHttp)
+    {
+        if (rawUrl is null || rawUrl.Length > 16_384)
+        {
+            throw InvalidDeclaration();
+        }
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out Uri? url) || url.AbsoluteUri.Length > 16_384)
+        {
+            throw InvalidDeclaration();
+        }
+
+        bool allowedScheme = url.Scheme == "https" || (url.Scheme == "http" && allowInsecureHttp);
+        if (!allowedScheme || url.UserInfo.Length != 0 || url.Fragment.Length != 0)
+        {
+            throw InvalidDeclaration();
+        }
+
+        return url;
+    }
+
+    private static FrozenDictionary<string, string> CompileValidatedHeaders(Dictionary<string, string>? declarations)
     {
         if (declarations is null || declarations.Count > 32)
         {
-            throw Invalid();
+            throw InvalidDeclaration();
         }
+
         Dictionary<string, string> headers = new(StringComparer.Ordinal);
-        int bytes = 0;
+        int aggregateBytes = 0;
         foreach (KeyValuePair<string, string> header in declarations)
         {
-            string name = header.Key.ToLowerInvariant();
+            string normalizedName = header.Key.ToLowerInvariant();
             string value = header.Value;
-            if (name.Length is < 1 or > 128 || !header.Key.All(character => char.IsAsciiLetterOrDigit(character)
-                    || character is '!' or '#' or '$' or '%' or '&' or '\'' or '*' or '+' or '-' or '.' or '^' or '_' or '`' or '|' or '~')
-                || ReservedHeaders.Contains(name) || name.StartsWith("if-", StringComparison.Ordinal)
-                || name.StartsWith("content-", StringComparison.Ordinal) || name.StartsWith("proxy-", StringComparison.Ordinal)
-                || value is null || value.Length > 4_096 || !value.All(character => character is >= ' ' and <= '~')
-                || !headers.TryAdd(name, value))
+
+            if (!IsValidHeaderName(header.Key, normalizedName)
+                || !IsValidHeaderValue(value)
+                || !headers.TryAdd(normalizedName, value))
             {
-                throw Invalid();
+                throw InvalidDeclaration();
             }
-            bytes += name.Length + value.Length;
-            if (bytes > 16_384)
+
+            aggregateBytes += normalizedName.Length + value.Length;
+            if (aggregateBytes > 16_384)
             {
-                throw Invalid();
+                throw InvalidDeclaration();
             }
         }
         return headers.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
-    private static byte[] Key(string? encoded) => DecodeOwnedKey(encoded, new byte[32]);
+    private static bool IsValidHeaderName(string originalName, string normalizedName)
+    {
+        if (normalizedName.Length is < 1 or > 128)
+        {
+            return false;
+        }
+        if (!originalName.All(IsHttpTokenCharacter))
+        {
+            return false;
+        }
+        if (ReservedHeaders.Contains(normalizedName)
+            || normalizedName.StartsWith("if-", StringComparison.Ordinal)
+            || normalizedName.StartsWith("content-", StringComparison.Ordinal)
+            || normalizedName.StartsWith("proxy-", StringComparison.Ordinal))
+        {
+            return false;
+        }
+        return true;
+    }
+
+    private static bool IsHttpTokenCharacter(char character) =>
+        char.IsAsciiLetterOrDigit(character)
+        || character is '!' or '#' or '$' or '%' or '&' or '\'' or '*' or '+' or '-' or '.' or '^' or '_' or '`' or '|' or '~';
+
+    private static bool IsValidHeaderValue(string? value) =>
+        value is not null
+        && value.Length <= 4_096
+        && value.All(character => character is >= ' ' and <= '~');
+
+    private static byte[] DecodeNewKey(string? encoded) => DecodeOwnedKey(encoded, new byte[32]);
 
     internal static byte[] DecodeOwnedKey(string? encoded, byte[] key)
     {
-        if (encoded is null || encoded.Length != 44 || !Convert.TryFromBase64String(encoded, key, out int bytes) || bytes != 32)
+        if (encoded is null
+            || encoded.Length != 44
+            || !Convert.TryFromBase64String(encoded, key, out int bytes)
+            || bytes != 32)
         {
             CryptographicOperations.ZeroMemory(key);
-            throw Invalid();
+            throw InvalidDeclaration();
         }
         return key;
     }
 
-    private static InvalidOperationException Invalid() => new("HTTP source settings are invalid or conflict with a declared source.");
+    private static InvalidOperationException InvalidDeclaration() =>
+        new("HTTP source settings are invalid or conflict with a declared source.");
 
     public void Dispose()
     {

@@ -27,8 +27,7 @@ public static class ImportNdjsonEndpoint
         HttpContext context, NdjsonImporter importer, IngestionRequestReader reader,
         ApiKeyValidator keys, IOptions<TelemetryEngineOptions> options)
     {
-        string key = IngestValidation.ResolveProjectKey(
-            context.Request.Headers["X-Project-Key"].ToString(), context.Request.Query["k"].ToString());
+        string key = IngestValidation.ResolveProjectKey(context.Request);
         if (!keys.TryResolve(key, out IngestionKeyPolicy? policy))
         {
             return Results.Unauthorized();
