@@ -25,6 +25,7 @@ public static class GetSchemaEndpoint
             SavedReportRegistry savedReports,
             ComputedDimensionRegistry computedDimensions,
             RollupRegistry rollups,
+            ActorCohortRegistry actorCohorts,
             Microsoft.Extensions.Options.IOptions<TelemetryEngineOptions> engineOptions,
             GetEventTypesQuery eventTypes,
             GetColumnPopulationQuery population,
@@ -155,6 +156,7 @@ public static class GetSchemaEndpoint
                 PopulationAvailable = populationAvailable,
                 TenantAttributes = tenantAttributes.Enabled ? columns.TenantGroupColumns : null,
                 TenantSet = tenantSet?.Describe(),
+                ActorCohorts = actorCohorts.Enabled ? actorCohorts.Declared : null,
                 AliasEventType = string.IsNullOrEmpty(engineOptions.Value.AliasEventType)
                     ? null
                     : engineOptions.Value.AliasEventType,

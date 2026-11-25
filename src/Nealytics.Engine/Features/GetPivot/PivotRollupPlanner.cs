@@ -18,7 +18,7 @@ public static class PivotRollupPlanner
     {
         ArgumentNullException.ThrowIfNull(rollups);
 
-        if (request.Exact || ScopeClause.HasMeasureFilter(request.Filters))
+        if (request.Exact || request.Cohort is not null || ScopeClause.HasMeasureFilter(request.Filters))
         {
             return null;
         }

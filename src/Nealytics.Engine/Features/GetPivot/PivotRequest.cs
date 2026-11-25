@@ -2,6 +2,7 @@ namespace Nealytics.Engine.Features.GetPivot;
 
 using System;
 using System.Collections.Generic;
+using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 
 public enum PivotMetricKind
@@ -49,6 +50,8 @@ public readonly struct PivotRequest
     public bool Descending { get; init; }
     public bool Approximate { get; init; }
     public bool Exact { get; init; }
+    public ActorCohort? Cohort { get; init; }
+    public string? AliasEventType { get; init; }
 
     public QueryScope Scope => new()
     {
@@ -60,6 +63,8 @@ public readonly struct PivotRequest
         TrafficClass = TrafficClass,
         EventType = null,
         Filters = Filters,
+        Cohort = Cohort,
+        AliasEventType = AliasEventType,
     };
 }
 

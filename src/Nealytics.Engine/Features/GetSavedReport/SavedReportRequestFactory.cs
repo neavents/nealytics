@@ -27,7 +27,10 @@ public static class SavedReportRequestFactory
         IReadOnlyDictionary<string, string[]>? parameters = null,
         string? execution = null,
         string? accuracy = null,
-        string? compare = null)
+        string? compare = null,
+        ActorCohortRegistry? cohorts = null,
+        string? cohort = null,
+        string? aliasEventType = null)
     {
         if (identity.Rejected)
         {
@@ -57,10 +60,11 @@ public static class SavedReportRequestFactory
         {
             return new(null, 400, bound.Error);
         }
+        string? effectiveCohort = string.IsNullOrWhiteSpace(cohort) ? definition.Cohort : cohort;
         NamedMetricRequestResult parsed = NamedMetricRequestFactory.Create(
             identity, definition.Fields[0].Metric, from, to, traffic, filters,
             metrics, columns, measures, defaultRangeHours, nowUtc, segments, definition.Segment, bound.Filters, definition.GroupBy,
-            execution, accuracy, compare);
+            execution, accuracy, compare, cohorts, effectiveCohort, aliasEventType);
         if (parsed.Request is null)
         {
             return new(null, parsed.StatusCode, parsed.Error);
@@ -94,7 +98,9 @@ public static class SavedReportRequestFactory
             To = selected.To,
             TrafficClass = selected.TrafficClass,
             Filters = selected.Filters,
-            SegmentTree = selected.SegmentTree
+            SegmentTree = selected.SegmentTree,
+            Cohort = selected.Cohort,
+            AliasEventType = selected.AliasEventType
         };
         return new(new SavedReportRequest(definition, scope)
         {
@@ -109,11 +115,11 @@ public static class SavedReportRequestFactory
     {
         foreach (string name in names)
         {
-            if (name is not ("from" or "to" or "traffic" or "filter" or "tenant" or "execution" or "accuracy" or "compare")
+            if (name is not ("from" or "to" or "traffic" or "filter" or "tenant" or "execution" or "accuracy" or "compare" or "cohort")
                 && !(name.StartsWith("param.", StringComparison.Ordinal)
                     && parameters is not null && parameters.Any(parameter => parameter.Name == name[6..])))
             {
-                return "Only from, to, traffic, filter, tenant, execution, accuracy and compare are supported report parameters.";
+                return "Only from, to, traffic, filter, tenant, execution, accuracy, compare and cohort are supported report parameters.";
             }
         }
         return null;

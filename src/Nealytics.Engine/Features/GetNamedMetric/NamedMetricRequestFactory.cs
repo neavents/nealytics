@@ -28,7 +28,10 @@ public static class NamedMetricRequestFactory
         IReadOnlyList<string>? groupBy = null,
         string? execution = null,
         string? accuracy = null,
-        string? compare = null)
+        string? compare = null,
+        ActorCohortRegistry? cohorts = null,
+        string? cohort = null,
+        string? aliasEventType = null)
     {
         if (identity.Rejected)
         {
@@ -80,6 +83,15 @@ public static class NamedMetricRequestFactory
                 compareKind, start, end, out DateTime prevStart, out DateTime prevEnd, out string? rangeError))
         {
             return new(null, 400, rangeError);
+        }
+        if (!CohortClauseSql.TryResolve(cohorts, cohort, end, out ActorCohort? resolvedCohort, out string? cohortError))
+        {
+            return new(null, 400, cohortError);
+        }
+        if (compareKind != ComparisonKind.None
+            && !CohortClauseSql.TryValidateRange(resolvedCohort, prevEnd, out string? prevCohortError))
+        {
+            return new(null, 400, prevCohortError);
         }
         if (!TrafficFilter.TryParse(traffic, out string? trafficClass))
         {
@@ -149,7 +161,9 @@ public static class NamedMetricRequestFactory
             TrafficClass = trafficClass,
             EventType = definition.EventType,
             Filters = combined,
-            SegmentTree = segmentTree
+            SegmentTree = segmentTree,
+            Cohort = resolvedCohort,
+            AliasEventType = aliasEventType
         };
         string? budget = AnalyticsQueryBudget.Violation(scope.Filters, groupBy?.Select(columns.ExpressionFor), scope.SegmentTree);
         if (budget is not null)

@@ -43,7 +43,7 @@
       "Infrastructure/Configuration/KafkaConnectorOptions.cs{140..201}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7355..7448}",
       "Program.cs{1953..2000}",
-      "Program.cs{11858..11947}"
+      "Program.cs{12252..12341}"
     ]
   }
 }

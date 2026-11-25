@@ -41,7 +41,9 @@ public static class RetentionRequestFactory
         MeasureRegistry measures,
         string? aliasEventType,
         DateTime nowUtc,
-        TenantSet? tenantSet = null)
+        TenantSet? tenantSet = null,
+        ActorCohortRegistry? cohorts = null,
+        string? cohortRaw = null)
     {
         ArgumentNullException.ThrowIfNull(filtersRaw);
 
@@ -150,6 +152,11 @@ public static class RetentionRequestFactory
             return RetentionRequestResult.Fail(StatusBadRequest, TrafficFilter.Rejection(trafficRaw));
         }
 
+        if (!CohortClauseSql.TryResolve(cohorts, cohortRaw, to, out ActorCohort? resolvedCohort, out string? cohortError))
+        {
+            return RetentionRequestResult.Fail(StatusBadRequest, cohortError);
+        }
+
         return RetentionRequestResult.Ok(new RetentionRequest
         {
             ProjectId = projectId,
@@ -164,6 +171,8 @@ public static class RetentionRequestFactory
             From = from,
             To = to,
             PeriodCount = periods,
+            Cohort = resolvedCohort,
+            CohortAliasEventType = aliasEventType,
         });
     }
 

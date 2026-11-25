@@ -243,7 +243,8 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
         QueryColumns queryColumns = new(dimensions, tenantAttributes, computed);
         NamedMetricRegistry metrics = new(options, measures);
         EventSegmentRegistry segments = new(options, queryColumns, measures);
-        SavedReportRegistry reports = new(options, metrics, segments);
+        ActorCohortRegistry cohorts = new(options, queryColumns, measures);
+        SavedReportRegistry reports = new(options, metrics, segments, cohorts);
         RollupRegistry rollups = new(options, dimensions, measures, tenantAttributes);
         return new ProjectContext(
             null,
@@ -256,7 +257,8 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
             metrics,
             segments,
             reports,
-            rollups);
+            rollups,
+            cohorts);
     }
 
     private static string DescribeValidationFailure(Exception error)

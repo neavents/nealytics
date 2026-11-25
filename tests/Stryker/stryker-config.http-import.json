@@ -26,8 +26,8 @@
       "Features/ImportJobs/ObjectImportControl.cs",
       "Features/ImportNdjson/NdjsonChunkBoundary.cs",
       "Features/ImportJobs/ImportJobState.cs{568..868}",
-      "Program.cs{13896..14155}",
-      "Program.cs{22815..22871}",
+      "Program.cs{14290..14549}",
+      "Program.cs{23209..23265}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7781..7847}"
     ]
   }

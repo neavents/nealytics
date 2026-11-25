@@ -18,6 +18,7 @@ public sealed class SavedReportOptions
     public string Name { get; set; } = string.Empty;
     public int Version { get; set; } = 1;
     public string Segment { get; set; } = string.Empty;
+    public string Cohort { get; set; } = string.Empty;
     public List<SavedReportFieldOptions> Fields { get; set; } = [];
     public List<string> GroupBy { get; set; } = [];
     public string Interval { get; set; } = string.Empty;
@@ -33,6 +34,7 @@ public sealed record SavedReportField(string Name, string Metric)
 public sealed record SavedReport(
     string Name, int Version, string? Segment, IReadOnlyList<SavedReportField> Fields)
 {
+    public string? Cohort { get; init; }
     public IReadOnlyList<string> GroupBy { get; init; } = Array.Empty<string>();
     public string? Interval { get; init; }
     public int Limit { get; init; } = 100;
@@ -49,7 +51,10 @@ public sealed class SavedReportRegistry
     private readonly FrozenDictionary<string, SavedReport> _byName;
 
     public SavedReportRegistry(
-        TelemetryEngineOptions options, NamedMetricRegistry metrics, EventSegmentRegistry segments)
+        TelemetryEngineOptions options,
+        NamedMetricRegistry metrics,
+        EventSegmentRegistry segments,
+        ActorCohortRegistry? cohorts = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(metrics);
@@ -87,6 +92,11 @@ public sealed class SavedReportRegistry
             if (segment is not null && segments.Find(segment) is null)
             {
                 throw Invalid(index, "segment is not declared");
+            }
+            string? cohort = string.IsNullOrWhiteSpace(declaration.Cohort) ? null : declaration.Cohort.Trim();
+            if (cohort is not null && cohorts?.Find(cohort) is null)
+            {
+                throw Invalid(index, "cohort is not declared");
             }
             List<SavedReportFieldOptions>? configuredFields = declaration.Fields;
             if (configuredFields is null || configuredFields.Count is < 1 or > 16)
@@ -139,6 +149,7 @@ public sealed class SavedReportRegistry
             }
             definitions.Add(new SavedReport(name, 1, segment, Array.AsReadOnly(fields.ToArray()))
             {
+                Cohort = cohort,
                 GroupBy = groups,
                 GroupExpressions = Array.AsReadOnly(groups.Select(columns.ExpressionFor).ToArray()),
                 Interval = interval,

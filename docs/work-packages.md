@@ -427,3 +427,16 @@ and `AnalyticsQueryBudget`), and `114/114` real ClickHouse `25.3` integration ch
 (`RichAnalyticsIntegrationTests`, `NamedMetricIntegrationTests`, `AnalyticsPlanningIntegrationTests`).
 See the [C9 verification ledger](packages/c9-rich-expressions-and-sketches-verification.md).
 Wave 2 diff-mode Stryker checks remain deferred to end of Wave 2 (`C11`).
+
+### C10: declarative behavioral actor cohorts
+
+[Package C10](packages/c10-behavioral-cohorts.md) is locally qualified on Linux `x86_64`
+(`feat/analytics-customization-c10-behavioral-cohorts`) and merged into
+`feat/analytics-customization` with `0` warnings / `0` errors Release build, `24/24` native checks,
+`4,355/4,355` unit checks (`76.45%` L / `79.33%` B whole-engine Cobertura; `100.00%` L across
+`ActorCohortRegistry`, `CohortClauseSql`, `IdentityStitching`, `ScopeClause`, `GetAnalyticsPlanEndpoint`,
+`SavedReportRegistry`, and `SavedReportRequestFactory`), and `115/115` real ClickHouse `25.3`
+integration checks (`BehavioralCohortIntegrationTests`, `RichAnalyticsIntegrationTests`,
+`NamedMetricIntegrationTests`, `AnalyticsPlanningIntegrationTests`).
+See the [C10 verification ledger](packages/c10-behavioral-cohorts-verification.md).
+Wave 2 diff-mode Stryker checks run at the end of Wave 2 (`C11`).
