@@ -378,3 +378,8 @@ files (`20,162/27,650` L, `6,865/8,828` B whole-engine Unit), and `28/28` real C
 MinIO S3 + HTTP + GCS integration checks. See the
 [E10 ledger](packages/e10-object-csv-import-verification.md). Stryker runs remain deferred per owner
 instruction; benchmarks remain stopped and `main` untouched.
+
+## Next v3 gap-closure track (Waves 1–5: A9, D8–D12, C9–C11, E11–E16)
+
+See the [5-wave v3 gap-closure roadmap](v3-gap-closure-plan.md) for the bounded zero-SQL packages,
+6-provider bulletproof outbound sink plan (`E14`), and mandatory paranoid test matrix.
