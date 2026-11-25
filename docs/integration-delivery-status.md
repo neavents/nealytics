@@ -13,8 +13,8 @@ category E and the broader product roadmap remain open. Hosting is outside curre
 | File upload | Streamed UTF-8 NDJSON and headered CSV, accepted-prefix receipts and bounded source mapping | CSV checkpoints, object-store CSV, Parquet and automatic source retry are separate |
 | Durable import progress | Caller-driven chunk jobs, persisted latest receipt, single-job status, project-scoped paginated discovery and contract fencing | Uncertain admissions require reconciliation; no automatic resolution, scheduling or retention |
 | S3 objects | Named project-pinned sources, signed inspection/ranges, version/ETag fencing, bounded NDJSON chunks and checkpoint retries | No scans, notifications, credential discovery/refresh or other formats |
-| HTTP objects | Named fixed HTTP NDJSON sources, private keyed snapshots, exact strong-validator ranges and D1 receipts | No arbitrary request URLs, redirects, credential discovery, scans or schedules; x64/remote checks deferred |
-| GCS objects | Named XML HMAC sources, private descriptors, retained generations, metadata fences and bounded NDJSON checkpoint retries | Local protocol/storage/ARM64 qualification; live Google-service and deferred x64/remote checks remain unrun |
+| HTTP objects | Named fixed HTTP NDJSON sources, private keyed snapshots, exact strong-validator ranges and D1 receipts | No arbitrary request URLs, redirects, credential discovery, scans or schedules; remote CI deferred |
+| GCS objects | Named XML HMAC sources, private descriptors, retained generations, metadata fences and bounded NDJSON checkpoint retries | Local protocol/storage/ARM64/x86_64 container qualification passed; live Google-service and remote CI remain unrun |
 | Custom source declarations | Nested JSON bindings, defaults, dimensions/measures and existing policy validation | No arbitrary scripts, generated identities/times or externally supplied internal delivery identities |
 
 Use the [delivery index](work-packages.md), [CSV guide](csv-import.md), [S3 guide](s3-import.md),

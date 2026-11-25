@@ -1,5 +1,14 @@
 # Implementation evidence
 
+Full Linux `x86_64` integration (`359/359` excluding `PerformanceMeasurement`) and all 11
+published `amd64` container/native connector qualifications (`ndjson`, `ndjson --mapped`,
+`ndjson --jobs`, `csv`, `s3`, `s3 --mapped`, `http-import`, `http-import --mapped`, `gcs`,
+`gcs --mapped`, `native/test_artifact.py` with `io_uring` + `custom`) pass on
+`feat/developer-operator-tools` alongside D3. See
+[x86_64 connector ledger](packages/x64-connector-qualification.md). Live Google-service GCS,
+`linux-arm64` host checks, remote CI, and `archy` CLI remain unrun/unavailable; measurements
+remain stopped and `main` untouched.
+
 D3 project-scoped Kafka source health (alongside the `io_uring`/WAL overhaul and v3 endpoint/mapping
 cleanups) is locally qualified on Linux `x86_64` at `e26a7f0` on
 `feat/developer-operator-tools-d3-kafka-source-health` and merged into `feat/developer-operator-tools`.

@@ -17,4 +17,4 @@ export NealyticsNativeLibrary="$bridge"
 export OTEL_SDK_DISABLED=true
 
 cd src/Nealytics.Engine
-dotnet stryker --config-file "../../tests/Stryker/$configuration" --output "$output" --log-to-file
+dotnet stryker --config-file "../../tests/Stryker/$configuration" --output "$output" --log-to-file "${@:5}"

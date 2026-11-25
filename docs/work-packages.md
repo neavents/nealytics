@@ -280,8 +280,13 @@ distinguishes assignment, transport/security failure and lifecycle state without
 changing offsets/retries. Local Linux x64 qualification passes `24` native checks, `4,209` unit checks,
 `40` real-broker Kafka integration checks, `100.00%` line/branch coverage on modified files, `100.00%`
 across five Stryker suites (`kafka`, `mapping`, `jobs`, `directory`, `http-import`), and canonical/mapped/
-13-scenario encrypted published `amd64` container checks. See the
-[D3 verification ledger](packages/d3-kafka-source-health-verification.md) and
+13-scenario encrypted published `amd64` container checks. Follow-on x86_64 qualification on
+`feat/developer-operator-tools` passes all `359/359` `Tests.Integration` cases (excluding stopped
+`PerformanceMeasurement`) plus all 11 published `amd64` container/native connector checks (`ndjson`,
+`ndjson --mapped`, `ndjson --jobs`, `csv`, `s3`, `s3 --mapped`, `http-import`, `http-import --mapped`,
+`gcs`, `gcs --mapped`, and `native/test_artifact.py`). See the
+[D3 verification ledger](packages/d3-kafka-source-health-verification.md),
+[x86_64 connector ledger](packages/x64-connector-qualification.md), and
 [Kafka guide](kafka-connector.md). Source repair, additional declarations, active lag probes,
-`linux-arm64` host runs, and `archy` CLI checks remain separate or unavailable; benchmarks remain stopped
-and main untouched.
+live Google-service GCS checks, `linux-arm64` host runs, remote CI, and `archy` CLI checks remain
+separate, unrun, or unavailable; benchmarks remain stopped and main untouched.
