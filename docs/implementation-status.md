@@ -10,7 +10,11 @@ passes with 0 warnings/errors, `24/24` native checks pass, `4,334/4,334` unit ch
 `100.00%` L / `99.60%` B on `ReloadCompatibilityGuard.cs`; `96.65%` L / `94.44%` B on
 `ConfigurationReloadCoordinator.cs`; whole-engine Unit `23,041/30,766` L `74.89%`, `7,887/9,982` B `79.01%`),
 and `112/112` real ClickHouse `25.3` integration checks (`LiveReloadIntegrationTests`,
-`NamedMetricIntegrationTests`, `AnalyticsPlanningIntegrationTests`) pass. See
+`NamedMetricIntegrationTests`, `AnalyticsPlanningIntegrationTests`) pass. Wave 1 diff-mode Stryker
+(`--since` `dd14ac3`) scores `470/489` (`96.11%`) on `stryker-config.reload.json`, `291/341` (`85.34%`) on
+`stryker-config.quarantine.json` (plus follow-on `CS0165` elimination and test hardening), and preliminary
+`321/505` (`63.56%`) / `74/130` (`56.92%`) on `query-governance` / `config-validation` prior to filter
+broadening (`4,334/4,334` Release Unit & `24/24` Native pass). See
 [D9 ledger](packages/d9-live-config-reload-verification.md) and [5-wave roadmap](v3-gap-closure-plan.md).
 
 D8 durable ingestion quarantine and scoped replay (`/api/v1/telemetry/quarantine`, `?onError=quarantine`,
