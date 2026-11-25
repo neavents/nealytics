@@ -14,6 +14,7 @@ using Nealytics.Engine.Features.HttpImport;
 using Nealytics.Engine.Features.ImportCsv;
 using Nealytics.Engine.Features.ImportJobs;
 using Nealytics.Engine.Features.ImportNdjson;
+using Nealytics.Engine.Features.ImportParquet;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Features.Quarantine;
@@ -206,7 +207,7 @@ public static class ConfigurationValidationRunner
     private static void ValidateImportsAndConnectors(
         TelemetryEngineOptions options, ApiKeyValidator keys, ProjectCatalog projects)
     {
-        if (options.EnableNdjsonImport || options.EnableCsvImport)
+        if (options.EnableNdjsonImport || options.EnableCsvImport || options.EnableParquetImport)
         {
             _ = NdjsonImportLimits.Create(options);
         }
@@ -218,6 +219,11 @@ public static class ConfigurationValidationRunner
         {
             _ = new CsvSourceMappings(options, projects);
         }
+        if (options.EnableParquetImport)
+        {
+            _ = new ParquetSourceMappings(options, projects);
+        }
+        ImportJobLimits.ValidateDecompressionOptions(options);
         if (options.EnableImportJobs)
         {
             ImportJobLimits jobLimits = ImportJobLimits.Create(options);

@@ -14,6 +14,7 @@ internal sealed class ImportJobContracts
 {
     private readonly Dictionary<string, string> _projects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _csvProjects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _parquetProjects = new(StringComparer.Ordinal);
     private readonly string _default;
 
     public ImportJobContracts(TelemetryEngineOptions options, ProjectCatalog projects, ImportJobLimits limits)
@@ -37,11 +38,22 @@ internal sealed class ImportJobContracts
                     "import-contract-csv-v1", resolved, mapping.Value, options, limits);
             }
         }
+        foreach (KeyValuePair<string, SourceMappingOptions> mapping in options.ParquetSourceMappings)
+        {
+            ProjectContext? resolved = projects.Resolve(mapping.Key);
+            if (resolved is not null)
+            {
+                _parquetProjects[mapping.Key] = Fingerprint(
+                    "import-contract-parquet-v1", resolved, mapping.Value, options, limits);
+            }
+        }
     }
 
     public string Find(string project) => _projects.GetValueOrDefault(project, _default);
 
     public string? FindCsv(string project) => _csvProjects.GetValueOrDefault(project);
+
+    public string? FindParquet(string project) => _parquetProjects.GetValueOrDefault(project);
 
     private static string Fingerprint(string kind, ProjectContext project, SourceMappingOptions? mapping,
         TelemetryEngineOptions options, ImportJobLimits limits)

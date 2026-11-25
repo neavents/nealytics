@@ -3,6 +3,7 @@ namespace Nealytics.Engine.Features.Quarantine;
 using System;
 using System.Buffers;
 using System.Collections.Frozen;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipelines;
 using System.Text.Json;
@@ -12,6 +13,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Nealytics.Engine.Features.ImportCsv;
 using Nealytics.Engine.Features.ImportNdjson;
+using Nealytics.Engine.Features.ImportParquet;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Features.SourceMapping;
@@ -28,7 +30,8 @@ internal sealed class QuarantineReplayer(
     ILoggerFactory logging,
     NdjsonSourceMappings? ndjsonMappings = null,
     CsvSourceMappings? csvMappings = null,
-    KafkaConnectorSettings? kafkaSettings = null)
+    KafkaConnectorSettings? kafkaSettings = null,
+    ParquetSourceMappings? parquetMappings = null)
 {
     public async Task<ReplayResult> ReplayAsync(
         Guid quarantineId, IngestionKeyPolicy policy, CancellationToken cancellationToken)
@@ -55,6 +58,15 @@ internal sealed class QuarantineReplayer(
             }
             (payload, parseError) = await ParseCsvRecordAsync(
                 rawBytes, entry.CsvHeader!, csvMapping, cancellationToken);
+        }
+        else if (entry.SourceKind == "parquet")
+        {
+            ParquetProjectMapping? pqMapping = parquetMappings?.Find(policy.PinnedProject!);
+            if (pqMapping is null)
+            {
+                return ReplayResult.Fail(404, "parquet_mapping_not_found");
+            }
+            (payload, parseError) = ParseJsonRecord(rawBytes, pqMapping);
         }
         else
         {
@@ -149,6 +161,45 @@ internal sealed class QuarantineReplayer(
                 return (null, "timestamp_out_of_range");
             }
             return (root.Deserialize(TelemetryRequestJson.Payload)!, null);
+        }
+        catch (JsonException)
+        {
+            return (null, "invalid_json");
+        }
+        catch (InvalidDataException)
+        {
+            return (null, "invalid_mapping");
+        }
+    }
+
+    private (GlobalTelemetryPayload? Payload, string? Error) ParseJsonRecord(
+        byte[] rawBytes, ParquetProjectMapping mapping)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(rawBytes);
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return (null, "invalid_record");
+            }
+            List<string> colNames = [];
+            List<string> cellValues = [];
+            foreach (JsonProperty prop in root.EnumerateObject())
+            {
+                colNames.Add(prop.Name);
+                cellValues.Add(prop.Value.ValueKind == JsonValueKind.Null
+                    ? string.Empty
+                    : prop.Value.ValueKind == JsonValueKind.String
+                        ? prop.Value.GetString() ?? string.Empty
+                        : prop.Value.GetRawText());
+            }
+            FrozenDictionary<string, int>? bound = mapping.BindColumns(colNames);
+            if (bound is null)
+            {
+                return (null, "invalid_header");
+            }
+            return (mapping.ReadFromCells(bound, cellValues, options.ImportMaxLineBytes), null);
         }
         catch (JsonException)
         {

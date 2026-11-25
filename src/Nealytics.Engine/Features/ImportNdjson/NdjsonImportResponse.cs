@@ -14,6 +14,8 @@ public sealed record NdjsonImportResponse(
     internal int StatusCode => Error is null ? StatusCodes.Status202Accepted
         : Error is "line_too_large" or "record_too_large" or "body_too_large" or "quarantine_payload_too_large"
             ? StatusCodes.Status413PayloadTooLarge
+        : Error is "decompression_limit_exceeded" or "invalid_compressed_stream"
+            ? StatusCodes.Status422UnprocessableEntity
         : Error == "quarantine_full" ? StatusCodes.Status429TooManyRequests
         : Error == "quarantine_unavailable" ? StatusCodes.Status503ServiceUnavailable
         : StatusCodes.Status400BadRequest;

@@ -113,6 +113,43 @@ internal sealed class GcsObjectClient : IDisposable
         }
     }
 
+    public async Task<byte[]> ReadRangeBytesAsync(
+        GcsSource source,
+        GcsObjectSnapshot snapshot,
+        long offset,
+        int count,
+        CancellationToken cancellationToken)
+    {
+        if (!snapshot.IsValid(source) || offset < 0 || count <= 0 || offset + count > snapshot.Bytes)
+        {
+            throw new GcsImportException(400, "invalid_object_request");
+        }
+        HttpRequestMessage request = CreateChunkRequest(source, snapshot, offset, count);
+        return await FetchAsync(source, request, async (response, token) =>
+        {
+            RequireStatus(response, HttpStatusCode.PartialContent);
+            RequireRepresentation(response, snapshot);
+            if (response.Content.Headers.ContentLength != count)
+            {
+                throw new GcsImportException(502, "source_protocol_error");
+            }
+            RequireValidContentRange(response.Content.Headers.ContentRange, offset, count, snapshot.Bytes);
+            byte[] result = new byte[count];
+            int total = 0;
+            Stream body = await response.Content.ReadAsStreamAsync(token);
+            while (total < count)
+            {
+                int read = await body.ReadAsync(result.AsMemory(total, count - total), token);
+                if (read == 0)
+                {
+                    throw new GcsImportException(502, "source_protocol_error");
+                }
+                total += read;
+            }
+            return result;
+        }, cancellationToken);
+    }
+
     private int FrameChunk(string format, ReadOnlySpan<byte> bytes, bool includeHeaderRow, bool final) =>
         format == "csv"
             ? CsvChunkBoundary.Length(bytes, final, includeHeaderRow, _input.LineBytes, _input.Records)

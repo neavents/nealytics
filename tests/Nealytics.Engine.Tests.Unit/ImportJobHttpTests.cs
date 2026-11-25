@@ -216,7 +216,7 @@ public sealed class ImportJobHttpTests : IClassFixture<ImportJobHttpTests.Fixtur
             Assert.Null(disabled.Services.GetService<ImportJobContracts>());
         }
         await using var invalid = new NdjsonImportHttpTests.Factory(enabled: false, configure: options => options.EnableImportJobs = true);
-        Assert.Equal("Import jobs require NDJSON or CSV import, 1–4096 jobs and a positive body limit.",
+        Assert.Equal("Import jobs require NDJSON, CSV, or Parquet import, 1–4096 jobs and a positive body limit.",
             Assert.Throws<InvalidOperationException>(() => invalid.Client).Message);
     }
 

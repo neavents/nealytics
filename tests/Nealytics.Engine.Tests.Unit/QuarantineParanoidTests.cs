@@ -139,7 +139,7 @@ public sealed class QuarantineParanoidTests
             validEntry with { Id = Guid.Empty },
             validEntry with { ProjectId = "" },
             validEntry with { ProjectId = new string('p', 257) },
-            validEntry with { SourceKind = "parquet" },
+            validEntry with { SourceKind = "xml" },
             validEntry with { SourceName = "" },
             validEntry with { SourceName = new string('s', 513) },
             validEntry with { Position = -1 },

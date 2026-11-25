@@ -7,8 +7,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Nealytics.Engine.Features.AnalyticsOutput;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Query;
 
 public static class GetDistributionEndpoint
@@ -30,6 +32,11 @@ public static class GetDistributionEndpoint
             if (identity.Rejected)
             {
                 return identity.Rejection();
+            }
+
+            if (!AnalyticsTabularProjections.TryResolveFormat(context, out AnalyticsOutputFormatKind outputFormat, out IResult? formatFailure))
+            {
+                return formatFailure!;
             }
 
             TelemetryEngineOptions engineOptions = options.Value;
@@ -63,7 +70,7 @@ public static class GetDistributionEndpoint
             }
 
             DistributionResponse response = await query.ExecuteAsync(parsed.Request, cancellationToken);
-            return Results.Ok(response);
+            return AnalyticsTabularProjections.Respond(outputFormat, response, AnalyticsTabularProjections.FromDistribution);
         })
         .WithName("GetDistribution")
         .Produces<DistributionResponse>(StatusCodes.Status200OK)

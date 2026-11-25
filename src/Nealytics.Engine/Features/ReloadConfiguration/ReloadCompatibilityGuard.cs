@@ -125,10 +125,15 @@ internal static class ReloadCompatibilityGuard
         CheckInt(reasons, "topology:ProbeTimeoutSeconds", current.ProbeTimeoutSeconds, candidate.ProbeTimeoutSeconds);
         CheckInt(reasons, "topology:ConnectionMaxIdleSeconds", current.ConnectionMaxIdleSeconds, candidate.ConnectionMaxIdleSeconds);
         CheckBool(reasons, "topology:EnableCsvImport", current.EnableCsvImport, candidate.EnableCsvImport);
+        CheckBool(reasons, "topology:EnableParquetImport", current.EnableParquetImport, candidate.EnableParquetImport);
+        CheckInt(reasons, "topology:MaxParquetImportBytes", current.MaxParquetImportBytes, candidate.MaxParquetImportBytes);
         CheckBool(reasons, "topology:EnableNdjsonImport", current.EnableNdjsonImport, candidate.EnableNdjsonImport);
         CheckInt(reasons, "topology:ImportMaxConcurrency", current.ImportMaxConcurrency, candidate.ImportMaxConcurrency);
         CheckBool(reasons, "topology:EnableImportJobs", current.EnableImportJobs, candidate.EnableImportJobs);
         CheckInt(reasons, "topology:ImportJobMaxJobs", current.ImportJobMaxJobs, candidate.ImportJobMaxJobs);
+        CheckInt(reasons, "topology:ImportMaxCompressedBytes", current.ImportMaxCompressedBytes, candidate.ImportMaxCompressedBytes);
+        CheckLong(reasons, "topology:ImportMaxDecompressedBytes", current.ImportMaxDecompressedBytes, candidate.ImportMaxDecompressedBytes);
+        CheckInt(reasons, "topology:ImportMaxDecompressionRatio", current.ImportMaxDecompressionRatio, candidate.ImportMaxDecompressionRatio);
         CheckBool(reasons, "topology:EnableQuarantine", current.EnableQuarantine, candidate.EnableQuarantine);
         CheckInt(reasons, "topology:QuarantineMaxRecords", current.QuarantineMaxRecords, candidate.QuarantineMaxRecords);
         CheckInt(reasons, "topology:QuarantineMaxPayloadBytes", current.QuarantineMaxPayloadBytes, candidate.QuarantineMaxPayloadBytes);
@@ -391,7 +396,8 @@ internal static class ReloadCompatibilityGuard
             if (a[i].Name != b[i].Name || a[i].ProjectId != b[i].ProjectId || a[i].Url != b[i].Url
                 || a[i].IdentityKey != b[i].IdentityKey || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp
                 || a[i].MaxObjectBytes != b[i].MaxObjectBytes || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds
-                || a[i].Format != b[i].Format || !DictionaryEquals(a[i].Headers, b[i].Headers))
+                || a[i].Format != b[i].Format || a[i].Compression != b[i].Compression
+                || !DictionaryEquals(a[i].Headers, b[i].Headers))
             {
                 return false;
             }
@@ -414,7 +420,7 @@ internal static class ReloadCompatibilityGuard
                 || a[i].AccessKey != b[i].AccessKey || a[i].SecretKey != b[i].SecretKey
                 || a[i].IdentityKey != b[i].IdentityKey || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp
                 || a[i].MaxObjectBytes != b[i].MaxObjectBytes || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds
-                || a[i].Format != b[i].Format)
+                || a[i].Format != b[i].Format || a[i].Compression != b[i].Compression)
             {
                 return false;
             }
@@ -437,7 +443,8 @@ internal static class ReloadCompatibilityGuard
                 || a[i].AccessKey != b[i].AccessKey || a[i].SecretKey != b[i].SecretKey
                 || a[i].SessionToken != b[i].SessionToken || a[i].PathStyle != b[i].PathStyle
                 || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp || a[i].MaxObjectBytes != b[i].MaxObjectBytes
-                || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds || a[i].Format != b[i].Format)
+                || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds || a[i].Format != b[i].Format
+                || a[i].Compression != b[i].Compression)
             {
                 return false;
             }

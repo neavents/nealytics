@@ -5,10 +5,12 @@ using System.Buffers;
 using System.IO;
 using System.IO.Pipelines;
 using System.Security.Cryptography;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Nealytics.Engine.Features.ImportCsv;
 using Nealytics.Engine.Features.ImportNdjson;
+using Nealytics.Engine.Infrastructure.Networking;
 using Nealytics.Engine.Infrastructure.Storage.Wal;
 
 internal sealed class ImportJobCoordinator : IDisposable
@@ -111,6 +113,191 @@ internal sealed class ImportJobCoordinator : IDisposable
         AppendCoreAsync(request, project, "csv", contract, source,
             (bytes, isFirstChunk) => CsvChunkBoundary.HasValidNonFinalBoundary(bytes, isFirstChunk, recordLimit),
             (reader, previous) => ingest(reader, previous?.CsvHeader), cancellationToken);
+
+    public Task<ImportJobResult> AppendCompressedNdjsonAsync(
+        ImportJobRequest request,
+        string project,
+        ReadOnlyMemory<byte> compressedBytes,
+        string compression,
+        Func<PipeReader, Task<NdjsonImportResponse>> ingest,
+        CancellationToken cancellationToken) =>
+        AppendCompressedCoreAsync(
+            request,
+            project,
+            "ndjson",
+            _contracts.Find(project),
+            compressedBytes,
+            compression,
+            async (reader, _) => (await ingest(reader), null),
+            cancellationToken);
+
+    public Task<ImportJobResult> AppendCompressedCsvAsync(
+        ImportJobRequest request,
+        string project,
+        string contract,
+        ReadOnlyMemory<byte> compressedBytes,
+        string compression,
+        Func<PipeReader, string?, Task<(NdjsonImportResponse Receipt, string? CsvHeader)>> ingest,
+        CancellationToken cancellationToken) =>
+        AppendCompressedCoreAsync(
+            request,
+            project,
+            "csv",
+            contract,
+            compressedBytes,
+            compression,
+            ingest,
+            cancellationToken);
+
+    private async Task<ImportJobResult> AppendCompressedCoreAsync(
+        ImportJobRequest request,
+        string project,
+        string format,
+        string contract,
+        ReadOnlyMemory<byte> compressedBytes,
+        string compression,
+        Func<PipeReader, string?, Task<(NdjsonImportResponse Receipt, string? CsvHeader)>> ingest,
+        CancellationToken cancellationToken)
+    {
+        if (!_gate.Wait(0))
+        {
+            return ImportJobResult.Reject(429, "job_busy");
+        }
+        try
+        {
+            if (request.Offset != 0 || compressedBytes.IsEmpty || compressedBytes.Length != request.SourceBytes)
+            {
+                return ImportJobResult.Reject(400, "invalid_chunk_boundary");
+            }
+            string effectiveContract = Convert.ToHexString(
+                SHA256.HashData(Encoding.UTF8.GetBytes(contract + ":compression=" + compression)));
+            string hash = Convert.ToHexString(SHA256.HashData(compressedBytes.Span));
+            ImportJobState? previous = _store.Find(request.JobId);
+            ImportJobResult? conflict = Check(
+                previous, request, project, format, effectiveContract, compressedBytes.Length, hash);
+            if (conflict is not null)
+            {
+                return conflict;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            ImportJobState pending = new(1, request.JobId, project, request.SourceId, request.SourceBytes,
+                effectiveContract, "processing", 0, previous?.AcceptedRecords ?? 0,
+                request.ChunkId, 0, compressedBytes.Length, hash, null)
+            {
+                Format = format,
+                Compression = compression,
+                CsvHeader = previous?.CsvHeader
+            };
+            _store.Save(pending);
+            try
+            {
+                NdjsonImportResponse receipt;
+                string? csvHeader = null;
+                try
+                {
+                    (receipt, csvHeader) = await CompressedStreamPump.RunAsync(
+                        compressedBytes,
+                        compression,
+                        _limits.MaxDecompressedBytes,
+                        _limits.MaxDecompressionRatio,
+                        reader => ingest(reader, previous?.CsvHeader),
+                        cancellationToken);
+                }
+                catch (DecompressionLimitException)
+                {
+                    receipt = new NdjsonImportResponse(0, 0, "decompression_limit_exceeded");
+                }
+                catch (InvalidDataException)
+                {
+                    receipt = new NdjsonImportResponse(0, 0, "invalid_compressed_stream");
+                }
+
+                bool completed = receipt.Error is null;
+                NdjsonImportResponse storedReceipt = completed
+                    ? receipt with { NextByteOffset = request.SourceBytes }
+                    : receipt with { NextByteOffset = 0 };
+                ImportJobState finished = pending with
+                {
+                    NextByteOffset = completed ? request.SourceBytes : 0,
+                    AcceptedRecords = pending.AcceptedRecords + receipt.AcceptedRecords,
+                    Status = completed ? "complete" : "rejected",
+                    Receipt = storedReceipt,
+                    CsvHeader = csvHeader ?? pending.CsvHeader
+                };
+                _store.Save(finished);
+                return new(storedReceipt.StatusCode, finished.Response(), null);
+            }
+            catch
+            {
+                _store.MarkUncertain(request.JobId);
+                throw;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public async Task<ImportJobResult> AppendParquetAsync(
+        ImportJobRequest request,
+        string project,
+        string contract,
+        int spanBytes,
+        string chunkHash,
+        Func<Task<NdjsonImportResponse>> ingest,
+        CancellationToken cancellationToken)
+    {
+        if (!_gate.Wait(0))
+        {
+            return ImportJobResult.Reject(429, "job_busy");
+        }
+        try
+        {
+            if (spanBytes < 0 || spanBytes > request.SourceBytes - request.Offset || !ImportJobRequest.IsDigest(chunkHash))
+            {
+                return ImportJobResult.Reject(400, "invalid_chunk_boundary");
+            }
+            ImportJobState? previous = _store.Find(request.JobId);
+            ImportJobResult? conflict = Check(previous, request, project, "parquet", contract, spanBytes, chunkHash);
+            if (conflict is not null)
+            {
+                return conflict;
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            ImportJobState pending = new(1, request.JobId, project, request.SourceId, request.SourceBytes,
+                contract, "processing", request.Offset, previous?.AcceptedRecords ?? 0,
+                request.ChunkId, request.Offset, spanBytes, chunkHash, null)
+            {
+                Format = "parquet",
+                CsvHeader = null,
+            };
+            _store.Save(pending);
+            try
+            {
+                NdjsonImportResponse receipt = await ingest();
+                ImportJobState finished = pending with
+                {
+                    NextByteOffset = request.Offset + receipt.NextByteOffset,
+                    AcceptedRecords = pending.AcceptedRecords + receipt.AcceptedRecords,
+                    Status = receipt.Error is not null ? "rejected"
+                        : request.Offset + receipt.NextByteOffset == request.SourceBytes ? "complete" : "ready",
+                    Receipt = receipt,
+                };
+                _store.Save(finished);
+                return new(receipt.StatusCode, finished.Response(), null);
+            }
+            catch
+            {
+                _store.MarkUncertain(request.JobId);
+                throw;
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     private async Task<ImportJobResult> AppendCoreAsync(ImportJobRequest request, string project, string format,
         string contract, PipeReader source, NonFinalBoundaryPredicate hasValidNonFinalBoundary,
@@ -289,7 +476,7 @@ internal sealed class ImportJobCoordinator : IDisposable
             };
         }
         int accepted = request.AcceptedRecords ?? 0;
-        if (accepted > state.ChunkBytes)
+        if (state.Format != "parquet" && accepted > state.ChunkBytes)
         {
             return null;
         }

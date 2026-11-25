@@ -10,7 +10,7 @@ using Nealytics.Engine.Infrastructure.Configuration;
 internal sealed record S3Source(
     string Name, string ProjectId, Uri Endpoint, string Bucket, string Region, string Prefix,
     string AccessKey, string SecretKey, string SessionToken, bool PathStyle, long MaxObjectBytes,
-    TimeSpan Timeout, string Format = "ndjson");
+    TimeSpan Timeout, string Format = "ndjson", string Compression = "none");
 
 internal sealed class S3Sources
 {
@@ -26,9 +26,9 @@ internal sealed class S3Sources
         if (options.S3Sources is null
             || options.S3Sources.Count > 32
             || (options.S3Sources.Count != 0
-                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport))))
+                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport && !options.EnableParquetImport))))
         {
-            throw new InvalidOperationException("S3 accepts at most 32 sources and requires NDJSON import jobs.");
+            throw new InvalidOperationException("S3 accepts at most 32 sources and requires import jobs.");
         }
 
         Dictionary<string, S3Source> sources = new(StringComparer.Ordinal);
@@ -65,7 +65,8 @@ internal sealed class S3Sources
             || !IsValidIdentifierToken(declaration.Name, 64)
             || existing.ContainsKey(declaration.Name)
             || !IsValidProjectId(declaration.ProjectId, projects)
-            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options))
+            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options)
+            || !IsSupportedCompression(declaration.Compression, declaration.Format))
         {
             throw InvalidDeclaration();
         }
@@ -97,12 +98,18 @@ internal sealed class S3Sources
             declaration.PathStyle,
             declaration.MaxObjectBytes,
             TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds),
-            declaration.Format);
+            declaration.Format,
+            declaration.Compression);
     }
 
     private static bool IsSupportedFormat(string? format, string projectId, TelemetryEngineOptions options) =>
         (format == "ndjson" && options.EnableNdjsonImport)
-        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId));
+        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId))
+        || (format == "parquet" && options.EnableParquetImport && options.ParquetSourceMappings.ContainsKey(projectId));
+
+    private static bool IsSupportedCompression(string? compression, string? format) =>
+        compression is "none" or "gzip" or "zstd"
+        && (format != "parquet" || compression == "none");
 
     private static bool IsValidProjectId(string? projectId, ProjectCatalog projects) =>
         !string.IsNullOrWhiteSpace(projectId)
