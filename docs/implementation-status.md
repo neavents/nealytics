@@ -1,5 +1,14 @@
 # Implementation evidence
 
+D6 operator-controlled Kafka poison offset fence (`Kafka:PoisonSkipPartition` + `PoisonSkipOffset`)
+is locally qualified on Linux `x86_64` on `feat/developer-operator-tools-d6-kafka-poison-fence`:
+`24` native checks, `4,247` unit checks, `100.00%` Cobertura on `KafkaPoisonFence.cs`,
+`KafkaConnector.cs`, and `KafkaConnectorOptions.cs` (`19,703/27,078` L, `6,638/8,600` B whole-engine
+Native+Unit), and `5/5` real Apache Kafka `4.1.1` + ClickHouse `25.3`
+`KafkaConnectorIntegrationTests` pass. See [D6 ledger](packages/d6-kafka-poison-fence-verification.md)
+and [Kafka guide](kafka-connector.md). Stryker is deferred per owner instruction; `linux-arm64`,
+remote CI, and `archy` CLI remain unrun/unavailable; measurements remain stopped and `main` untouched.
+
 D5 explicit terminal import-job retention (`DELETE /api/v1/telemetry/import/jobs/{jobId:guid}`) is
 locally qualified on Linux `x86_64` on `feat/developer-operator-tools-d5-import-job-retention`:
 `24` native checks, `4,240` unit checks, `100.00%` changed-file Cobertura lines/branches

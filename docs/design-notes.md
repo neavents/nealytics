@@ -749,3 +749,13 @@ verifies project ownership (`404 job_not_found`) and terminal status (`complete`
 `ImportJobJournal.Delete`, and removes the state entry from `ImportJobStore` under `_sync`. Missing
 or unlinking failures fault `ImportJobStore` (`503 job_storage_unavailable`) cleanly while healthy
 deletions leave WAL/ClickHouse telemetry intact and return `204 No Content`.
+
+## D6 operator-controlled Kafka poison offset fence
+
+**A paired, one-shot `Interlocked.CompareExchange` fence isolates single-offset poison skipping to
+parse/validation errors.** `KafkaPoisonFence.Create` validates that `PoisonSkipPartition` and
+`PoisonSkipOffset` are either both null (`Disabled`) or both non-negative (`offset < long.MaxValue`)
+eagerly inside `AddKafkaConnector` before the consumer opens. Inside `KafkaConnector.TryParseRecord`,
+only `InvalidDataException` raised by `KafkaRecordParser.Parse` matching the exact `(partition,
+offset)` consumes the single-use atomic flag so subsequent deliveries, other offsets/partitions,
+valid records, and WAL/ClickHouse persistence failures cannot be bypassed or swallowed.

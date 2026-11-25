@@ -9,7 +9,7 @@ category E and the broader product roadmap remain open. Hosting is outside curre
 | Capability | Qualified scope | Important boundary |
 | --- | --- | --- |
 | Events ingestion | Existing track/beacon contracts, WAL persistence, optional custom dispatcher and Linux io_uring | Backend defaults stay unchanged; no current speed claims |
-| Kafka | One configured project/topic/group; manual durable offsets; real TLS and PLAIN/SCRAM over TLS qualification; read-only observed source health | At-least-once replay; poison/failure stops the host; poison repair, ACL/vendor and multi-source declarations remain |
+| Kafka | One configured project/topic/group; manual durable offsets; real TLS and PLAIN/SCRAM over TLS qualification; read-only observed source health; one-shot operator poison offset fence (`D6`) | At-least-once replay; poison/failure stops host unless explicitly fenced; ACL/vendor and multi-source declarations remain |
 | File upload | Streamed UTF-8 NDJSON and headered CSV, accepted-prefix receipts and bounded source mapping | CSV checkpoints, object-store CSV, Parquet and automatic source retry are separate |
 | Durable import progress | Caller-driven chunk jobs, persisted latest receipt, single-job status, project-scoped paginated discovery, explicit reconciliation (`discard`/`confirm`/`abort`), explicit terminal deletion (`204 No Content`) and contract fencing | No automatic reconciliation, scheduling or silent TTL eviction |
 | S3 objects | Named project-pinned sources, signed inspection/ranges, version/ETag fencing, bounded NDJSON chunks and checkpoint retries | No scans, notifications, credential discovery/refresh or other formats |
@@ -60,8 +60,9 @@ health is locally qualified on Linux `x86_64`; see the
 (`discard`, `confirm`, `abort`) is locally qualified on Linux `x86_64`; see the
 [D4 evidence](packages/d4-import-job-reconciliation-verification.md). Explicit terminal job deletion
 (`DELETE /api/v1/telemetry/import/jobs/{jobId:guid}`) is locally qualified on Linux `x86_64`; see the
-[D5 evidence](packages/d5-import-job-retention-verification.md). Operator poison recovery (`D6`),
-config validation (`D7`), token lifecycle,
+[D5 evidence](packages/d5-import-job-retention-verification.md). Operator Kafka poison offset
+fencing (`PoisonSkipPartition`/`PoisonSkipOffset`) is locally qualified on Linux `x86_64`; see the
+[D6 evidence](packages/d6-kafka-poison-fence-verification.md). Config validation (`D7`), token lifecycle,
 RBAC/audit information, deployment validation, backup/restore and upgrade workflows are operator
 features. Build them as bounded workflows alongside the connector that needs them. Import caps
 must not imply silent eviction or automatic ambiguous replay. Data branches and general background
