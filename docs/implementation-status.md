@@ -1,5 +1,15 @@
 # Implementation evidence
 
+E11 streaming multi-format analytics output (`?format=json|ndjson|csv|parquet`, `Accept` negotiation,
+format-isolated `AnalyticsResultCache`, and zero-reflection Apache Parquet v1 + Snappy/Gzip/Zstd
+codec via `ZstdSharp.Port` `0.7.3`) is locally qualified on Linux `x86_64` on
+`feat/integrations-e11-analytics-output-formats`: Release `-p:TreatWarningsAsErrors=true` build
+passes with 0 warnings/errors, `24/24` native checks pass, `4,406/4,406` unit checks pass
+(`28,562/37,203` L `76.77%`, `9,791/12,592` B `77.75%` whole-engine Cobertura), and `91/91` real
+ClickHouse `25.3` integration checks pass (including feeding Nealytics `?format=parquet` directly
+into ClickHouse `INSERT INTO ... FORMAT Parquet`). See
+[E11 ledger](packages/e11-analytics-output-formats-verification.md).
+
 Wave 2 declarative analytics (`C9` compound segments, sketches & period comparisons; `C10` behavioral
 actor cohorts; `C11` declarative reference lookup tables & `PUT /api/v1/telemetry/references/{table}`
 + CSV/NDJSON bindings) is locally qualified on Linux `x86_64` on `feat/analytics-customization`:

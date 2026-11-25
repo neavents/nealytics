@@ -8,9 +8,11 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Nealytics.Engine.Features.AnalyticsOutput;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 
 public static class GetSavedReportEndpoint
 {
@@ -50,7 +52,12 @@ public static class GetSavedReportEndpoint
             {
                 return Results.BadRequest(unsupported);
             }
-            return Results.Ok(await query.ExecuteAsync(parsed.Request, cancellationToken));
+            if (!AnalyticsTabularProjections.TryResolveFormat(context, out AnalyticsOutputFormatKind outputFormat, out IResult? formatFailure))
+            {
+                return formatFailure!;
+            }
+            SavedReportResponse response = await query.ExecuteAsync(parsed.Request, cancellationToken);
+            return AnalyticsTabularProjections.Respond(outputFormat, response, AnalyticsTabularProjections.FromSavedReport);
         })
         .WithName("GetSavedReport")
         .Produces<SavedReportResponse>(StatusCodes.Status200OK)
