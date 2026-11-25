@@ -1,5 +1,7 @@
 # Implementation evidence
 
+E12 Parquet import & checkpointed object-store Parquet (`POST /api/v1/telemetry/import/parquet`, `?onError=quarantine` + `QuarantineReplayer` `"parquet"` support, `?referenceTable=` C11 upserts, and row-group checkpointed S3/GCS/HTTP `Format: "parquet"` range imports) is locally qualified on Linux `x86_64` on `feat/integrations-e12-parquet-import`: Release `-p:TreatWarningsAsErrors=true` build passes with 0 warnings/errors, `24/24` native checks pass, `4,420/4,420` unit checks pass (`29,181/38,069` L `76.65%`, `10,113/13,052` B `77.48%` whole-engine Cobertura), and `16/16` real ClickHouse `25.3` integration checks pass (including ClickHouse C++ `FORMAT Parquet` roundtrip into `nealytics_core.global_events`). See [E12 ledger](packages/e12-parquet-import-verification.md).
+
 E11 streaming multi-format analytics output (`?format=json|ndjson|csv|parquet`, `Accept` negotiation,
 format-isolated `AnalyticsResultCache`, and zero-reflection Apache Parquet v1 + Snappy/Gzip/Zstd
 codec via `ZstdSharp.Port` `0.7.3`) is locally qualified on Linux `x86_64` on

@@ -28,7 +28,7 @@ internal sealed class HttpSources : IDisposable
         if (options.HttpSources is null
             || options.HttpSources.Count > 32
             || (options.HttpSources.Count != 0
-                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport))))
+                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport && !options.EnableParquetImport))))
         {
             throw new InvalidOperationException("HTTP accepts at most 32 sources and requires NDJSON import jobs.");
         }
@@ -96,7 +96,8 @@ internal sealed class HttpSources : IDisposable
 
     private static bool IsSupportedFormat(string? format, string projectId, TelemetryEngineOptions options) =>
         (format == "ndjson" && options.EnableNdjsonImport)
-        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId));
+        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId))
+        || (format == "parquet" && options.EnableParquetImport && options.ParquetSourceMappings.ContainsKey(projectId));
 
     private static bool IsValidSourceName(string? value) =>
         value is not null

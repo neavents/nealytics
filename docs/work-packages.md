@@ -462,3 +462,16 @@ and `TabularHttpResult`), and `91/91` real ClickHouse `25.3` integration checks 
 Nealytics-emitted `?format=parquet` output via ClickHouse `INSERT INTO ... FORMAT Parquet`). See the
 [E11 verification ledger](packages/e11-analytics-output-formats-verification.md). Wave 3 diff-mode
 Stryker runs at the end of Wave 3 (`E13`).
+
+### E12: Parquet import & checkpointed object-store Parquet
+
+[Package E12](packages/e12-parquet-import.md) is locally qualified on Linux `x86_64`
+(`feat/integrations-e12-parquet-import`) and merged into `feat/integrations`: `0` warnings / `0` errors
+Release build, `24/24` native checks, `4,420/4,420` unit checks (`76.65%` L / `77.48%` B whole-engine
+Cobertura; `100.00%` L on `ParquetImportResponse`, `ParquetSourceMappings`, `QuarantineEndpoint`, and
+`QuarantineEntry`; `95.69%–98.80%` L on `ImportJobState`, `ImportJobCoordinator`, `ImportParquetEndpoint`,
+and `QuarantineReplayer`; `90.59%` L on `ParquetObjectRangeReader`; `89.63%` L on `ParquetImporter`), and
+`16/16` real ClickHouse `25.3` integration checks (`ParquetImportIntegrationTests`,
+`HttpImportIntegrationTests`, `ImportJobIntegrationTests`, `QuarantineIntegrationTests`). See the
+[E12 verification ledger](packages/e12-parquet-import-verification.md). Wave 3 diff-mode Stryker runs at
+the end of Wave 3 (`E13`).

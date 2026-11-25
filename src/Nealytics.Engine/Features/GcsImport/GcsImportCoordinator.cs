@@ -2,12 +2,15 @@ namespace Nealytics.Engine.Features.GcsImport;
 
 using System;
 using System.Buffers;
+using System.Collections.Generic;
 using System.IO.Pipelines;
 using System.Threading;
 using System.Threading.Tasks;
 using Nealytics.Engine.Features.ImportJobs;
 using Nealytics.Engine.Features.ImportNdjson;
+using Nealytics.Engine.Features.ImportParquet;
 using Nealytics.Engine.Infrastructure.Networking;
+using Nealytics.Engine.Infrastructure.Serialization.Parquet;
 
 internal sealed class GcsImportCoordinator(
     GcsObjectClient client, ImportJobCoordinator jobs, ImportJobStore store, ImportJobLimits limits) : IDisposable
@@ -41,6 +44,54 @@ internal sealed class GcsImportCoordinator(
             (request, reader) => jobs.AppendCsvAsync(
                 request, source.ProjectId, contract, recordLimit, reader, ingest, cancellationToken),
             cancellationToken);
+
+    public async Task<ImportJobResult> AppendParquetAsync(
+        GcsSource source,
+        GcsObjectSnapshot snapshot,
+        Guid jobId,
+        Guid chunkId,
+        long offset,
+        string contract,
+        int maxParquetBytes,
+        Func<IReadOnlyList<ParquetSchemaColumn>, IReadOnlyList<ParquetCell[]>, long, Task<NdjsonImportResponse>> ingest,
+        CancellationToken cancellationToken)
+    {
+        if (jobId == Guid.Empty || chunkId == Guid.Empty || !snapshot.IsValid(source)
+            || offset < 0 || offset >= snapshot.Bytes)
+        {
+            return ImportJobResult.Reject(400, "invalid_object_request");
+        }
+        Enter();
+        try
+        {
+            ParquetRowGroupBatch batch;
+            try
+            {
+                batch = await ParquetObjectRangeReader.ReadRowGroupAsync(
+                    snapshot.Bytes,
+                    offset,
+                    maxParquetBytes,
+                    (start, count, token) => client.ReadRangeBytesAsync(source, snapshot, start, count, token),
+                    cancellationToken);
+            }
+            catch (System.IO.InvalidDataException)
+            {
+                return ImportJobResult.Reject(400, "invalid_parquet");
+            }
+            return await jobs.AppendParquetAsync(
+                new(jobId, chunkId, snapshot.SourceId, snapshot.Bytes, offset),
+                source.ProjectId,
+                contract,
+                batch.SpanBytes,
+                batch.ChunkHash,
+                () => ingest(batch.Metadata.Columns, batch.Rows, batch.SpanBytes),
+                cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     private async Task<ImportJobResult> AppendCoreAsync(GcsSource source, GcsObjectSnapshot snapshot, Guid jobId,
         Guid chunkId, long offset, Func<ImportJobRequest, PipeReader, Task<ImportJobResult>> append,
