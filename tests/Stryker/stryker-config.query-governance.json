@@ -1,0 +1,24 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "coverage-analysis": "perTestInIsolation",
+    "concurrency": 1,
+    "thresholds": {
+      "high": 100,
+      "low": 95,
+      "break": 100
+    },
+    "mutate": [
+      "Infrastructure/Query/TenantQueryGate.cs",
+      "Infrastructure/Query/AnalyticsResultCache.cs",
+      "Infrastructure/Query/AnalyticsQueryGovernanceMiddleware.cs",
+      "Infrastructure/Storage/ClickHouseQueryBudgetFault.cs",
+      "Infrastructure/Storage/ClickHouseConnectionFactory.cs",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs",
+      "Features/UpsertTenantAttributes/UpsertTenantAttributesEndpoint.cs"
+    ]
+  }
+}

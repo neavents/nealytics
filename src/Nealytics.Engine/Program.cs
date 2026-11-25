@@ -376,6 +376,10 @@ builder.Services.AddScoped<GetPivotQuery>();
 builder.Services.AddScoped<GetDistributionQuery>();
 builder.Services.AddScoped<GetRetentionQuery>();
 builder.Services.AddSingleton<GetEventTypesQuery>();
+builder.Services.AddSingleton(services => new TenantQueryGate(
+    services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value));
+builder.Services.AddSingleton(services => new AnalyticsResultCache(
+    services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value));
 if (projectCatalog.Enabled)
 {
     builder.Services.AddScoped<GetColumnPopulationQuery>();
@@ -449,6 +453,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseProjectSchemas();
 app.UseAuthorization();
+app.UseMiddleware<AnalyticsQueryGovernanceMiddleware>();
 
 if (engineOpts.EnableCsvImport)
 {

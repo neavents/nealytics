@@ -208,4 +208,13 @@ public sealed class TelemetryEngineOptions
     public List<GcsSourceOptions> GcsSources { get; set; } = [];
     public List<HttpSourceOptions> HttpSources { get; set; } = [];
     public List<S3SourceOptions> S3Sources { get; set; } = [];
+    public int MaxConcurrentQueriesPerProject { get; set; } = 64;
+    public int MaxConcurrentQueriesPerTenant { get; set; } = 32;
+    public int QueryMaxExecutionSeconds { get; set; }
+    public long QueryMaxRowsToRead { get; set; }
+    public long QueryMaxBytesToRead { get; set; }
+    public bool EnableQueryResultCache { get; set; }
+    public int QueryResultCacheMaxBytes { get; set; } = 67_108_864;
+    public int QueryResultCacheMaxEntryBytes { get; set; } = 262_144;
+    public int QueryResultCacheTtlSeconds { get; set; } = 15;
 }

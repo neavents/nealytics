@@ -23,8 +23,8 @@
       "Features/IngestTelemetry/DurableIngestDispatcher.cs{638..2254}",
       "Program.cs{4685..6379}",
       "Program.cs{13367..15623}",
-      "Program.cs{16398..16563}",
-      "Program.cs{18540..18564}",
+      "Program.cs{16683..16848}",
+      "Program.cs{18825..18849}",
       "Features/GetSchema/SchemaResponse.cs{2979..3088}"
     ],
     "mutation-level": "Complete",

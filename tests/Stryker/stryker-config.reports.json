@@ -15,7 +15,7 @@
       "Features/GetSchema/SchemaResponse.cs{3569..3764}",
       "Program.cs{4372..4525}",
       "Program.cs{15905..15955}",
-      "Program.cs{19186..19210}",
+      "Program.cs{19528..19552}",
       "Infrastructure/Configuration/MetricExpression.cs",
       "Infrastructure/Configuration/MetricFormulaCompiler.cs",
       "Infrastructure/Query/FormulaNode.cs",
