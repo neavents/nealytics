@@ -51,7 +51,8 @@ public static class EventTimeSeriesRequestFactory
         int maxLimit,
         int defaultRangeHours,
         DateTime nowUtc,
-        TenantSet? tenantSet = null)
+        TenantSet? tenantSet = null,
+        string? compareRaw = null)
     {
         if (string.IsNullOrWhiteSpace(projectId) || (string.IsNullOrWhiteSpace(tenantId) && tenantSet is null))
         {
@@ -93,6 +94,17 @@ public static class EventTimeSeriesRequestFactory
         if (fromUtc > toUtc)
         {
             return EventTimeSeriesRequestResult.Fail(StatusBadRequest, "'from' must be before or equal to 'to'.");
+        }
+
+        if (!ComparisonWindow.TryParse(compareRaw, out ComparisonKind compareKind, out string? compareError))
+        {
+            return EventTimeSeriesRequestResult.Fail(StatusBadRequest, compareError);
+        }
+
+        if (!ComparisonWindow.TryResolvePreviousRange(
+                compareKind, fromUtc, toUtc, out DateTime prevFromUtc, out DateTime prevToUtc, out string? prevRangeError))
+        {
+            return EventTimeSeriesRequestResult.Fail(StatusBadRequest, prevRangeError);
         }
 
         string? normalizedEventType = string.IsNullOrWhiteSpace(eventType) ? null : eventType;
@@ -160,7 +172,10 @@ public static class EventTimeSeriesRequestFactory
             EventType = normalizedEventType,
             GroupByColumn = groupByColumn,
             TimeZone = timeZone,
-            Limit = limit
+            Limit = limit,
+            Compare = compareKind,
+            PreviousFrom = compareKind == ComparisonKind.None ? null : prevFromUtc,
+            PreviousTo = compareKind == ComparisonKind.None ? null : prevToUtc
         });
     }
 }

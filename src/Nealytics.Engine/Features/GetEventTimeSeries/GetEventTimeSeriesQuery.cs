@@ -92,52 +92,22 @@ public sealed partial class GetEventTimeSeriesQuery
 
         try
         {
-            (string sqlCommandText, IReadOnlyList<KeyValuePair<string, object?>> parameters) = BuildQuery(request);
+            (List<EventTimeSeriesPoint> points, long totalCount) = await ExecuteWindowAsync(request, cancellationToken);
 
-            await using PooledClickHouseConnection lease =
-                await _connectionFactory.AcquireAsync(cancellationToken);
-
-            await using ClickHouseCommand command = lease.Connection.CreateCommand();
-            command.CommandText = sqlCommandText;
-
-            foreach (KeyValuePair<string, object?> parameter in parameters)
+            IReadOnlyList<EventTimeSeriesPoint>? previousPoints = null;
+            long? previousTotalCount = null;
+            long? deltaCount = null;
+            string? deltaPercent = null;
+            if (request.Compare != ComparisonKind.None
+                && request.PreviousFrom is DateTime prevFrom
+                && request.PreviousTo is DateTime prevTo)
             {
-                command.Parameters.Add(new ClickHouseParameter
-                {
-                    ParameterName = parameter.Key,
-                    Value = parameter.Value
-                });
-            }
-
-            await using DbDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
-
-            bool grouped = !string.IsNullOrEmpty(request.GroupByColumn);
-            List<EventTimeSeriesPoint> points = new List<EventTimeSeriesPoint>(request.Limit);
-            long totalCount = 0;
-
-            while (await reader.ReadAsync(cancellationToken))
-            {
-                string? series = null;
-                long bucketCount;
-
-                if (grouped)
-                {
-                    series = reader.IsDBNull(1) ? null : reader.GetString(1);
-                    bucketCount = Convert.ToInt64(reader.GetValue(2));
-                }
-                else
-                {
-                    bucketCount = Convert.ToInt64(reader.GetValue(1));
-                }
-
-                EventTimeSeriesPoint point = new EventTimeSeriesPoint
-                {
-                    Bucket = DateTime.SpecifyKind(reader.GetDateTime(0), DateTimeKind.Utc),
-                    Series = series,
-                    Count = bucketCount
-                };
-                points.Add(point);
-                totalCount += bucketCount;
+                EventTimeSeriesRequest prevRequest = request with { From = prevFrom, To = prevTo };
+                (List<EventTimeSeriesPoint> prevList, long prevTotal) = await ExecuteWindowAsync(prevRequest, cancellationToken);
+                previousPoints = prevList;
+                previousTotalCount = prevTotal;
+                deltaCount = totalCount - prevTotal;
+                deltaPercent = ComparisonWindow.ComputeCountDeltaPercent(totalCount, prevTotal);
             }
 
             activity?.SetTag("nealytics.buckets_returned", points.Count);
@@ -151,7 +121,14 @@ public sealed partial class GetEventTimeSeriesQuery
                 From = request.From,
                 To = request.To,
                 TotalCount = totalCount,
-                Points = points
+                Points = points,
+                Compare = ComparisonWindow.Wire(request.Compare),
+                PreviousFrom = request.PreviousFrom,
+                PreviousTo = request.PreviousTo,
+                PreviousTotalCount = previousTotalCount,
+                DeltaCount = deltaCount,
+                DeltaPercent = deltaPercent,
+                PreviousPoints = previousPoints
             };
         }
         catch (Exception ex)
@@ -165,5 +142,60 @@ public sealed partial class GetEventTimeSeriesQuery
             double executionSeconds = (double)elapsedTicks / Stopwatch.Frequency;
             TelemetryDiagnostics.QueryReadDuration.Record(executionSeconds);
         }
+    }
+
+    private async Task<(List<EventTimeSeriesPoint> Points, long TotalCount)> ExecuteWindowAsync(
+        EventTimeSeriesRequest request,
+        CancellationToken cancellationToken)
+    {
+        (string sqlCommandText, IReadOnlyList<KeyValuePair<string, object?>> parameters) = BuildQuery(request);
+
+        await using PooledClickHouseConnection lease =
+            await _connectionFactory.AcquireAsync(cancellationToken);
+
+        await using ClickHouseCommand command = lease.Connection.CreateCommand();
+        command.CommandText = sqlCommandText;
+
+        foreach (KeyValuePair<string, object?> parameter in parameters)
+        {
+            command.Parameters.Add(new ClickHouseParameter
+            {
+                ParameterName = parameter.Key,
+                Value = parameter.Value
+            });
+        }
+
+        await using DbDataReader reader = await command.ExecuteReaderAsync(cancellationToken);
+
+        bool grouped = !string.IsNullOrEmpty(request.GroupByColumn);
+        List<EventTimeSeriesPoint> points = new List<EventTimeSeriesPoint>(request.Limit);
+        long totalCount = 0;
+
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            string? series = null;
+            long bucketCount;
+
+            if (grouped)
+            {
+                series = reader.IsDBNull(1) ? null : reader.GetString(1);
+                bucketCount = Convert.ToInt64(reader.GetValue(2));
+            }
+            else
+            {
+                bucketCount = Convert.ToInt64(reader.GetValue(1));
+            }
+
+            EventTimeSeriesPoint point = new EventTimeSeriesPoint
+            {
+                Bucket = DateTime.SpecifyKind(reader.GetDateTime(0), DateTimeKind.Utc),
+                Series = series,
+                Count = bucketCount
+            };
+            points.Add(point);
+            totalCount += bucketCount;
+        }
+
+        return (points, totalCount);
     }
 }

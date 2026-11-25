@@ -38,17 +38,43 @@ public sealed class GetNamedMetricQuery
             ? BuildQuery(request) : AnalyticsPlanSql.Build(plan, projection.Components, request.Scope, null);
         IReadOnlyDictionary<string, string?> values = await _reader.ReadAsync(
             sql, parameters, projection.Components, cancellationToken);
+        string? currentValue = MetricProjection.Evaluate(request.Definition, values);
+
+        string? previousValue = null;
+        string? delta = null;
+        string? deltaPercent = null;
+        if (request.Compare != ComparisonKind.None
+            && request.PreviousFrom is DateTime prevFrom
+            && request.PreviousTo is DateTime prevTo)
+        {
+            QueryScope previousScope = request.Scope with { From = prevFrom, To = prevTo };
+            AnalyticsPlan prevPlan = _planner.Select(projection.Components, previousScope, null, request.Execution);
+            (string prevSql, IReadOnlyList<KeyValuePair<string, object?>> prevParameters) = prevPlan.Rollup is null
+                ? BuildQuery(request with { Scope = previousScope })
+                : AnalyticsPlanSql.Build(prevPlan, projection.Components, previousScope, null);
+            IReadOnlyDictionary<string, string?> prevValues = await _reader.ReadAsync(
+                prevSql, prevParameters, projection.Components, cancellationToken);
+            previousValue = MetricProjection.Evaluate(request.Definition, prevValues);
+            (delta, deltaPercent) = ComparisonWindow.ComputeDelta(currentValue, previousValue);
+        }
+
         return new NamedMetricResponse
         {
             Name = request.Definition.Name,
             Version = request.Definition.Version,
             From = request.Scope.From,
             To = request.Scope.To,
-            Value = MetricProjection.Evaluate(request.Definition, values),
+            Value = currentValue,
             Unit = request.Definition.Unit,
             Segment = request.Segment,
             Source = plan.Source,
-            Accuracy = request.Definition.Accuracy
+            Accuracy = request.Definition.Accuracy,
+            Compare = ComparisonWindow.Wire(request.Compare),
+            PreviousFrom = request.PreviousFrom,
+            PreviousTo = request.PreviousTo,
+            PreviousValue = previousValue,
+            Delta = delta,
+            DeltaPercent = deltaPercent
         };
     }
 

@@ -23,7 +23,7 @@ public sealed record ProjectContext(
         ComputedDimensionRegistry computed = new(options, dimensions, measures);
         QueryColumns columns = new(dimensions, attributes);
         AnalyticsColumns analytics = new(new QueryColumns(dimensions, attributes, computed));
-        NamedMetricRegistry metrics = new(options, measures);
+        NamedMetricRegistry metrics = new(options, measures, analytics.Value);
         EventSegmentRegistry segments = new(options, analytics.Value, measures);
         SavedReportRegistry reports = new(options, metrics, segments);
         RollupRegistry rollups = new(options, dimensions, measures, attributes);

@@ -52,7 +52,8 @@ public static class GetEventTimeSeriesEndpoint
                 engineOptions.MaxQueryLimit,
                 engineOptions.DefaultSessionQueryRangeHours,
                 DateTime.UtcNow,
-                identity.TenantSet);
+                identity.TenantSet,
+                context.Request.Query["compare"].ToString());
 
             if (!parsed.Success)
             {

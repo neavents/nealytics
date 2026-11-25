@@ -90,9 +90,6 @@ builder.Services.AddSingleton(dimensionRegistry);
 MeasureRegistry measureRegistry = new(engineOpts, dimensionRegistry);
 builder.Services.AddSingleton(measureRegistry);
 
-NamedMetricRegistry namedMetricRegistry = new(engineOpts, measureRegistry);
-builder.Services.AddSingleton(namedMetricRegistry);
-
 TenantAttributeRegistry tenantAttributeRegistry = new(engineOpts);
 builder.Services.AddSingleton(tenantAttributeRegistry);
 
@@ -102,6 +99,9 @@ QueryColumns legacyColumns = new(dimensionRegistry, tenantAttributeRegistry);
 builder.Services.AddSingleton(legacyColumns);
 QueryColumns queryColumns = new(dimensionRegistry, tenantAttributeRegistry, computedDimensionRegistry);
 builder.Services.AddSingleton(new AnalyticsColumns(queryColumns));
+
+NamedMetricRegistry namedMetricRegistry = new(engineOpts, measureRegistry, queryColumns);
+builder.Services.AddSingleton(namedMetricRegistry);
 
 EventSegmentRegistry eventSegmentRegistry = new(engineOpts, queryColumns, measureRegistry);
 builder.Services.AddSingleton(eventSegmentRegistry);

@@ -104,6 +104,7 @@ public static class PivotRollupPlanner
                     }
 
                     columns.Add(RollupRegistry.IsQuantile(metric.CanonicalAggregation)
+                        || RollupRegistry.IsTDigest(metric.CanonicalAggregation)
                         ? metric.CanonicalAggregation.ToLowerInvariant() + ":" + stored
                         : stored);
                     break;

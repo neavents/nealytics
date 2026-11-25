@@ -30,18 +30,7 @@ internal static class AnalyticsPlanSql
             {
                 sql.Append(", ");
             }
-            NamedMetric metric = components[index];
-            sql.Append("toString(");
-            if (metric.Aggregation == "sum")
-            {
-                sql.Append("coalesce(");
-            }
-            sql.Append(metric.Aggregation).Append("Merge(__c").Append(Index(index)).Append(')');
-            if (metric.Aggregation == "sum")
-            {
-                sql.Append(", 0)");
-            }
-            sql.Append(')');
+            AppendFinalMerge(sql, components[index], index);
         }
         sql.Append(" FROM (");
         for (int sliceIndex = 0; sliceIndex < plan.Slices.Count; sliceIndex++)
@@ -92,16 +81,89 @@ internal static class AnalyticsPlanSql
         return (sql.ToString(), parameters);
     }
 
+    private static void AppendFinalMerge(StringBuilder sql, NamedMetric metric, int index)
+    {
+        sql.Append("toString(");
+        string alias = "__c" + Index(index);
+        if (RollupRegistry.QuantileIndex(metric.Aggregation) is int qIndex)
+        {
+            sql.Append("arrayElement(quantilesMerge(").Append(RollupRegistry.QuantileLevels).Append(")(")
+                .Append(alias).Append("), ").Append(Index(qIndex)).Append(')');
+        }
+        else if (RollupRegistry.TDigestIndex(metric.Aggregation) is int tdIndex)
+        {
+            sql.Append("arrayElement(quantilesTDigestMerge(").Append(RollupRegistry.QuantileLevels).Append(")(")
+                .Append(alias).Append("), ").Append(Index(tdIndex)).Append(')');
+        }
+        else if (metric.Aggregation == "approx_distinct")
+        {
+            sql.Append("uniqCombined64Merge(").Append(alias).Append(')');
+        }
+        else
+        {
+            if (metric.Aggregation == "sum")
+            {
+                sql.Append("coalesce(");
+            }
+            sql.Append(metric.Aggregation).Append("Merge(").Append(alias).Append(')');
+            if (metric.Aggregation == "sum")
+            {
+                sql.Append(", 0)");
+            }
+        }
+        sql.Append(')');
+    }
+
     private static void AppendState(StringBuilder sql, NamedMetric metric, Rollup rollup, int index, bool summarized)
     {
         bool conditional = metric.EventType is not null;
+        if (metric.Aggregation == "approx_distinct")
+        {
+            string? target = summarized
+                ? metric.Dimension is not null
+                    ? rollup.DistinctColumn(metric.Dimension)
+                    : rollup.MeasureColumn(metric.Measure!, "approx_distinct")
+                : metric.Dimension ?? metric.Measure;
+            bool nullableRawCondition = conditional && !summarized;
+            sql.Append("uniqCombined64").Append(summarized ? "MergeState" : "State");
+            if (conditional && !nullableRawCondition)
+            {
+                sql.Append("If");
+            }
+            sql.Append('(');
+            if (nullableRawCondition)
+            {
+                sql.Append("if(event_type = {").Append(MetricAggregateSql.EventTypeParameter(index))
+                    .Append(":String}, ").Append(target).Append(", NULL)");
+            }
+            else
+            {
+                sql.Append(target);
+                if (conditional)
+                {
+                    sql.Append(", event_type = {").Append(MetricAggregateSql.EventTypeParameter(index)).Append(":String}");
+                }
+            }
+            sql.Append(") AS __c").Append(Index(index));
+            return;
+        }
+
+        string functionPrefix = RollupRegistry.IsQuantile(metric.Aggregation)
+            ? "quantiles"
+            : RollupRegistry.IsTDigest(metric.Aggregation)
+                ? "quantilesTDigest"
+                : metric.Aggregation;
+        string functionParams = RollupRegistry.IsQuantile(metric.Aggregation) || RollupRegistry.IsTDigest(metric.Aggregation)
+            ? "(" + RollupRegistry.QuantileLevels + ")"
+            : string.Empty;
+
         bool nullableCondition = conditional && !summarized && metric.Measure is not null;
-        sql.Append(metric.Aggregation).Append(summarized ? "MergeState" : "State");
+        sql.Append(functionPrefix).Append(summarized ? "MergeState" : "State");
         if (conditional && !nullableCondition)
         {
             sql.Append("If");
         }
-        sql.Append('(');
+        sql.Append(functionParams).Append('(');
         string? column = summarized
             ? metric.Measure is null ? "events" : rollup.MeasureColumn(metric.Measure, metric.Aggregation)
             : metric.Measure;
