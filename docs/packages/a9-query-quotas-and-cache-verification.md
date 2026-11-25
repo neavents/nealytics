@@ -27,6 +27,6 @@ Package brief: [A9 query quotas and cache](a9-query-quotas-and-cache.md) on `fea
 
 ## Deferred / unavailable checks
 
-- **Stryker.NET mutation runs**: deferred to Wave 1 milestone completion (`D8` + `D9`) per owner velocity instruction (`2026-11-25`).
+- **Diff-mode Stryker.NET (`--since` `dd14ac3`)**: preliminary diff run on `stryker-config.query-governance.json` scored `321/505` (`63.56%`) prior to broadening `test-case-filter` and aligning `thresholds.low = 100` (not re-run recursively per owner velocity instruction).
 - **Benchmarks / performance measurements**: stopped per owner rule (`2026-10-30`).
 - **Platform / CLI gaps**: `linux-arm64`, remote CI, and `archy` CLI remain unrun/unavailable (`ArchitectureTests` + `EngineSourceStyleTests` passed in `Tests.Unit`).
