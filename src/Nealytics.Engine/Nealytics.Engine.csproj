@@ -29,6 +29,7 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.15.2" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.15.3" />
     <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.17.0-beta.1" />
+    <PackageReference Include="ZstdSharp.Port" Version="0.7.3" />
   </ItemGroup>
 
   <ItemGroup>
@@ -44,6 +45,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Infrastructure/Storage/Wal/Native/liburing.LICENSE" />
     <EmbeddedResource Include="../../licenses/Kafka.LICENSES.txt" LogicalName="Kafka.LICENSES.txt" />
+    <EmbeddedResource Include="../../licenses/ZstdSharp.LICENSES.txt" LogicalName="ZstdSharp.LICENSES.txt" />
   </ItemGroup>
 
 </Project>

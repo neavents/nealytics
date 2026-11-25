@@ -41,7 +41,7 @@ public sealed class ImportJobConfigurationTests
         {
             EnableNdjsonImport = ndjson, EnableCsvImport = csv, ImportJobMaxJobs = jobs, MaxRequestBodyBytes = bytes
         };
-        Assert.Equal("Import jobs require NDJSON or CSV import, 1–4096 jobs and a positive body limit.",
+        Assert.Equal("Import jobs require NDJSON, CSV, or Parquet import, 1–4096 jobs and a positive body limit.",
             Assert.Throws<InvalidOperationException>(() => ImportJobLimits.Create(options)).Message);
     }
 

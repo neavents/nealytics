@@ -28,7 +28,7 @@ internal sealed class GcsSources : IDisposable
         if (options.GcsSources is null
             || options.GcsSources.Count > 32
             || (options.GcsSources.Count != 0
-                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport))))
+                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport && !options.EnableParquetImport))))
         {
             throw new InvalidOperationException("GCS accepts at most 32 sources and requires NDJSON import jobs.");
         }
@@ -77,7 +77,8 @@ internal sealed class GcsSources : IDisposable
             || !IsValidIdentifierToken(declaration.Name, 64)
             || existing.ContainsKey(declaration.Name)
             || !IsValidProjectId(declaration.ProjectId, projects)
-            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options))
+            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options)
+            || !IsSupportedCompression(declaration.Compression, declaration.Format))
         {
             throw InvalidDeclaration();
         }
@@ -99,7 +100,12 @@ internal sealed class GcsSources : IDisposable
 
     private static bool IsSupportedFormat(string? format, string projectId, TelemetryEngineOptions options) =>
         (format == "ndjson" && options.EnableNdjsonImport)
-        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId));
+        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId))
+        || (format == "parquet" && options.EnableParquetImport && options.ParquetSourceMappings.ContainsKey(projectId));
+
+    private static bool IsSupportedCompression(string? compression, string? format) =>
+        compression is "none" or "gzip" or "zstd"
+        && (format != "parquet" || compression == "none");
 
     private static bool IsValidProjectId(string? projectId, ProjectCatalog projects) =>
         !string.IsNullOrWhiteSpace(projectId)

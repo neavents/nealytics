@@ -7,9 +7,11 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Nealytics.Engine.Features.AnalyticsOutput;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 
 public static class GetNamedMetricEndpoint
 {
@@ -42,7 +44,12 @@ public static class GetNamedMetricEndpoint
             {
                 return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error, statusCode: parsed.StatusCode);
             }
-            return Results.Ok(await query.ExecuteAsync(parsed.Request, cancellationToken));
+            if (!AnalyticsTabularProjections.TryResolveFormat(context, out AnalyticsOutputFormatKind outputFormat, out IResult? formatFailure))
+            {
+                return formatFailure!;
+            }
+            NamedMetricResponse response = await query.ExecuteAsync(parsed.Request, cancellationToken);
+            return AnalyticsTabularProjections.Respond(outputFormat, response, AnalyticsTabularProjections.FromNamedMetric);
         })
         .WithName("GetNamedMetric")
         .Produces<NamedMetricResponse>(StatusCodes.Status200OK)

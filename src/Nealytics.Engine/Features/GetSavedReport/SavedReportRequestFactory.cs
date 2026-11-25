@@ -115,11 +115,11 @@ public static class SavedReportRequestFactory
     {
         foreach (string name in names)
         {
-            if (name is not ("from" or "to" or "traffic" or "filter" or "tenant" or "execution" or "accuracy" or "compare" or "cohort")
+            if (name is not ("from" or "to" or "traffic" or "filter" or "tenant" or "execution" or "accuracy" or "compare" or "cohort" or "format")
                 && !(name.StartsWith("param.", StringComparison.Ordinal)
                     && parameters is not null && parameters.Any(parameter => parameter.Name == name[6..])))
             {
-                return "Only from, to, traffic, filter, tenant, execution, accuracy, compare and cohort are supported report parameters.";
+                return "Only from, to, traffic, filter, tenant, execution, accuracy, compare, cohort and format are supported report parameters.";
             }
         }
         return null;

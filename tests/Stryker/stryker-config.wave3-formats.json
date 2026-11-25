@@ -1,0 +1,33 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~AnalyticsOutputFormatParanoidTests|FullyQualifiedName~ParquetImportParanoidTests|FullyQualifiedName~CompressedObjectImportParanoidTests|FullyQualifiedName~SavedReportRequestTests|FullyQualifiedName~SavedReportHttpTests|FullyQualifiedName~QuarantineParanoidTests|FullyQualifiedName~ImportJob|FullyQualifiedName~S3|FullyQualifiedName~Gcs|FullyQualifiedName~HttpImport|FullyQualifiedName~ConfigurationValidationTests|FullyQualifiedName~LiveReloadParanoidTests",
+    "mutation-level": "Complete",
+    "coverage-analysis": "perTestInIsolation",
+    "concurrency": 2,
+    "reporters": [
+      "dots",
+      "json"
+    ],
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 0
+    },
+    "mutate": [
+      "Infrastructure/Serialization/AnalyticsOutputFormat.cs",
+      "Infrastructure/Serialization/TabularOutputWriter.cs",
+      "Infrastructure/Serialization/Parquet/*.cs",
+      "Features/AnalyticsOutput/*.cs",
+      "Features/ImportParquet/*.cs",
+      "Infrastructure/Networking/BoundedDecompressionStream.cs",
+      "Features/ImportJobs/ImportJobCoordinator.cs",
+      "Features/ImportJobs/ImportJobLimits.cs",
+      "Features/ImportJobs/ImportJobState.cs",
+      "Features/Quarantine/QuarantineReplayer.cs"
+    ]
+  }
+}

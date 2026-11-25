@@ -12,6 +12,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
 
 public sealed class AnalyticsQueryGovernanceMiddleware
@@ -144,6 +145,9 @@ public sealed class AnalyticsQueryGovernanceMiddleware
             }
             sortedParams.Add(new KeyValuePair<string, string[]>(pair.Key, values));
         }
+        sortedParams.Add(new KeyValuePair<string, string[]>(
+            "\u0000accept_format",
+            [AnalyticsOutputNegotiation.CacheToken(context.Request)]));
         sortedParams.Sort(static (left, right) => string.CompareOrdinal(left.Key, right.Key));
         return cache.ComputeKey(
             projectKey,
