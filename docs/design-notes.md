@@ -803,3 +803,7 @@ maintenance remain unconstrained; ClickHouse codes `158`, `307`, and `396` map t
 `tenant_id`, `tenant_set`, narrowed `?tenant=`, read scopes, path, and canonical query parameters into a
 fixed 256-bit `CacheKey`, evicts by byte-budget LRU and TTL, and bypasses streaming payloads exceeding
 `QueryResultCacheMaxEntryBytes` without buffering unbounded memory.
+
+## D8 durable ingestion quarantine store & scoped replay
+
+**Quarantined poison records sit on a lease-locked, checksummed disk journal so malformed inputs never corrupt offsets or bypass validation on replay.** Both streaming `NdjsonRecordReader` and `CsvRecordReader` retain exact raw row wire bytes only when `?onError=quarantine` is active, reassembling multi-flush `PipeReader` line tails cleanly while always rejecting malformed CSV headers at row `0` fail-closed. `QuarantineJournal` frames entries with SHA-256 digests via atomic temp-write -> `fsync` -> `rename` -> `dirsync` and latches read/write/delete operations fail-closed on I/O errors (`503 quarantine_storage_unavailable`), while `KafkaConnector` honors D6 `PoisonSkipPartition`/`PoisonSkipOffset` before `QuarantineStore` and stops without committing offsets upon quarantine saturation (`QuarantineMaxRecords` / `QuarantineMaxPayloadBytes`). Replay re-runs the active project's compiled mappings, `IngestGate`, and sanitizers before deleting the manifest on `202 Accepted`.

@@ -217,4 +217,7 @@ public sealed class TelemetryEngineOptions
     public int QueryResultCacheMaxBytes { get; set; } = 67_108_864;
     public int QueryResultCacheMaxEntryBytes { get; set; } = 262_144;
     public int QueryResultCacheTtlSeconds { get; set; } = 15;
+    public bool EnableQuarantine { get; set; }
+    public int QuarantineMaxRecords { get; set; } = 512;
+    public int QuarantineMaxPayloadBytes { get; set; } = 16_384;
 }

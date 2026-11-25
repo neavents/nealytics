@@ -48,14 +48,26 @@ public static class ImportCsvEndpoint
             return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
         }
         int limit = options.Value.MaxRequestBodyBytes;
+        string onError = context.Request.Query["onError"].ToString();
+        if (!string.IsNullOrEmpty(onError) && onError is not ("stop" or "quarantine"))
+        {
+            CsvImportResponse badPolicy = new(0, 0, "invalid_error_policy");
+            return Results.Json(badPolicy, TelemetryAotContext.Default.CsvImportResponse, statusCode: badPolicy.StatusCode);
+        }
+        bool quarantineOnError = onError == "quarantine";
+        if (quarantineOnError && !options.Value.EnableQuarantine)
+        {
+            CsvImportResponse disabled = new(0, 0, "quarantine_disabled");
+            return Results.Json(disabled, TelemetryAotContext.Default.CsvImportResponse, statusCode: disabled.StatusCode);
+        }
         if (IngestValidation.ExceedsBodyLimit(context.Request.ContentLength, limit))
         {
-            CsvImportResponse oversized = new CsvImportResponse(0, 0, "body_too_large");
+            CsvImportResponse oversized = new(0, 0, "body_too_large");
             return Results.Json(oversized, TelemetryAotContext.Default.CsvImportResponse, statusCode: oversized.StatusCode);
         }
         IngestValidation.ApplyBodyLimit(context, limit);
         CsvImportResponse result = await importer.IngestAsync(
-            reader.Open(context), mapping, policy, DateTime.UtcNow, context.RequestAborted);
+            reader.Open(context), mapping, policy, DateTime.UtcNow, context.RequestAborted, quarantineOnError);
         return Results.Json(result, TelemetryAotContext.Default.CsvImportResponse, statusCode: result.StatusCode);
     }
 

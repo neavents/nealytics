@@ -392,3 +392,13 @@ unit checks (`100.00%` line & branch coverage across `TenantQueryGate.cs`, `Anal
 `AnalyticsQueryGovernanceMiddleware.cs`, `ClickHouseQueryBudgetFault.cs`, `TelemetryEngineOptions.cs`,
 and `ConfigurationValidationRunner.cs`), and `99/99` real ClickHouse `25.3` integration checks.
 See the [A9 verification ledger](packages/a9-query-quotas-and-cache-verification.md).
+
+### D8: durable ingestion quarantine store & scoped replay API
+
+[Package D8](packages/d8-ingestion-quarantine.md) is locally qualified on Linux `x86_64`
+(`feat/developer-operator-tools-d8-ingestion-quarantine`) with `24/24` native checks, `4,313/4,313`
+unit checks (`100.00%` line & branch Cobertura across `Quarantine{Endpoint,Entry,Journal,Store}.cs`,
+`ImportCsv/*` importers, `ImportNdjson/*` importers, `KafkaConnector{,Settings}` / `KafkaRecordParser`,
+`TelemetryEngineOptions`, and `ConfigurationValidationRunner`; `98.86%` L / `96.30%` B on
+`QuarantineReplayer.cs`), and `12/12` real ClickHouse `25.3` + Apache Kafka `4.1.1` integration
+checks. See the [D8 verification ledger](packages/d8-ingestion-quarantine-verification.md).
