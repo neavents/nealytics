@@ -675,3 +675,53 @@ new queue, persistent version, provider call or ingestion admission belongs to d
 GUID ordering is stable but random IDs are not creation timestamps, so pages explicitly expose a
 live view rather than a snapshot guarantee. Restarting discovery is how callers find later-created
 IDs below their prior cursor. Retention and ambiguous-admission resolution remain separate work.
+
+## Native io_uring WAL and concurrent encoding overhaul
+
+**One dedicated owner thread creates, drives and disposes the ring.** Linux kernels 6.1+ support
+`IORING_SETUP_SINGLE_ISSUER | IORING_SETUP_COOP_TASKRUN | IORING_SETUP_TASKRUN_FLAG | IORING_SETUP_DEFER_TASKRUN`
+only when a single OS thread performs every `io_uring_enter` call (falling back to flags `0` if an
+older kernel returns `-EINVAL`). `NativeWalFile` constructs `LiburingWalContext`, executes the
+startup preflight barrier, commits flush groups and destroys the ring on that single
+`nealytics-wal-io` thread.
+
+**Flush groups stage directly into a page-aligned registered native buffer.** `nea_wal_create`
+allocates `wal->buffer` on a 4096-byte boundary via `posix_memalign` and registers it with
+`io_uring_register_buffers` (`IORING_OP_WRITE_FIXED`, falling back to `io_uring_prep_write` when
+buffer registration is denied). `WriteAheadLogger` passes each flush group through `IBatchWalFile`,
+copying all segments contiguously into `nea_wal_staging_buffer` before calling `nea_wal_commit` in
+one P/Invoke instead of pinning and entering C per record. `NativeWalFile` drives completions
+through `ManualResetValueTaskSourceCore<byte>` and `Monitor` signaling with zero
+per-flush heap allocations.
+
+**Data commits rely on delayed allocation and flush with `IORING_FSYNC_DATASYNC`.** Empty flushes
+(startup preflight and truncation) use full `fsync` (`flags = 0`), while data commits link
+`IORING_FSYNC_DATASYNC` (`fdatasync`) so durable persistence skips redundant inode timestamp
+writes. `nea_wal_flush` intentionally avoids `fallocate(FALLOC_FL_KEEP_SIZE)` preallocation so
+sequential appends use normal filesystem delayed allocation—preserving `btrfs` inline `zstd`
+compression, inline `IOCB_NOWAIT` `WRITE_FIXED` submission without `-EAGAIN` `io-wq` fallback, and
+fast `btrfs` tree-log syncs while avoiding unwritten-to-written extent-split metadata commits on
+`btrfs`, `ext4`, and `xfs`.
+
+**JSON serialization scales across producers without a global lock.** `WriteAheadLogger` replaces
+its single serialization semaphore with bounded concurrent pools of `WalRecordBuffer` instances
+(returning buffers larger than 64 KiB directly to the array pool rather than retaining oversized
+arrays idle), allowing concurrent producers to encode payloads in parallel before reserving WAL
+admission capacity and publishing to the multi-writer bounded channel.
+
+**Ingestion key lookup avoids query parsing on header-authenticated requests.**
+`IngestValidation.ResolveProjectKey(HttpRequest)` checks `X-Project-Key` before inspecting
+`Request.QueryString` or `Request.Query`, and `TelemetryEngineOptions.IngestionRequestByteBudget`
+defaults to 64 MiB so all 64 default `MaxConcurrentIngestionRequests` permits are usable.
+
+## D3 source health and endpoint cleanup
+
+**Sticky severity ordering protects root-cause diagnostics during outage recovery flaps.**
+`KafkaSourceHealth` classifies native errors and assignment callbacks into `IssueSeverity` levels so
+higher-priority security and `assignment_lost` conditions are never masked by subsequent lower-priority
+transport or rebalance callbacks until an assignment or manual commit confirms progress, while steady
+`assigned` commits short-circuit via `Volatile.Read` without locking or reading the clock. All v3
+endpoints pass explicit `TelemetryAotContext.Default` metadata, `KafkaConnector` reuses a single-slot
+`TopicPartitionOffset[]` buffer, `KafkaRecordParser` validates trailing `'Z'` over UTF-8 JSON bytes via
+`JsonMarshal.GetRawUtf8Value`, and `SourceRecordMapping` pre-classifies fields into `SourceTargetKind`
+at `Compile()` time so per-record reads populate a stack struct without allocating a string dictionary.

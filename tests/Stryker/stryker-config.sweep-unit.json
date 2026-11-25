@@ -18,7 +18,7 @@
       "Features/BatchProcessor/TelemetryDeliverySchema.cs",
       "Features/BatchProcessor/ClickHouseBatchWriter.cs{1437..1503}",
       "Infrastructure/Storage/Wal/WalDirectory.cs{570..684}",
-      "Infrastructure/Storage/Wal/WalDirectory.cs{5362..5950}"
+      "Infrastructure/Storage/Wal/WalDirectory.cs{5472..6060}"
     ],
     "mutation-level": "Complete",
     "concurrency": 2,

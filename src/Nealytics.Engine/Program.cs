@@ -447,6 +447,10 @@ if (engineOpts.EnableCsvImport)
 {
     app.MapCsvImport();
 }
+if (engineOpts.Kafka?.Enabled == true)
+{
+    app.MapKafkaSourceHealth();
+}
 if (httpSources.Count != 0)
 {
     app.MapHttpImport();

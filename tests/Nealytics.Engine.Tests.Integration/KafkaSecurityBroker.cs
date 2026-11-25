@@ -97,7 +97,7 @@ internal sealed class KafkaSecurityBroker : IAsyncDisposable
             "--config", "/tmp/security-server.properties"]);
         Assert.True(formatted.ExitCode == 0, (formatted.Stdout + formatted.Stderr).Replace(Password, "[redacted]"));
         var started = await _broker.ExecAsync(["/bin/sh", "-c",
-            "/opt/kafka/bin/kafka-server-start.sh /tmp/security-server.properties >/tmp/security-broker.log 2>&1 &"]);
+            "/opt/kafka/bin/kafka-server-start.sh /tmp/security-server.properties >>/tmp/security-broker.log 2>&1 & echo $! >/tmp/security-server.pid"]);
         Assert.Equal(0, started.ExitCode);
         using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = AdminServers }).SetLogHandler((_, _) => { }).Build();
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
@@ -134,6 +134,35 @@ internal sealed class KafkaSecurityBroker : IAsyncDisposable
         SaslMechanism = mode, SaslUsername = Username, SaslPassword = fault == "password" ? "wrong-" + Password : Password,
         ProjectKey = projectKey, InitialOffset = "earliest"
     };
+
+    public async Task StopServerAsync()
+    {
+        var stopped = await _broker.ExecAsync(["/bin/sh", "-c", "kill -TERM \"$(cat /tmp/security-server.pid)\""]);
+        Assert.Equal(0, stopped.ExitCode);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        while (true)
+        {
+            var state = await _broker.ExecAsync(["/bin/sh", "-c",
+                "file=/proc/$(cat /tmp/security-server.pid)/stat; if [ -r \"$file\" ]; then awk '{print $3}' \"$file\"; fi"]);
+            if (state.Stdout.Trim() is "" or "Z") return;
+            await Task.Delay(100, deadline.Token);
+        }
+    }
+
+    public async Task RestartServerAsync()
+    {
+        var started = await _broker.ExecAsync(["/bin/sh", "-c",
+            "/opt/kafka/bin/kafka-server-start.sh /tmp/security-server.properties >>/tmp/security-broker.log 2>&1 & echo $! >/tmp/security-server.pid"]);
+        Assert.Equal(0, started.ExitCode);
+        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = AdminServers }).SetLogHandler((_, _) => { }).Build();
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        while (true)
+        {
+            try { if (admin.GetMetadata(TimeSpan.FromSeconds(1)).Brokers.Count > 0) return; }
+            catch (KafkaException) { }
+            await Task.Delay(100, deadline.Token);
+        }
+    }
 
     public async Task<string> BrokerLogAsync() => (await _broker.ExecAsync(["cat", "/tmp/security-broker.log"])).Stdout;
 

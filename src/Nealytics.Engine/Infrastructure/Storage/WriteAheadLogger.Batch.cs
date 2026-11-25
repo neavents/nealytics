@@ -24,21 +24,21 @@ public sealed partial class WriteAheadLogger
             {
                 return new WalBatchAppendResult(0, null);
             }
+            _operations.ThrowIfFailed();
             PendingAppend? pending = null;
             WalBatchAppendResult result;
-            await _synchronization.Serialization.WaitAsync(cancellationToken);
+            WalRecordBuffer batchBuffer = _batchEncoders.Rent();
             try
             {
-                _operations.ThrowIfFailed();
-                result = EncodeBatch(payloads, startIndex);
+                result = EncodeBatch(payloads, startIndex, batchBuffer);
                 if (result.Count > 0)
                 {
-                    pending = await EnqueueEncodedAsync(_batchBuffer.WrittenMemory, result.Count, cancellationToken);
+                    pending = await EnqueueEncodedAsync(batchBuffer.WrittenMemory, result.Count, cancellationToken);
                 }
             }
             finally
             {
-                _synchronization.Serialization.Release();
+                _batchEncoders.Return(batchBuffer);
             }
             if (pending is not null)
             {
@@ -52,11 +52,12 @@ public sealed partial class WriteAheadLogger
         }
     }
 
-    private WalBatchAppendResult EncodeBatch(IReadOnlyList<GlobalTelemetryPayload> payloads, int startIndex)
+    private WalBatchAppendResult EncodeBatch(
+        IReadOnlyList<GlobalTelemetryPayload> payloads, int startIndex, WalRecordBuffer batchBuffer)
     {
-        _batchBuffer.Reset();
         int count = 0;
         ExceptionDispatchInfo? failure = null;
+        WalRecordBuffer recordBuffer = _recordEncoders.Rent();
         try
         {
             while (count < payloads.Count - startIndex && count < _limits.FlushRecords)
@@ -64,21 +65,25 @@ public sealed partial class WriteAheadLogger
                 GlobalTelemetryPayload payload = payloads[startIndex + count];
                 ArgumentNullException.ThrowIfNull(payload);
                 payload.WalRecordId = Guid.NewGuid();
-                _recordBuffer.Reset();
-                WalRecordEncoding.Serialize(payload, _recordBuffer);
-                ReadOnlyMemory<byte> record = _recordBuffer.WrittenMemory;
-                if (record.Length > _limits.FlushBytes - _batchBuffer.WrittenMemory.Length)
+                recordBuffer.Reset();
+                WalRecordEncoding.Serialize(payload, recordBuffer);
+                ReadOnlyMemory<byte> record = recordBuffer.WrittenMemory;
+                if (record.Length > _limits.FlushBytes - batchBuffer.WrittenMemory.Length)
                 {
                     break;
                 }
-                record.CopyTo(_batchBuffer.GetMemory(record.Length));
-                _batchBuffer.Advance(record.Length);
+                record.CopyTo(batchBuffer.GetMemory(record.Length));
+                batchBuffer.Advance(record.Length);
                 count++;
             }
         }
         catch (Exception error)
         {
             failure = ExceptionDispatchInfo.Capture(error);
+        }
+        finally
+        {
+            _recordEncoders.Return(recordBuffer);
         }
         return new WalBatchAppendResult(count, failure);
     }

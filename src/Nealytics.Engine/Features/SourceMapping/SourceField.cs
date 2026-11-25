@@ -4,7 +4,29 @@ using System;
 using System.IO;
 using System.Text.Json;
 
-internal sealed record SourceField(string Target, string[] Path, string? Default, bool Scalar)
+internal enum SourceTargetKind : byte
+{
+    EventId,
+    Timestamp,
+    ProjectId,
+    TenantId,
+    EventType,
+    SessionId,
+    UserId,
+    ObjectId,
+    TrafficClass,
+    PagePath,
+    Referrer,
+    DeviceClass,
+    Os,
+    Browser,
+    Country,
+    MetadataJson,
+    Dimension,
+    Measure
+}
+
+internal sealed record SourceField(SourceTargetKind Kind, string Key, string[] Path, string? Default, bool Scalar)
 {
     public string? Read(JsonElement root)
     {

@@ -193,7 +193,7 @@ public sealed class HttpSourceTests
     [InlineData("jobs")]
     public void SourceCatalogCannotBypassConfiguredProjectsPrerequisitesOrUniqueness(string invalid)
     {
-        Assert.Throws<InvalidOperationException>(() => Catalog(customize: options =>
+        var error = Assert.Throws<InvalidOperationException>(() => Catalog(customize: options =>
         {
             switch (invalid)
             {
@@ -205,6 +205,10 @@ public sealed class HttpSourceTests
                 case "jobs": options.EnableImportJobs = false; break;
             }
         }));
+        if (invalid is "null-list" or "ndjson" or "jobs")
+        {
+            Assert.Equal("HTTP accepts at most 32 sources and requires NDJSON import jobs.", error.Message);
+        }
     }
 
     [Theory]
@@ -212,6 +216,8 @@ public sealed class HttpSourceTests
     [InlineData("name", 65, false)]
     [InlineData("project", 256, true)]
     [InlineData("project", 257, false)]
+    [InlineData("max-bytes", 1, true)]
+    [InlineData("url-length", 16_384, true)]
     [InlineData("timeout", 1, true)]
     [InlineData("timeout", 120, true)]
     [InlineData("timeout", 0, false)]
@@ -227,6 +233,8 @@ public sealed class HttpSourceTests
         {
             case "name": options.Name = new string('n', limit); break;
             case "project": options.ProjectId = new string('p', limit); break;
+            case "max-bytes": options.MaxObjectBytes = limit; break;
+            case "url-length": options.Url = "https://origin.example/?" + new string('x', limit - "https://origin.example/?".Length); break;
             case "timeout": options.RequestTimeoutSeconds = limit; break;
             case "header-name": options.Headers[new string('a', limit)] = "x"; break;
             case "header-value": options.Headers["X-Value"] = new string('x', limit); break;

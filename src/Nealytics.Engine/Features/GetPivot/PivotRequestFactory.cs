@@ -65,7 +65,12 @@ public static class PivotRequestFactory
             return PivotRequestResult.Fail(StatusBadRequest, "Project ID and Tenant ID must not exceed 256 characters.");
         }
 
-        if (string.IsNullOrWhiteSpace(groupByRaw) || !columns.TryResolveGroupBy(groupByRaw, out string groupBy))
+        if (string.IsNullOrWhiteSpace(groupByRaw))
+        {
+            return PivotRequestResult.Fail(StatusBadRequest, columns.GroupByRejectionMessage("groupBy", groupByRaw));
+        }
+
+        if (!columns.TryResolveGroupBy(groupByRaw, out string groupBy))
         {
             return PivotRequestResult.Fail(StatusBadRequest, columns.GroupByRejectionMessage("groupBy", groupByRaw));
         }
@@ -116,7 +121,14 @@ public static class PivotRequestFactory
         {
             PivotMetric metric = metrics[i];
 
-            if (metric.Kind != PivotMetricKind.Measure || measures.Find(metric.Column!) is not Measure declared)
+            if (metric.Kind != PivotMetricKind.Measure)
+            {
+                continue;
+            }
+
+            Measure? declared = measures.Find(metric.Column!);
+
+            if (declared is null)
             {
                 continue;
             }

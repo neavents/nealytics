@@ -3,6 +3,7 @@ namespace Nealytics.Engine.Features.IngestTelemetry;
 using System;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Primitives;
 using Nealytics.Engine.Infrastructure.Serialization;
 
 public enum IngestRejection
@@ -27,6 +28,28 @@ public static class IngestValidation
     public const int MaxEventTypeLength = 128;
 
     public static readonly TimeSpan MaxClockSkewAhead = TimeSpan.FromHours(24);
+
+    public static string ResolveProjectKey(HttpRequest request)
+    {
+        if (request.Headers.TryGetValue("X-Project-Key", out StringValues headerValues))
+        {
+            string? header = headerValues.ToString();
+            if (!string.IsNullOrEmpty(header))
+            {
+                return header;
+            }
+        }
+        if (request.QueryString.HasValue
+            && request.Query.TryGetValue("k", out StringValues queryValues))
+        {
+            string? query = queryValues.ToString();
+            if (!string.IsNullOrEmpty(query))
+            {
+                return query;
+            }
+        }
+        return string.Empty;
+    }
 
     public static string ResolveProjectKey(string? headerValue, string? queryValue)
     {

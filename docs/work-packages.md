@@ -270,3 +270,18 @@ io_uring/custom execution. Local qualification passes 4,233 units, 348 real-depe
 sources remain unchanged; whole-engine coverage and inherited gaps remain explicit in the
 [evidence ledger](packages/e8-kafka-security-verification.md). Independent source health, poison
 recovery and broader topology remain separate steps. Remote/x64 checks remain owner-deferred.
+
+## D3: project-scoped Kafka source health
+
+After qualified E8, [observed connector health](packages/d3-kafka-source-health.md) is locally
+qualified on `feat/developer-operator-tools-d3-kafka-source-health` at `e26a7f0` and merged into
+`feat/developer-operator-tools`. A bounded read-only snapshot (`GET /api/v1/telemetry/sources/kafka/default`)
+distinguishes assignment, transport/security failure and lifecycle state without probing the broker or
+changing offsets/retries. Local Linux x64 qualification passes `24` native checks, `4,209` unit checks,
+`40` real-broker Kafka integration checks, `100.00%` line/branch coverage on modified files, `100.00%`
+across five Stryker suites (`kafka`, `mapping`, `jobs`, `directory`, `http-import`), and canonical/mapped/
+13-scenario encrypted published `amd64` container checks. See the
+[D3 verification ledger](packages/d3-kafka-source-health-verification.md) and
+[Kafka guide](kafka-connector.md). Source repair, additional declarations, active lag probes,
+`linux-arm64` host runs, and `archy` CLI checks remain separate or unavailable; benchmarks remain stopped
+and main untouched.

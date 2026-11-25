@@ -149,8 +149,11 @@ internal sealed class WalDirectory : IDisposable
         }
         ReadOnlySpan<char> suffix = name.AsSpan();
         if (suffix.Length != RecoveryName.Length + 21
-            || !suffix.StartsWith(RecoveryName + ".", StringComparison.Ordinal)
-            || !long.TryParse(suffix[(RecoveryName.Length + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out long value)
+            || !suffix.StartsWith(RecoveryName + ".", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Unrecognized WAL recovery segment '{name}'.");
+        }
+        if (!long.TryParse(suffix[(RecoveryName.Length + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out long value)
             || value <= 0)
         {
             throw new InvalidDataException($"Unrecognized WAL recovery segment '{name}'.");

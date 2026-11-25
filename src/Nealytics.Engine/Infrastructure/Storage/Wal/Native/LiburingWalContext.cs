@@ -25,7 +25,7 @@ internal sealed class LiburingWalContext : INativeWalContext
         ArgumentOutOfRangeException.ThrowIfLessThan(capacity, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(entries, 8);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(entries, 4096);
-        if (_api.AbiVersion() != 1)
+        if (_api.AbiVersion() != 2)
         {
             throw new InvalidOperationException("The native WAL bridge ABI is incompatible.");
         }
@@ -43,6 +43,7 @@ internal sealed class LiburingWalContext : INativeWalContext
             }
             created = new NativeWalHandle(context, _api);
             IsFileRegistered = _api.RegisteredFile(created) != 0;
+            IsBufferRegistered = _api.RegisteredBuffer(created) != 0;
             _context = created;
         }
         catch
@@ -55,10 +56,33 @@ internal sealed class LiburingWalContext : INativeWalContext
 
     public bool IsFileRegistered { get; }
 
+    public bool IsBufferRegistered { get; }
+
     public void Append(ReadOnlyMemory<byte> record)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         CheckStatus(_api.Append(_context, record), "append");
+    }
+
+    public unsafe bool TryGetStagingBuffer(int requiredBytes, out Span<byte> buffer)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentOutOfRangeException.ThrowIfNegative(requiredBytes);
+        CheckStatus(_api.StagingBuffer(_context, (nuint)requiredBytes, out nint pointer), "append");
+        if (pointer == 0)
+        {
+            buffer = default;
+            return false;
+        }
+        buffer = new Span<byte>((void*)pointer, requiredBytes);
+        return true;
+    }
+
+    public void CommitFlush(int stagedBytes)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        ArgumentOutOfRangeException.ThrowIfNegative(stagedBytes);
+        CheckStatus(_api.Commit(_context, (nuint)stagedBytes), "flush");
     }
 
     public void Flush()

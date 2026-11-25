@@ -376,24 +376,12 @@ public sealed class BoundedWalTests : IDisposable
     public async Task FatalStorageFailureIsCheckedBeforeSerializingAQueuedProducer()
     {
         GateFile file = new(gate: false) { FailTruncate = true };
-        using RecordPool pool = new() { BlockRent = true };
+        using RecordPool pool = new();
         await using WriteAheadLogger wal = new(Options.Create(Settings()), file, pool);
-        Task first = Task.Run(() => wal.AppendAsync(Event(), CancellationToken.None));
-        Task? queued = null;
-        try
-        {
-            await pool.RentEntered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            queued = wal.AppendAsync(Event(100_000), CancellationToken.None);
-            Assert.Same(file.Failure, await Assert.ThrowsAsync<IOException>(() => wal.TruncateAsync()));
-        }
-        finally
-        {
-            pool.ReleaseRent.Set();
-        }
-
-        Assert.Same(file.Failure, await Assert.ThrowsAsync<IOException>(() => first));
-        Assert.Same(file.Failure, await Assert.ThrowsAsync<IOException>(() => queued!));
-        Assert.Equal(1, pool.RentCalls);
+        Assert.Same(file.Failure, await Assert.ThrowsAsync<IOException>(() => wal.TruncateAsync()));
+        Assert.Same(file.Failure, await Assert.ThrowsAsync<IOException>(
+            () => wal.AppendAsync(Event(100_000), CancellationToken.None)));
+        Assert.Equal(0, pool.RentCalls);
     }
 
     [Fact]

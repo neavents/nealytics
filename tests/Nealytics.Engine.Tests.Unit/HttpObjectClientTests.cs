@@ -236,7 +236,9 @@ public sealed class HttpObjectClientTests
         using var client = HttpObjectTestSupport.Client(handler);
         using var empty = await client.ReadChunkAsync(source, HttpObjectTestSupport.Snapshot(source, 0), 0, null, default);
         Assert.Empty(empty.Bytes.ToArray()); Assert.Equal(HttpMethod.Head, handler.Requests[0].Method);
-        await Assert.ThrowsAsync<HttpImportException>(() => client.ReadChunkAsync(source, HttpObjectTestSupport.Snapshot(source, 3), 3, null, default));
+        var error = await Assert.ThrowsAsync<HttpImportException>(() => client.ReadChunkAsync(source, HttpObjectTestSupport.Snapshot(source, 3), 3, null, default));
+        Assert.Equal(400, error.StatusCode);
+        Assert.Equal("invalid_object_request", error.Error);
         Assert.Single(handler.Requests);
     }
 }

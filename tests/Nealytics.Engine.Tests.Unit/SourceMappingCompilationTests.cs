@@ -67,7 +67,8 @@ public sealed class SourceMappingCompilationTests
         var options = SourceRecordMappingTests.Options();
         options.Fields.Remove(target);
         options.Fields["userId"] = new() { Default = "u" };
-        Assert.Throws<InvalidOperationException>(() => SourceRecordMapping.Compile(options));
+        var error = Assert.Throws<InvalidOperationException>(() => SourceRecordMapping.Compile(options));
+        Assert.Equal("Source mapping requires explicit identity/time paths and project, tenant and event bindings.", error.Message);
     }
 
     [Theory]

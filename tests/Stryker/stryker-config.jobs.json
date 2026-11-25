@@ -21,7 +21,7 @@
     "mutate": [
       "Features/ImportJobs/*.cs",
       "Program.cs{11526..12139}",
-      "Program.cs{18662..18723}",
+      "Program.cs{18737..18798}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7553..7653}"
     ]
   }

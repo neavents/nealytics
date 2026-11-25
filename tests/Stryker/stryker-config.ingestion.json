@@ -13,8 +13,8 @@
       "Program.cs{13613..13669}",
       "Program.cs{13670..13727}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{4205..4268}",
-      "Features/IngestTelemetry/IngestTelemetryEndpoint.cs{2295..2427}",
-      "Features/IngestTelemetry/IngestTelemetryEndpoint.cs{3621..3684}",
+      "Features/IngestTelemetry/IngestTelemetryEndpoint.cs{2176..2308}",
+      "Features/IngestTelemetry/IngestTelemetryEndpoint.cs{3498..3561}",
       "Features/IngestTelemetry/BeaconTelemetryEndpoint.cs{2719..2764}",
       "Features/IngestTelemetry/BeaconBatchIngestor.cs{4376..4458}",
       "Infrastructure/Serialization/TelemetryRequestJson.cs"

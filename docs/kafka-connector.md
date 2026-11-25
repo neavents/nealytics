@@ -148,4 +148,24 @@ fixture credentials on each run. Its plaintext administration listener belongs o
 isolated setup/offset-inspection path. Engine reads use encrypted listeners with verification
 enabled. Fixture credentials and certificate generation are not engine deployment requirements.
 Source health, operator-controlled poison recovery, vendor-specific authentication, ACL management
-and multi-broker failover remain separate qualification/workflow boundaries.
+and multi-broker failover remain separate qualification/workflow boundaries; observed single-source
+health is documented below.
+
+## Source health (`GET /api/v1/telemetry/sources/kafka/default`)
+
+When Kafka ingestion is enabled (`Kafka:Enabled = true`), D3 exposes
+`GET /api/v1/telemetry/sources/kafka/default` with `Cache-Control: no-store`. Requests authenticate
+using the same server ingestion key resolution and `X-Project-Key` header precedence as ingestion
+and import-job routes: missing/unknown keys return `401`, public/unpinned/disallowed keys return
+`403`, another project's valid pinned server key returns `404`, and disabled Kafka exposes no route
+or health service (`404`).
+
+The JSON response (`{ "name": "default", "state": ..., "issue": ..., "changedAt": ... }`) contains
+only observed connector lifecycle state (`starting`, `waiting`, `assigned`, `unavailable`, `failed`,
+`stopped`), a fixed issue label (`null`, `rebalance`, `broker_error`, `broker_unavailable`,
+`assignment_lost`, `authorization_failed`, `authentication_failed`, `tls_rejected`, `fatal_error`,
+`worker_failed`), and the UTC change timestamp—never broker addresses, credentials, payloads, or
+raw `librdkafka` diagnostics. Security failures outrank assignment loss, which outranks transport
+and rebalance notifications until a nonempty partition assignment or manual offset commit confirms
+progress; terminal `failed` and `stopped` states are latched until restart. See the
+[D3 verification ledger](packages/d3-kafka-source-health-verification.md).

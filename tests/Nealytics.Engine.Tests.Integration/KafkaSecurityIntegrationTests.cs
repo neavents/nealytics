@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using System.Net;
+using System.Net.Http.Json;
 using Confluent.Kafka;
 using Confluent.Kafka.Admin;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -150,6 +152,9 @@ public sealed class KafkaSecurityIntegrationTests : IClassFixture<KafkaSecurityI
                 using var client = host.CreateClient();
                 await WaitFor(first.Offset + 1, 1);
                 Assert.False(host.Services.GetServices<IHostedService>().OfType<KafkaConnector>().Single().ExecuteTask!.IsCompleted);
+                using var observed = await client.GetAsync("/api/v1/telemetry/sources/kafka/default?k=secure-source-key");
+                Assert.Equal(HttpStatusCode.OK, observed.StatusCode);
+                Assert.Equal("assigned", (await observed.Content.ReadFromJsonAsync<KafkaSourceHealthResponse>())!.State);
             }
             var second = await producer.ProduceAsync(topic, new() { Value = Event() });
             var poison = await producer.ProduceAsync(topic, new() { Value = "{private-secure-payload}"u8.ToArray() });
@@ -162,6 +167,7 @@ public sealed class KafkaSecurityIntegrationTests : IClassFixture<KafkaSecurityI
                 Assert.Contains("during validate on topic " + topic + ", partition 0, offset " + poison.Offset.Value, failure.Message);
                 Assert.Null(failure.InnerException); Assert.DoesNotContain("private-secure-payload", failure.Message);
                 Assert.DoesNotContain(_broker.Password, failure.Message);
+                Assert.Equal("failed", restarted.Services.GetRequiredService<KafkaSourceHealth>().Snapshot().State);
                 Assert.True(restarted.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
                 await WaitFor(second.Offset + 1, 2);
             }
@@ -172,6 +178,96 @@ public sealed class KafkaSecurityIntegrationTests : IClassFixture<KafkaSecurityI
         {
             await ClickHouseTestSupport.DeleteProjectsAsync(project);
             if (Directory.Exists(wal)) Directory.Delete(wal, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("ssl", null, null)]
+    [InlineData("plain", null, null)]
+    [InlineData("scram-sha-256", null, null)]
+    [InlineData("scram-sha-512", null, null)]
+    [InlineData("ssl", "trust", "tls_rejected")]
+    [InlineData("ssl", "hostname", "tls_rejected")]
+    [InlineData("plain", "password", "authentication_failed")]
+    [InlineData("scram-sha-256", "password", "authentication_failed")]
+    [InlineData("scram-sha-512", "password", "authentication_failed")]
+    public async Task SourceHealthDistinguishesIdleAssignmentsFromNativeSecurityFailures(string mode, string? fault, string? issue)
+    {
+        string suffix = Guid.NewGuid().ToString("N"); string project = "d3_" + suffix;
+        string wal = Path.Combine(Path.GetTempPath(), "nealytics-source-health-" + suffix);
+        var options = _broker.Options(mode, "health_" + suffix, "secure-source-key", fault); options.Topic = "health_" + suffix;
+        using var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = _broker.AdminServers }).Build();
+        await admin.CreateTopicsAsync([new TopicSpecification { Name = options.Topic, NumPartitions = 1, ReplicationFactor = 1 }]);
+        try
+        {
+            await using var host = new SecurityFactory(options, project, "custom", wal);
+            using var client = host.CreateClient();
+            var status = await WaitForHealth(client, issue is null ? "assigned" : "unavailable", issue);
+            Assert.Equal("default", status.Name); Assert.Equal(DateTimeKind.Utc, status.ChangedAt.Kind);
+            Assert.Equal(0, host.Services.GetRequiredService<Nealytics.Engine.Infrastructure.Storage.WriteAheadLogger>().UncommittedRecordCount);
+            Assert.Equal(0, await ClickHouseTestSupport.CountAsync(project));
+            Assert.False(host.Services.GetServices<IHostedService>().OfType<KafkaConnector>().Single().ExecuteTask!.IsCompleted);
+            using var ready = await client.GetAsync("/ready"); Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+        }
+        finally
+        {
+            await ClickHouseTestSupport.DeleteProjectsAsync(project);
+            if (Directory.Exists(wal)) Directory.Delete(wal, true);
+        }
+    }
+
+    [Theory]
+    [InlineData("ssl", "managed")]
+    [InlineData("scram-sha-512", "custom")]
+    public async Task BrokerOutageLosesAssignmentAndRecoversHealthWithoutChangingOffsetOwnership(string mode, string execution)
+    {
+        string suffix = Guid.NewGuid().ToString("N"); string project = "d3_" + suffix;
+        string wal = Path.Combine(Path.GetTempPath(), "nealytics-source-recovery-" + suffix);
+        var options = _broker.Options(mode, "health_" + suffix, "secure-source-key"); options.Topic = "health_" + suffix;
+        using (var admin = new AdminClientBuilder(new AdminClientConfig { BootstrapServers = _broker.AdminServers }).Build())
+            await admin.CreateTopicsAsync([new TopicSpecification { Name = options.Topic, NumPartitions = 1, ReplicationFactor = 1 }]);
+        bool stopped = false;
+        try
+        {
+            await using var host = new SecurityFactory(options, project, execution, wal);
+            using var client = host.CreateClient(); await WaitForHealth(client, "assigned");
+            await _broker.StopServerAsync(); stopped = true;
+            await WaitForHealth(client, "unavailable");
+            await WaitForHealth(client, "unavailable", "assignment_lost");
+            Assert.False(host.Services.GetServices<IHostedService>().OfType<KafkaConnector>().Single().ExecuteTask!.IsCompleted);
+            Assert.Equal(0, await ClickHouseTestSupport.CountAsync(project));
+            using var ready = await client.GetAsync("/ready"); Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
+            await _broker.RestartServerAsync(); stopped = false;
+            using var producer = new ProducerBuilder<Null, byte[]>(new ProducerConfig { BootstrapServers = _broker.AdminServers }).Build();
+            var record = await producer.ProduceAsync(options.Topic, new() { Value = JsonSerializer.SerializeToUtf8Bytes(new
+            { eventId = Guid.NewGuid(), timestamp = DateTime.UtcNow, projectId = project, tenantId = "t", eventType = "action" }) });
+            await WaitForHealth(client, "assigned");
+            using var observer = new ConsumerBuilder<Ignore, byte[]>(new ConsumerConfig
+            { BootstrapServers = _broker.AdminServers, GroupId = options.GroupId, EnableAutoCommit = false }).Build();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            while (observer.Committed([record.TopicPartition], TimeSpan.FromSeconds(2)).Single().Offset != record.Offset + 1
+                || await ClickHouseTestSupport.CountAsync(project) != 1) await Task.Delay(100, deadline.Token);
+            observer.Close(); Assert.Equal(1, await ClickHouseTestSupport.CountAsync(project));
+        }
+        finally
+        {
+            if (stopped) await _broker.RestartServerAsync();
+            await ClickHouseTestSupport.DeleteProjectsAsync(project);
+            if (Directory.Exists(wal)) Directory.Delete(wal, true);
+        }
+    }
+
+    private static async Task<KafkaSourceHealthResponse> WaitForHealth(HttpClient client, string state, string? issue = null)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+        while (true)
+        {
+            using var response = await client.GetAsync("/api/v1/telemetry/sources/kafka/default?k=secure-source-key", deadline.Token);
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            Assert.Equal("no-store", response.Headers.CacheControl!.ToString());
+            var health = (await response.Content.ReadFromJsonAsync<KafkaSourceHealthResponse>(deadline.Token))!;
+            if (health.State == state && (issue is null || health.Issue == issue)) return health;
+            await Task.Delay(100, deadline.Token);
         }
     }
 

@@ -2,6 +2,7 @@ namespace Nealytics.Engine.Features.KafkaIngestion;
 
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Nealytics.Engine.Features.IngestTelemetry;
@@ -30,24 +31,7 @@ internal sealed class KafkaRecordParser
         {
             throw new InvalidDataException("Kafka record is empty, a tombstone or exceeds MaxMessageBytes.");
         }
-        GlobalTelemetryPayload payload = null!;
-        try
-        {
-            using JsonDocument document = JsonDocument.Parse(value);
-            JsonElement root = document.RootElement;
-            if (_settings.SourceMapping is not null)
-            {
-                payload = _settings.SourceMapping.Read(root, _settings.MaxMessageBytes);
-            }
-            else
-            {
-                payload = ParseCanonical(root);
-            }
-        }
-        catch (JsonException)
-        {
-            throw new InvalidDataException("Kafka record is not a valid telemetry JSON object.");
-        }
+        GlobalTelemetryPayload payload = ReadPayload(value);
         IngestRejection rejection = _gate.Check(_settings.Policy, payload, receivedAt, out _);
         if (rejection != IngestRejection.None)
         {
@@ -58,20 +42,62 @@ internal sealed class KafkaRecordParser
         return payload;
     }
 
+    private GlobalTelemetryPayload ReadPayload(byte[] value)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(value);
+            JsonElement root = document.RootElement;
+            if (_settings.SourceMapping is not null)
+            {
+                return _settings.SourceMapping.Read(root, _settings.MaxMessageBytes);
+            }
+            return ParseCanonical(root);
+        }
+        catch (JsonException)
+        {
+            throw new InvalidDataException("Kafka record is not a valid telemetry JSON object.");
+        }
+    }
+
     private static GlobalTelemetryPayload ParseCanonical(JsonElement root)
     {
-        if (root.ValueKind != JsonValueKind.Object
-            || !root.TryGetProperty("eventId", out JsonElement identity)
-            || identity.ValueKind != JsonValueKind.String
-            || !identity.TryGetGuid(out Guid eventId) || eventId == Guid.Empty
-            || !root.TryGetProperty("timestamp", out JsonElement time)
-            || time.ValueKind != JsonValueKind.String
-            || !time.GetString()!.EndsWith('Z')
-            || !time.TryGetDateTime(out DateTime timestamp)
-            || timestamp.Year is < 1900 or > 2299)
+        if (root.ValueKind != JsonValueKind.Object || !HasValidIdentity(root) || !HasValidUtcTimestamp(root))
         {
-            throw new InvalidDataException("Kafka record requires an explicit nonzero eventId and UTC timestamp in the storage calendar.");
+            throw new InvalidDataException(
+                "Kafka record requires an explicit nonzero eventId and UTC timestamp in the storage calendar.");
         }
         return root.Deserialize(TelemetryRequestJson.Payload)!;
+    }
+
+    private static bool HasValidIdentity(JsonElement root)
+    {
+        if (!root.TryGetProperty("eventId", out JsonElement identity))
+        {
+            return false;
+        }
+        if (identity.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+        return identity.TryGetGuid(out Guid eventId) && eventId != Guid.Empty;
+    }
+
+    private static bool HasValidUtcTimestamp(JsonElement root)
+    {
+        if (!root.TryGetProperty("timestamp", out JsonElement time))
+        {
+            return false;
+        }
+        if (time.ValueKind != JsonValueKind.String)
+        {
+            return false;
+        }
+        if (!time.TryGetDateTime(out DateTime timestamp) || timestamp.Year is < 1900 or > 2299)
+        {
+            return false;
+        }
+        ReadOnlySpan<byte> rawTime = JsonMarshal.GetRawUtf8Value(time);
+        return rawTime[^2] == (byte)'Z';
     }
 }
