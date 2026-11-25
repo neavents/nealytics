@@ -83,6 +83,8 @@ public sealed class SchemaResponse
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ProjectId { get; init; }
 
+    public long ConfigRevision { get; init; } = 1;
+
     public IReadOnlyList<string> Metrics { get; init; } = Array.Empty<string>();
 
     public IReadOnlyList<Nealytics.Engine.Infrastructure.Configuration.NamedMetric> NamedMetrics { get; init; }

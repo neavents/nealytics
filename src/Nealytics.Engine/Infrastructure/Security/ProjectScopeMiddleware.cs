@@ -14,7 +14,9 @@ public static class ProjectScopeMiddleware
         app.Use(async (context, next) =>
         {
             ProjectCatalog catalog = context.RequestServices.GetRequiredService<ProjectCatalog>();
-            if (!catalog.Enabled || !context.Request.Path.StartsWithSegments("/api/v1"))
+            if (!catalog.Enabled
+                || !context.Request.Path.StartsWithSegments("/api/v1")
+                || context.Request.Path.StartsWithSegments("/api/v1/telemetry/admin"))
             {
                 await next(context);
                 return;

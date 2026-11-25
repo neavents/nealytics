@@ -137,6 +137,7 @@ public sealed class TelemetryEngineOptions
     public int DatabaseBatchCommitSize { get; set; } = 10_000;
     public int ForceFlushIntervalSeconds { get; set; } = 3;
     public string AllowedProjectKeys { get; set; } = string.Empty;
+    public string AdminReloadKey { get; set; } = string.Empty;
     public string JwtSymmetricKey { get; set; } = string.Empty;
     public int MaxRequestBodyBytes { get; set; } = 1_048_576;
     public int BeaconWalBatchRecords { get; set; } = 64;

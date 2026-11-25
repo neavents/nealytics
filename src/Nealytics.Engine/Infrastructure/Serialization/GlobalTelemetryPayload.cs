@@ -18,6 +18,7 @@ using Nealytics.Engine.Features.GetFunnel;
 using Nealytics.Engine.Features.GetRetention;
 using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Features.GetSchema;
+using Nealytics.Engine.Features.ReloadConfiguration;
 using Nealytics.Engine.Features.ValidateTelemetry;
 
 public sealed class GlobalTelemetryPayload
@@ -141,6 +142,8 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(List<TenantAttributesEntry>))]
 [JsonSerializable(typeof(Dictionary<string, string?>))]
 [JsonSerializable(typeof(TenantAttributesResponse))]
+[JsonSerializable(typeof(ReloadConfigurationResponse))]
+[JsonSerializable(typeof(ReloadErrorResponse))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }
