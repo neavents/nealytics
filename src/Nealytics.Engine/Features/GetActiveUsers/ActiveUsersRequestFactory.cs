@@ -51,7 +51,10 @@ public static class ActiveUsersRequestFactory
         int maxLimit,
         int defaultRangeHours,
         DateTime nowUtc,
-        TenantSet? tenantSet = null)
+        TenantSet? tenantSet = null,
+        ActorCohortRegistry? cohorts = null,
+        string? cohortRaw = null,
+        string? aliasEventType = null)
     {
         if (string.IsNullOrWhiteSpace(projectId) || (string.IsNullOrWhiteSpace(tenantId) && tenantSet is null))
         {
@@ -125,6 +128,11 @@ public static class ActiveUsersRequestFactory
             return ActiveUsersRequestResult.Fail(StatusBadRequest, TrafficFilter.Rejection(trafficRaw));
         }
 
+        if (!CohortClauseSql.TryResolve(cohorts, cohortRaw, toUtc, out ActorCohort? resolvedCohort, out string? cohortError))
+        {
+            return ActiveUsersRequestResult.Fail(StatusBadRequest, cohortError);
+        }
+
         string? normalizedEventType = string.IsNullOrWhiteSpace(eventType) ? null : eventType;
         if (normalizedEventType?.Length > MaxFieldLength)
         {
@@ -153,7 +161,9 @@ public static class ActiveUsersRequestFactory
             Dimension = dimension,
             Mode = mode,
             TimeZone = timeZone,
-            Limit = limit
+            Limit = limit,
+            Cohort = resolvedCohort,
+            AliasEventType = aliasEventType
         });
     }
 }

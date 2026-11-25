@@ -22,6 +22,7 @@ internal static class ReloadCompatibilityGuard
         CheckDimensions(currentStorage.Dimensions, candidateStorage.Dimensions, reasons);
         CheckMeasures(currentStorage.Measures, candidateStorage.Measures, reasons);
         CheckTenantAttributes(currentStorage.TenantAttributes, candidateStorage.TenantAttributes, reasons);
+        CheckReferenceTables(currentStorage.ReferenceTables, candidateStorage.ReferenceTables, reasons);
         CheckRollups(currentStorage.Rollups, candidateStorage.Rollups, reasons);
         return reasons;
     }
@@ -47,6 +48,10 @@ internal static class ReloadCompatibilityGuard
             }
         }
         if (!currentStorage.TenantAttributes.Enabled && candidateStorage.TenantAttributes.Enabled)
+        {
+            return true;
+        }
+        if (!(currentStorage.ReferenceTables?.Enabled ?? false) && (candidateStorage.ReferenceTables?.Enabled ?? false))
         {
             return true;
         }
@@ -205,6 +210,35 @@ internal static class ReloadCompatibilityGuard
             if (!candidate.IsDeclared(attribute))
             {
                 reasons.Add($"tenant_attribute_removed:{attribute}");
+            }
+        }
+    }
+
+    private static void CheckReferenceTables(
+        ReferenceTableRegistry? current,
+        ReferenceTableRegistry? candidate,
+        List<string> reasons)
+    {
+        if (current is null || !current.Enabled)
+        {
+            return;
+        }
+
+        foreach (ReferenceTable table in current.Declared)
+        {
+            ReferenceTable? next = candidate?.Find(table.Name);
+            if (next is null || !string.Equals(table.JoinColumn, next.JoinColumn, StringComparison.Ordinal))
+            {
+                reasons.Add($"reference_table_removed_or_modified:{table.Name}");
+                continue;
+            }
+
+            foreach (string attr in table.Attributes)
+            {
+                if (!next.HasAttribute(attr))
+                {
+                    reasons.Add($"reference_attribute_removed:{table.Name}.{attr}");
+                }
             }
         }
     }

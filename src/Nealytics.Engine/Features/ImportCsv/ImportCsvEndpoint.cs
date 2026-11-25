@@ -9,7 +9,9 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Nealytics.Engine.Features.IngestTelemetry;
+using Nealytics.Engine.Features.UpsertReferenceTable;
 using Nealytics.Engine.Infrastructure.Configuration;
+using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Security;
 using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
@@ -27,7 +29,8 @@ public static class ImportCsvEndpoint
 
     private static async Task<IResult> HandleAsync(
         HttpContext context, CsvImporter importer, CsvSourceMappings mappings, IngestionRequestReader reader,
-        ApiKeyValidator keys, IOptions<TelemetryEngineOptions> options)
+        ApiKeyValidator keys, ProjectCatalog catalog, IReferenceAttributeWriter referenceWriter,
+        AnalyticsResultCache cache, IOptions<TelemetryEngineOptions> options)
     {
         string key = IngestValidation.ResolveProjectKey(context.Request);
         if (!keys.TryResolve(key, out IngestionKeyPolicy? policy))
@@ -38,16 +41,51 @@ public static class ImportCsvEndpoint
         {
             return Results.Forbid();
         }
-        CsvProjectMapping? mapping = mappings.Find(policy.PinnedProject);
-        if (mapping is null)
-        {
-            return Results.NotFound();
-        }
         if (!AcceptsContentType(context.Request.ContentType))
         {
             return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
         }
         int limit = options.Value.MaxRequestBodyBytes;
+        string referenceTableName = context.Request.Query["referenceTable"].ToString().Trim();
+        if (referenceTableName.Length != 0)
+        {
+            ReferenceTable? referenceTable = catalog.Resolve(policy.PinnedProject)?.ReferenceTables?.Find(referenceTableName);
+            if (referenceTable is null)
+            {
+                return Results.NotFound();
+            }
+            if (IngestValidation.ExceedsBodyLimit(context.Request.ContentLength, limit))
+            {
+                CsvImportResponse refOversized = new(0, 0, "body_too_large");
+                return Results.Json(refOversized, TelemetryAotContext.Default.CsvImportResponse, statusCode: refOversized.StatusCode);
+            }
+            IngestValidation.ApplyBodyLimit(context, limit);
+            ReferenceUpsertParseResult refParsed = await ReferenceTableIngestion.ParseCsvAsync(
+                reader.Open(context),
+                referenceTable,
+                policy.PinnedProject,
+                context.Request.Query["tenantId"].ToString(),
+                options.Value.ImportMaxLineBytes,
+                options.Value.MaxReferenceRowBatch,
+                context.RequestAborted);
+            if (!refParsed.Success)
+            {
+                return Results.BadRequest(refParsed.ErrorMessage);
+            }
+            await referenceWriter.WriteAsync(refParsed.ProjectId, refParsed.Rows, DateTime.UtcNow, context.RequestAborted);
+            cache.InvalidateProject(refParsed.ProjectId);
+            return Results.Ok(new ReferenceTableUpsertResponse
+            {
+                Table = referenceTable.Name,
+                Keys = refParsed.KeyCount,
+                Values = refParsed.Rows.Count,
+            });
+        }
+        CsvProjectMapping? mapping = mappings.Find(policy.PinnedProject);
+        if (mapping is null)
+        {
+            return Results.NotFound();
+        }
         string onError = context.Request.Query["onError"].ToString();
         if (!string.IsNullOrEmpty(onError) && onError is not ("stop" or "quarantine"))
         {

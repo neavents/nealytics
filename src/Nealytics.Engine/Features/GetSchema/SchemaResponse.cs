@@ -40,6 +40,9 @@ public sealed class SchemaRollup
 
     public IReadOnlyList<string> Dimensions { get; init; } = Array.Empty<string>();
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? DistinctDimensions { get; init; }
+
     public IReadOnlyList<string> Measures { get; init; } = Array.Empty<string>();
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -60,6 +63,9 @@ public sealed class SchemaRollup
             },
             EventTypes = [.. rollup.EventTypes.Order(StringComparer.Ordinal)],
             Dimensions = [.. rollup.Dimensions.Select(dimension => dimension.Name)],
+            DistinctDimensions = rollup.DistinctColumns.Count > 0
+                ? [.. rollup.DistinctColumns.Select(column => column.Name)]
+                : null,
             Measures = [.. rollup.Measures.Select(measure => $"{measure.Measure.Name}:{measure.Aggregation}")],
             TenantAttributes = rollup.IsGroupRollup ? rollup.TenantAttributes : null,
         };
@@ -116,6 +122,12 @@ public sealed class SchemaResponse
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? TenantSet { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Nealytics.Engine.Infrastructure.Configuration.ActorCohort>? ActorCohorts { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Nealytics.Engine.Infrastructure.Configuration.ReferenceTable>? ReferenceTables { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AliasEventType { get; init; }

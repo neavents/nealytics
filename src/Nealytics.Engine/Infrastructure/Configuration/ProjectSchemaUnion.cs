@@ -13,6 +13,8 @@ internal static class ProjectSchemaUnion
         Dictionary<string, Dimension> dimensions = new(StringComparer.Ordinal);
         Dictionary<string, Measure> measures = new(StringComparer.Ordinal);
         Dictionary<string, Rollup> rollups = new(StringComparer.Ordinal);
+        Dictionary<string, List<string>> referenceAttributes = new(StringComparer.Ordinal);
+        Dictionary<string, string> referenceJoins = new(StringComparer.Ordinal);
         foreach (ProjectContext context in contexts)
         {
             foreach (Dimension column in context.Dimensions.Declared)
@@ -37,6 +39,31 @@ internal static class ProjectSchemaUnion
                     throw new InvalidOperationException($"Project schemas declare incompatible rollup '{rollup.Name}'.");
                 }
                 rollups[rollup.Name] = rollup;
+            }
+            if (context.ReferenceTables is ReferenceTableRegistry refs)
+            {
+                foreach (ReferenceTable table in refs.Declared)
+                {
+                    if (referenceJoins.TryGetValue(table.Name, out string? existingJoin)
+                        && !string.Equals(existingJoin, table.JoinColumn, StringComparison.Ordinal))
+                    {
+                        throw new InvalidOperationException(
+                            $"Project schemas declare incompatible reference table '{table.Name}'.");
+                    }
+                    referenceJoins[table.Name] = table.JoinColumn;
+                    if (!referenceAttributes.TryGetValue(table.Name, out List<string>? attrs))
+                    {
+                        attrs = [];
+                        referenceAttributes[table.Name] = attrs;
+                    }
+                    foreach (string attr in table.Attributes)
+                    {
+                        if (!attrs.Contains(attr, StringComparer.Ordinal))
+                        {
+                            attrs.Add(attr);
+                        }
+                    }
+                }
             }
         }
         foreach (string column in measures.Keys)
@@ -68,8 +95,13 @@ internal static class ProjectSchemaUnion
         };
         DimensionRegistry physicalDimensions = new(union);
         MeasureRegistry physicalMeasures = new(union, physicalDimensions);
+        List<ReferenceTable> mergedRefs = referenceJoins
+            .OrderBy(pair => pair.Key, StringComparer.Ordinal)
+            .Select(pair => new ReferenceTable(pair.Key, pair.Value, referenceAttributes[pair.Key].ToArray()))
+            .ToList();
         return new StorageSchema(physicalDimensions, physicalMeasures, new TenantAttributeRegistry(union),
-            RollupRegistry.FromDefinitions(rollups.Values.ToArray()));
+            RollupRegistry.FromDefinitions(rollups.Values.ToArray()),
+            ReferenceTableRegistry.FromDefinitions(mergedRefs));
     }
 
     private static Dimension Merge(Dimension left, Dimension right)

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Nealytics.Engine.Infrastructure.Query;
 
@@ -13,6 +14,7 @@ public sealed class NamedMetricOptions
     public int Version { get; set; } = 1;
     public string Aggregation { get; set; } = "count";
     public string Measure { get; set; } = string.Empty;
+    public string Dimension { get; set; } = string.Empty;
     public string EventType { get; set; } = string.Empty;
     public string Unit { get; set; } = string.Empty;
     public MetricExpressionOptions? Expression { get; set; }
@@ -28,9 +30,12 @@ public sealed record NamedMetric(
     string? Unit,
     string? UnitDimension)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Dimension { get; init; }
     public MetricExpression? Expression { get; init; }
     public string Accuracy { get; init; } = "exact";
     internal bool WidenSum { get; init; }
+    internal string? ResolvedDimension { get; init; }
     internal FormulaNode? CompiledExpression { get; init; }
     internal IReadOnlyList<NamedMetric> Dependencies { get; init; } = Array.Empty<NamedMetric>();
 }
@@ -38,15 +43,19 @@ public sealed record NamedMetric(
 public sealed class NamedMetricRegistry
 {
     private static readonly FrozenSet<string> Aggregations =
-        new[] { "count", "sum", "avg", "min", "max", "formula", "p50", "p75", "p90", "p95", "p99" }
-            .ToFrozenSet(StringComparer.Ordinal);
+        new[]
+        {
+            "count", "sum", "avg", "min", "max", "formula",
+            "p50", "p75", "p90", "p95", "p99",
+            "approx_distinct", "tdigest_p50", "tdigest_p75", "tdigest_p90", "tdigest_p95", "tdigest_p99",
+        }.ToFrozenSet(StringComparer.Ordinal);
 
     private static readonly Regex NamePattern = new(
         "^[a-z][a-z0-9_]{0,62}$", RegexOptions.Compiled);
 
     private readonly FrozenDictionary<string, NamedMetric> _byName;
 
-    public NamedMetricRegistry(TelemetryEngineOptions options, MeasureRegistry measures)
+    public NamedMetricRegistry(TelemetryEngineOptions options, MeasureRegistry measures, QueryColumns? columns = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(measures);
@@ -60,6 +69,7 @@ public sealed class NamedMetricRegistry
             throw new InvalidOperationException("TelemetryEngine:NamedMetrics exceeds MaxNamedMetrics.");
         }
 
+        QueryColumns resolvedColumns = columns ?? new QueryColumns(new DimensionRegistry(options));
         List<NamedMetric> definitions = new(configured.Count);
         HashSet<string> names = new(StringComparer.Ordinal);
         for (int index = 0; index < configured.Count; index++)
@@ -82,15 +92,22 @@ public sealed class NamedMetricRegistry
             string? aggregation = declaration.Aggregation?.Trim().ToLowerInvariant();
             if (aggregation is null || !Aggregations.Contains(aggregation))
             {
-                throw Invalid(index, "aggregation must be count, sum, avg, min, max, formula, p50, p75, p90, p95 or p99");
+                throw Invalid(index,
+                    "aggregation must be count, sum, avg, min, max, formula, approx_distinct, p50, p75, p90, p95, p99, tdigest_p50, tdigest_p75, tdigest_p90, tdigest_p95 or tdigest_p99");
             }
+            bool sketchOnly = aggregation == "approx_distinct" || RollupRegistry.TDigestIndex(aggregation) is not null;
             string? accuracy = declaration.Accuracy?.Trim().ToLowerInvariant();
             if (accuracy is not ("exact" or "approximate")
-                || (accuracy == "approximate" && aggregation != "formula" && !RollupRegistry.IsQuantile(aggregation)))
+                || (accuracy == "approximate" && aggregation != "formula" && !RollupRegistry.IsQuantile(aggregation) && !sketchOnly)
+                || (accuracy == "exact" && sketchOnly))
             {
-                throw Invalid(index, "accuracy must be exact, or approximate for quantiles and formulas");
+                throw Invalid(index,
+                    sketchOnly
+                        ? "approximate sketches require accuracy=approximate"
+                        : "accuracy must be exact, or approximate for quantiles and formulas");
             }
             string? column = Normalize(declaration.Measure);
+            string? dimension = Normalize(declaration.Dimension);
             string? eventType = Normalize(declaration.EventType);
             string? unit = Normalize(declaration.Unit);
             if (eventType?.Length > 256 || unit?.Length > 256)
@@ -99,9 +116,9 @@ public sealed class NamedMetricRegistry
             }
             if (aggregation == "formula")
             {
-                if (declaration.Expression is null || column is not null || eventType is not null)
+                if (declaration.Expression is null || column is not null || dimension is not null || eventType is not null)
                 {
-                    throw Invalid(index, "formula requires an expression and cannot declare a measure or event type");
+                    throw Invalid(index, "formula requires an expression and cannot declare a measure, dimension or event type");
                 }
                 definitions.Add(new NamedMetric(name, 1, aggregation, null, null, unit, null) { Accuracy = accuracy });
                 continue;
@@ -110,6 +127,24 @@ public sealed class NamedMetricRegistry
             {
                 throw Invalid(index, "an expression requires formula aggregation");
             }
+            if (dimension is not null)
+            {
+                if (aggregation != "approx_distinct" || column is not null)
+                {
+                    throw Invalid(index, "dimension is only supported with approx_distinct and cannot be combined with a measure");
+                }
+                if (!resolvedColumns.TryResolve(dimension, out string resolvedExpression))
+                {
+                    throw Invalid(index, "dimension is not a known active column");
+                }
+                definitions.Add(new NamedMetric(name, 1, aggregation, null, eventType, unit, null)
+                {
+                    Dimension = dimension,
+                    ResolvedDimension = resolvedExpression,
+                    Accuracy = accuracy
+                });
+                continue;
+            }
             Measure? quantity = column is null ? null : measures.Find(column);
             if (column is not null && quantity is null)
             {
@@ -117,7 +152,9 @@ public sealed class NamedMetricRegistry
             }
             if (quantity is null && aggregation != "count")
             {
-                throw Invalid(index, "aggregation requires a measure");
+                throw Invalid(index, aggregation == "approx_distinct"
+                    ? "approx_distinct requires either a measure or a dimension"
+                    : "aggregation requires a measure");
             }
             if (quantity is not null && !measures.TryResolveAggregation(aggregation, quantity, out _, out _))
             {

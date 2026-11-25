@@ -20,9 +20,17 @@ internal static class ReportShapeSql
         {
             sql.Append(bucket).Append(", ");
         }
-        foreach (string column in definition.GroupExpressions)
+        for (int index = 0; index < definition.GroupExpressions.Count; index++)
         {
-            sql.Append("toString(").Append(column).Append("), ");
+            if (index < definition.GroupReferenceJoinColumns.Count
+                && definition.GroupReferenceJoinColumns[index] is string joinCol)
+            {
+                sql.Append(ReferenceLookupSql.MappedKey(joinCol, index)).Append(", ");
+            }
+            else
+            {
+                sql.Append("toString(").Append(definition.GroupExpressions[index]).Append("), ");
+            }
         }
     }
 

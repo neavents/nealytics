@@ -1,5 +1,6 @@
 namespace Nealytics.Engine.Infrastructure.Query;
 
+using System;
 using System.Collections.Generic;
 using System.Text;
 
@@ -8,8 +9,18 @@ public static class IdentityStitching
     public const string AliasParameter = "aliasEventType";
     public const string StitchedColumn = "stitched_id";
 
-    public static void AddParameter(List<KeyValuePair<string, object?>> parameters, string aliasEventType) =>
+    public static void AddParameter(List<KeyValuePair<string, object?>> parameters, string aliasEventType)
+    {
+        for (int index = 0; index < parameters.Count; index++)
+        {
+            if (string.Equals(parameters[index].Key, AliasParameter, StringComparison.Ordinal))
+            {
+                return;
+            }
+        }
+
         parameters.Add(new KeyValuePair<string, object?>(AliasParameter, aliasEventType));
+    }
 
     public static void AppendLinks(StringBuilder sql, string? tenantId, TenantSet? set)
     {

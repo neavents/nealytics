@@ -12,6 +12,8 @@ public sealed class ProjectSchemaOptions
     public List<ComputedDimensionOptions> ComputedDimensions { get; set; } = [];
     public List<NamedMetricOptions> NamedMetrics { get; set; } = [];
     public List<EventSegmentOptions> EventSegments { get; set; } = [];
+    public List<ActorCohortOptions> ActorCohorts { get; set; } = [];
+    public List<ReferenceTableOptions> ReferenceTables { get; set; } = [];
     public List<SavedReportOptions> SavedReports { get; set; } = [];
     public List<RollupOptions> Rollups { get; set; } = [];
 
@@ -23,6 +25,8 @@ public sealed class ProjectSchemaOptions
         ComputedDimensions = ComputedDimensions,
         NamedMetrics = NamedMetrics,
         EventSegments = EventSegments,
+        ActorCohorts = ActorCohorts,
+        ReferenceTables = ReferenceTables,
         SavedReports = SavedReports,
         Rollups = Rollups,
         MaxDimensions = limits.MaxDimensions,
@@ -30,6 +34,9 @@ public sealed class ProjectSchemaOptions
         MaxComputedDimensions = limits.MaxComputedDimensions,
         MaxNamedMetrics = limits.MaxNamedMetrics,
         MaxEventSegments = limits.MaxEventSegments,
+        MaxActorCohorts = limits.MaxActorCohorts,
+        MaxReferenceTables = limits.MaxReferenceTables,
+        MaxReferenceRowBatch = limits.MaxReferenceRowBatch,
         MaxSavedReports = limits.MaxSavedReports,
         MaxQueryLimit = limits.MaxQueryLimit,
         AliasEventType = limits.AliasEventType,

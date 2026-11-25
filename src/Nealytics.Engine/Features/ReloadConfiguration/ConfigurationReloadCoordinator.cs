@@ -229,7 +229,8 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
             nextStorage.Rollups,
             Options.Create(candidate),
             _loggerFactory.CreateLogger<ClickHouseSchemaMigrator>(),
-            nextStorage.TenantAttributes);
+            nextStorage.TenantAttributes,
+            nextStorage.ReferenceTables);
         return migrator.ReconcileAsync(cancellationToken);
     }
 
@@ -239,11 +240,13 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
         MeasureRegistry measures = new(options, dimensions);
         TenantAttributeRegistry tenantAttributes = new(options);
         ComputedDimensionRegistry computed = new(options, dimensions, measures);
-        QueryColumns legacyColumns = new(dimensions, tenantAttributes);
-        QueryColumns queryColumns = new(dimensions, tenantAttributes, computed);
-        NamedMetricRegistry metrics = new(options, measures);
+        ReferenceTableRegistry references = new(options, dimensions);
+        QueryColumns legacyColumns = new(dimensions, tenantAttributes, null, references);
+        QueryColumns queryColumns = new(dimensions, tenantAttributes, computed, references);
+        NamedMetricRegistry metrics = new(options, measures, queryColumns);
         EventSegmentRegistry segments = new(options, queryColumns, measures);
-        SavedReportRegistry reports = new(options, metrics, segments);
+        ActorCohortRegistry cohorts = new(options, queryColumns, measures);
+        SavedReportRegistry reports = new(options, metrics, segments, cohorts);
         RollupRegistry rollups = new(options, dimensions, measures, tenantAttributes);
         return new ProjectContext(
             null,
@@ -256,7 +259,9 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
             metrics,
             segments,
             reports,
-            rollups);
+            rollups,
+            cohorts,
+            references);
     }
 
     private static string DescribeValidationFailure(Exception error)

@@ -22,6 +22,7 @@ public static class GetDistributionEndpoint
             MeasureRegistry measures,
             IOptions<TelemetryEngineOptions> options,
             TenantAttributeRegistry tenantAttributes,
+            ActorCohortRegistry cohorts,
             CancellationToken cancellationToken) =>
         {
             ReadIdentity identity = ReadClaims.Resolve(context, tenantAttributes);
@@ -49,7 +50,10 @@ public static class GetDistributionEndpoint
                 measures,
                 engineOptions.DefaultSessionQueryRangeHours,
                 DateTime.UtcNow,
-                identity.TenantSet);
+                identity.TenantSet,
+                cohorts,
+                context.Request.Query["cohort"].ToString(),
+                engineOptions.AliasEventType);
 
             if (!parsed.Success)
             {

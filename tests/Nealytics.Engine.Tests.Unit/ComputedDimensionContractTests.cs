@@ -38,7 +38,7 @@ public sealed class ComputedDimensionContractTests
         Assert.False(columns.TryResolveGroupBy("tenant.missing", out group));
         Assert.Equal("", group);
         Assert.Equal("'group' must be one of: " + string.Join(", ", expected) + ", tenant.cohort, tenant.zone. "
-            + "Got 'missing', which is not a known column, an active dimension or a declared tenant attribute.",
+            + "Got 'missing', which is not a known column, an active dimension, a declared tenant attribute or a reference attribute.",
             columns.GroupByRejectionMessage("group", "missing"));
         var definition = new ComputedDimension("x", 1, "country", "lower", [], null, 1, 64, null);
         Assert.Equal("", definition.Expression);

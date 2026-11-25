@@ -2,6 +2,7 @@ namespace Nealytics.Engine.Features.GetEventTimeSeries;
 
 using System;
 using System.Collections.Generic;
+using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 
 public readonly struct EventTimeSeriesRequest
@@ -21,6 +22,12 @@ public readonly struct EventTimeSeriesRequest
 
     public int Limit { get; init; }
 
+    public ComparisonKind Compare { get; init; }
+    public DateTime? PreviousFrom { get; init; }
+    public DateTime? PreviousTo { get; init; }
+    public ActorCohort? Cohort { get; init; }
+    public string? AliasEventType { get; init; }
+
     public QueryScope Scope => new()
     {
         ProjectId = ProjectId,
@@ -31,5 +38,7 @@ public readonly struct EventTimeSeriesRequest
         TrafficClass = TrafficClass,
         EventType = EventType,
         Filters = Filters,
+        Cohort = Cohort,
+        AliasEventType = AliasEventType,
     };
 }
