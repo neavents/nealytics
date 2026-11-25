@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Routing;
 using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
 
 public static class ImportJobsEndpoint
@@ -36,15 +37,16 @@ public static class ImportJobsEndpoint
         ImportJobListRequest? request = ImportJobListRequest.Parse(context.Request.Query);
         if (request is null)
         {
-            return Results.Json(new ImportJobError("invalid_job_list_request"), statusCode: 400);
+            return Error(400, "invalid_job_list_request");
         }
         try
         {
-            return Results.Json(jobs.List(policy!.PinnedProject!, request.Limit, request.After));
+            ImportJobPage page = jobs.List(policy!.PinnedProject!, request.Limit, request.After);
+            return Results.Json(page, TelemetryAotContext.Default.ImportJobPage);
         }
         catch (IOException)
         {
-            return Results.Json(new ImportJobError("job_storage_unavailable"), statusCode: 503);
+            return Error(503, "job_storage_unavailable");
         }
     }
 
@@ -112,11 +114,22 @@ public static class ImportJobsEndpoint
         {
             return Results.Unauthorized();
         }
-        return !policy.IsServer || string.IsNullOrEmpty(policy.PinnedProject)
-            || !ApiKeyValidator.MayWriteProject(policy, policy.PinnedProject) ? Results.Forbid() : null;
+        if (!policy.IsServer || string.IsNullOrEmpty(policy.PinnedProject))
+        {
+            return Results.Forbid();
+        }
+        return ApiKeyValidator.MayWriteProject(policy, policy.PinnedProject) ? null : Results.Forbid();
     }
 
-    private static IResult Result(ImportJobResult result) => result.Job is null
-        ? Results.Json(new ImportJobError(result.Error!), statusCode: result.StatusCode)
-        : Results.Json(result.Job, statusCode: result.StatusCode);
+    private static IResult Result(ImportJobResult result)
+    {
+        if (result.Job is null)
+        {
+            return Error(result.StatusCode, result.Error!);
+        }
+        return Results.Json(result.Job, TelemetryAotContext.Default.ImportJobResponse, statusCode: result.StatusCode);
+    }
+
+    private static IResult Error(int statusCode, string error) =>
+        Results.Json(new ImportJobError(error), TelemetryAotContext.Default.ImportJobError, statusCode: statusCode);
 }

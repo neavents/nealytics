@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 
 public static class KafkaSourceHealthEndpoint
 {
@@ -24,12 +25,18 @@ public static class KafkaSourceHealthEndpoint
         {
             return Results.Unauthorized();
         }
-        if (!policy.IsServer || string.IsNullOrEmpty(policy.PinnedProject)
-            || !ApiKeyValidator.MayWriteProject(policy, policy.PinnedProject))
+        if (!policy.IsServer || string.IsNullOrEmpty(policy.PinnedProject))
         {
             return Results.Forbid();
         }
-        return string.Equals(policy.PinnedProject, settings.Policy.PinnedProject, StringComparison.Ordinal)
-            ? Results.Json(health.Snapshot()) : Results.NotFound();
+        if (!ApiKeyValidator.MayWriteProject(policy, policy.PinnedProject))
+        {
+            return Results.Forbid();
+        }
+        if (!string.Equals(policy.PinnedProject, settings.Policy.PinnedProject, StringComparison.Ordinal))
+        {
+            return Results.NotFound();
+        }
+        return Results.Json(health.Snapshot(), TelemetryAotContext.Default.KafkaSourceHealthResponse);
     }
 }

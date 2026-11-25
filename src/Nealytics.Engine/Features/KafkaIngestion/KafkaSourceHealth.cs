@@ -8,14 +8,41 @@ public sealed record KafkaSourceHealthResponse(string Name, string State, string
 
 internal sealed class KafkaSourceHealth
 {
-    private enum Phase { Starting, Waiting, Assigned, Unavailable, Failed, Stopped }
+    private enum Phase
+    {
+        Starting = 0,
+        Waiting = 1,
+        Assigned = 2,
+        Unavailable = 3,
+        Failed = 4,
+        Stopped = 5
+    }
 
-    private static readonly string[] Names = ["starting", "waiting", "assigned", "unavailable", "failed", "stopped"];
-    private readonly object _sync = new();
+    private enum IssueSeverity
+    {
+        None = 0,
+        Low = 1,
+        Unavailable = 2,
+        AssignmentLost = 3,
+        Security = 4,
+        Fatal = 5
+    }
+
+    private static readonly string[] PhaseNames =
+    [
+        "starting",
+        "waiting",
+        "assigned",
+        "unavailable",
+        "failed",
+        "stopped"
+    ];
+
+    private readonly Lock _gate = new Lock();
     private readonly Func<DateTime> _now;
     private int _phase = (int)Phase.Starting;
     private string? _issue;
-    private int _priority;
+    private IssueSeverity _severity;
     private DateTime _changedAt;
 
     public KafkaSourceHealth() : this(() => DateTime.UtcNow)
@@ -31,23 +58,24 @@ internal sealed class KafkaSourceHealth
 
     public KafkaSourceHealthResponse Snapshot()
     {
-        lock (_sync)
+        lock (_gate)
         {
-            return new("default", Names[_phase], _issue, _changedAt);
+            return new KafkaSourceHealthResponse("default", PhaseNames[_phase], _issue, _changedAt);
         }
     }
 
-    public void Subscribed() => Change(Phase.Waiting, null, 0);
+    public void Subscribed() => Change(Phase.Waiting, null, IssueSeverity.None);
 
     public void Assigned(int count)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(count);
-        Change(count == 0 ? Phase.Waiting : Phase.Assigned, null, 0);
+        Phase next = count == 0 ? Phase.Waiting : Phase.Assigned;
+        Change(next, null, IssueSeverity.None);
     }
 
-    public void Revoked() => Change(Phase.Waiting, "rebalance", 1);
+    public void Revoked() => Change(Phase.Waiting, "rebalance", IssueSeverity.Low);
 
-    public void Lost() => Change(Phase.Unavailable, "assignment_lost", 3);
+    public void Lost() => Change(Phase.Unavailable, "assignment_lost", IssueSeverity.AssignmentLost);
 
     public void NativeError(Error error)
     {
@@ -57,44 +85,50 @@ internal sealed class KafkaSourceHealth
         }
         if (error.IsFatal)
         {
-            Change(Phase.Failed, "fatal_error", 5);
-            return;
+            Change(Phase.Failed, "fatal_error", IssueSeverity.Fatal);
         }
-        (string issue, int priority) = error.Code switch
+        else
         {
-            ErrorCode.Local_Ssl => ("tls_rejected", 4),
-            ErrorCode.Local_Authentication or ErrorCode.SaslAuthenticationFailed
-                or ErrorCode.UnsupportedSaslMechanism or ErrorCode.IllegalSaslState => ("authentication_failed", 4),
-            ErrorCode.TopicAuthorizationFailed or ErrorCode.GroupAuthorizationFailed
-                or ErrorCode.ClusterAuthorizationFailed => ("authorization_failed", 4),
-            ErrorCode.Local_AllBrokersDown or ErrorCode.Local_Transport or ErrorCode.BrokerNotAvailable
-                or ErrorCode.NetworkException or ErrorCode.RequestTimedOut => ("broker_unavailable", 2),
-            _ => ("broker_error", 1)
-        };
-        Change(Phase.Unavailable, issue, priority);
+            (string issue, IssueSeverity severity) = ClassifyError(error.Code);
+            Change(Phase.Unavailable, issue, severity);
+        }
     }
 
     public void Confirmed()
     {
         if (Volatile.Read(ref _phase) != (int)Phase.Assigned)
         {
-            Change(Phase.Assigned, null, 0);
+            Change(Phase.Assigned, null, IssueSeverity.None);
         }
     }
 
-    public void Failed() => Change(Phase.Failed, "worker_failed", 5);
+    public void Failed() => Change(Phase.Failed, "worker_failed", IssueSeverity.Fatal);
 
-    public void Stopped() => Change(Phase.Stopped, null, 0);
+    public void Stopped() => Change(Phase.Stopped, null, IssueSeverity.None);
 
-    private void Change(Phase next, string? issue, int priority)
+    private static (string Issue, IssueSeverity Severity) ClassifyError(ErrorCode code) => code switch
     {
-        lock (_sync)
+        ErrorCode.Local_Ssl => ("tls_rejected", IssueSeverity.Security),
+        ErrorCode.Local_Authentication or ErrorCode.SaslAuthenticationFailed
+            or ErrorCode.UnsupportedSaslMechanism or ErrorCode.IllegalSaslState =>
+            ("authentication_failed", IssueSeverity.Security),
+        ErrorCode.TopicAuthorizationFailed or ErrorCode.GroupAuthorizationFailed
+            or ErrorCode.ClusterAuthorizationFailed => ("authorization_failed", IssueSeverity.Security),
+        ErrorCode.Local_AllBrokersDown or ErrorCode.Local_Transport or ErrorCode.BrokerNotAvailable
+            or ErrorCode.NetworkException or ErrorCode.RequestTimedOut =>
+            ("broker_unavailable", IssueSeverity.Unavailable),
+        _ => ("broker_error", IssueSeverity.Low)
+    };
+
+    private void Change(Phase next, string? issue, IssueSeverity severity)
+    {
+        lock (_gate)
         {
             if (_phase >= (int)Phase.Failed)
             {
                 return;
             }
-            if (_phase == (int)Phase.Unavailable && next is Phase.Waiting or Phase.Unavailable && priority < _priority)
+            if (ShouldPreserveStrongerIssue(next, severity))
             {
                 return;
             }
@@ -103,9 +137,14 @@ internal sealed class KafkaSourceHealth
                 return;
             }
             _issue = issue;
-            _priority = priority;
+            _severity = severity;
             _changedAt = _now();
             Volatile.Write(ref _phase, (int)next);
         }
     }
+
+    private bool ShouldPreserveStrongerIssue(Phase next, IssueSeverity severity) =>
+        _phase == (int)Phase.Unavailable
+        && next is Phase.Waiting or Phase.Unavailable
+        && severity < _severity;
 }

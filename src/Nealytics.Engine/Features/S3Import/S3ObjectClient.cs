@@ -2,9 +2,7 @@ namespace Nealytics.Engine.Features.S3Import;
 
 using System;
 using System.Buffers;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -74,22 +72,10 @@ internal sealed class S3ObjectClient : IDisposable
     public async Task<ObjectSourceChunk> ReadChunkAsync(S3Source source, S3ObjectSnapshot snapshot, long offset,
         int? exactLength, CancellationToken cancellationToken)
     {
-        if (!snapshot.IsValid(source) || offset < 0 || offset > snapshot.Bytes
-            || (offset == snapshot.Bytes && snapshot.Bytes != 0)
-            || (exactLength is int requested && (requested < 0 || requested > _limits.ChunkBytes
-                || requested > snapshot.Bytes - offset || (requested == 0 && snapshot.Bytes != 0))))
-        {
-            throw new S3ImportException(400, "invalid_object_request");
-        }
+        ValidateChunkRequest(source, snapshot, offset, exactLength);
         int count = exactLength ?? (int)Math.Min(_limits.ChunkBytes, snapshot.Bytes - offset);
-        HttpRequestMessage request = new(count == 0 ? HttpMethod.Head : HttpMethod.Get,
-            S3ObjectAddress.Create(source, snapshot.Key, snapshot.VersionId));
-        request.Headers.IfMatch.Add(new EntityTagHeaderValue(snapshot.ETag));
-        if (count != 0)
-        {
-            request.Headers.Range = new RangeHeaderValue(offset, offset + count - 1);
-        }
-        WalRecordBuffer buffer = new(_limits.ChunkBytes, _pool);
+        HttpRequestMessage request = CreateChunkRequest(source, snapshot, offset, count);
+        WalRecordBuffer buffer = new WalRecordBuffer(_limits.ChunkBytes, _pool);
         try
         {
             int length = await FetchAsync(source, request, async (response, token) =>
@@ -104,12 +90,7 @@ internal sealed class S3ObjectClient : IDisposable
                 {
                     return 0;
                 }
-                ContentRangeHeaderValue? range = response.Content.Headers.ContentRange;
-                if (range is null || range.Unit != "bytes" || range.From != offset
-                    || range.To != offset + count - 1 || range.Length != snapshot.Bytes)
-                {
-                    throw new S3ImportException(502, "source_protocol_error");
-                }
+                RequireValidContentRange(response.Content.Headers.ContentRange, offset, count, snapshot.Bytes);
                 Stream body = await response.Content.ReadAsStreamAsync(token);
                 if (!await ObjectSourceTransport.ReadExactlyAsync(body, buffer, count, token))
                 {
@@ -123,12 +104,59 @@ internal sealed class S3ObjectClient : IDisposable
                 }
                 return framed;
             }, cancellationToken);
-            return new(buffer, length);
+            return new ObjectSourceChunk(buffer, length);
         }
         catch
         {
             buffer.Dispose();
             throw;
+        }
+    }
+
+    private void ValidateChunkRequest(S3Source source, S3ObjectSnapshot snapshot, long offset, int? exactLength)
+    {
+        if (!snapshot.IsValid(source) || offset < 0 || offset > snapshot.Bytes)
+        {
+            throw new S3ImportException(400, "invalid_object_request");
+        }
+        if (offset == snapshot.Bytes && snapshot.Bytes != 0)
+        {
+            throw new S3ImportException(400, "invalid_object_request");
+        }
+        if (exactLength is int requested)
+        {
+            if (requested < 0 || requested > _limits.ChunkBytes || requested > snapshot.Bytes - offset)
+            {
+                throw new S3ImportException(400, "invalid_object_request");
+            }
+            if (requested == 0 && snapshot.Bytes != 0)
+            {
+                throw new S3ImportException(400, "invalid_object_request");
+            }
+        }
+    }
+
+    private static HttpRequestMessage CreateChunkRequest(S3Source source, S3ObjectSnapshot snapshot, long offset, int count)
+    {
+        HttpRequestMessage request = new HttpRequestMessage(count == 0 ? HttpMethod.Head : HttpMethod.Get,
+            S3ObjectAddress.Create(source, snapshot.Key, snapshot.VersionId));
+        request.Headers.IfMatch.Add(new EntityTagHeaderValue(snapshot.ETag));
+        if (count != 0)
+        {
+            request.Headers.Range = new RangeHeaderValue(offset, offset + count - 1);
+        }
+        return request;
+    }
+
+    private static void RequireValidContentRange(ContentRangeHeaderValue? range, long offset, int count, long totalBytes)
+    {
+        if (range is null || range.Unit != "bytes")
+        {
+            throw new S3ImportException(502, "source_protocol_error");
+        }
+        if (range.From != offset || range.To != offset + count - 1 || range.Length != totalBytes)
+        {
+            throw new S3ImportException(502, "source_protocol_error");
         }
     }
 
@@ -167,7 +195,7 @@ internal sealed class S3ObjectClient : IDisposable
 
     private static void RequireEncoding(HttpResponseMessage response)
     {
-        if (response.Content.Headers.ContentEncoding.Any(value => !value.Equals("identity", StringComparison.OrdinalIgnoreCase)))
+        if (!ObjectSourceTransport.SupportsIdentityEncoding(response.Content.Headers))
         {
             throw new S3ImportException(415, "source_encoding_unsupported");
         }
@@ -175,16 +203,11 @@ internal sealed class S3ObjectClient : IDisposable
 
     private static string? Header(HttpResponseMessage response, string name)
     {
-        if (!response.Headers.TryGetValues(name, out IEnumerable<string>? values))
-        {
-            return null;
-        }
-        string[] entries = values.ToArray();
-        if (entries.Length != 1)
+        if (!ObjectSourceTransport.TryGetSingleHeader(response, name, out string? value))
         {
             throw new S3ImportException(502, "source_protocol_error");
         }
-        return entries[0];
+        return value;
     }
 
     private static void RequireStatus(HttpResponseMessage response, HttpStatusCode expected)

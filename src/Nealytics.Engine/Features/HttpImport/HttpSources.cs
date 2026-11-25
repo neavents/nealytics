@@ -3,6 +3,7 @@ namespace Nealytics.Engine.Features.HttpImport;
 using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Linq;
 using System.Security.Cryptography;
 using Nealytics.Engine.Infrastructure.Configuration;
@@ -101,11 +102,7 @@ internal sealed class HttpSources : IDisposable
 
     private static Uri ParseEndpointUrl(string? rawUrl, bool allowInsecureHttp)
     {
-        if (rawUrl is null || rawUrl.Length > 16_384)
-        {
-            throw InvalidDeclaration();
-        }
-        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out Uri? url) || url.AbsoluteUri.Length > 16_384)
+        if (!TryCreateBoundedUri(rawUrl, out Uri? url))
         {
             throw InvalidDeclaration();
         }
@@ -117,6 +114,16 @@ internal sealed class HttpSources : IDisposable
         }
 
         return url;
+    }
+
+    private static bool TryCreateBoundedUri(string? rawUrl, [NotNullWhen(true)] out Uri? url)
+    {
+        url = null;
+        if (rawUrl is null || rawUrl.Length > 16_384)
+        {
+            return false;
+        }
+        return Uri.TryCreate(rawUrl, UriKind.Absolute, out url) && url.AbsoluteUri.Length <= 16_384;
     }
 
     private static FrozenDictionary<string, string> CompileValidatedHeaders(Dictionary<string, string>? declarations)
@@ -182,15 +189,21 @@ internal sealed class HttpSources : IDisposable
 
     internal static byte[] DecodeOwnedKey(string? encoded, byte[] key)
     {
-        if (encoded is null
-            || encoded.Length != 44
-            || !Convert.TryFromBase64String(encoded, key, out int bytes)
-            || bytes != 32)
+        if (!TryDecodeKey(encoded, key))
         {
             CryptographicOperations.ZeroMemory(key);
             throw InvalidDeclaration();
         }
         return key;
+    }
+
+    private static bool TryDecodeKey(string? encoded, byte[] key)
+    {
+        if (encoded is null || encoded.Length != 44)
+        {
+            return false;
+        }
+        return Convert.TryFromBase64String(encoded, key, out int bytes) && bytes == 32;
     }
 
     private static InvalidOperationException InvalidDeclaration() =>

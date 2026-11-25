@@ -10,6 +10,7 @@ using Microsoft.Net.Http.Headers;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
 
 public static class ImportNdjsonEndpoint
@@ -43,18 +44,26 @@ public static class ImportNdjsonEndpoint
         int limit = options.Value.MaxRequestBodyBytes;
         if (IngestValidation.ExceedsBodyLimit(context.Request.ContentLength, limit))
         {
-            NdjsonImportResponse oversized = new(0, 0, "body_too_large");
-            return Results.Json(oversized, statusCode: oversized.StatusCode);
+            NdjsonImportResponse oversized = new NdjsonImportResponse(0, 0, "body_too_large");
+            return Results.Json(oversized, TelemetryAotContext.Default.NdjsonImportResponse, statusCode: oversized.StatusCode);
         }
         IngestValidation.ApplyBodyLimit(context, limit);
         NdjsonImportResponse result = await importer.IngestAsync(
             reader.Open(context), policy, DateTime.UtcNow, context.RequestAborted);
-        return Results.Json(result, statusCode: result.StatusCode);
+        return Results.Json(result, TelemetryAotContext.Default.NdjsonImportResponse, statusCode: result.StatusCode);
     }
 
-    internal static bool AcceptsContentType(string? value) =>
-        MediaTypeHeaderValue.TryParse(value, out MediaTypeHeaderValue? parsed)
-        && string.Equals(parsed.MediaType.Value, "application/x-ndjson", StringComparison.OrdinalIgnoreCase)
-        && (!parsed.Charset.HasValue || string.Equals(
-            HeaderUtilities.RemoveQuotes(parsed.Charset).Value, "utf-8", StringComparison.OrdinalIgnoreCase));
+    internal static bool AcceptsContentType(string? value)
+    {
+        if (!MediaTypeHeaderValue.TryParse(value, out MediaTypeHeaderValue? parsed))
+        {
+            return false;
+        }
+        if (!string.Equals(parsed.MediaType.Value, "application/x-ndjson", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        return !parsed.Charset.HasValue
+            || string.Equals(HeaderUtilities.RemoveQuotes(parsed.Charset).Value, "utf-8", StringComparison.OrdinalIgnoreCase);
+    }
 }

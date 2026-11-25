@@ -29,9 +29,25 @@ internal sealed class KafkaConnectorSettings
     public static KafkaConnectorSettings Create(KafkaConnectorOptions options, ApiKeyValidator keys,
         ProjectCatalog projects)
     {
-        if (string.IsNullOrWhiteSpace(options.BootstrapServers) || options.BootstrapServers.Length > 4_096
-            || !ValidName(options.Topic, 249) || options.Topic is "." or ".."
-            || !ValidName(options.GroupId, 256))
+        ValidateEndpointsAndLimits(options);
+        IngestionKeyPolicy policy = ResolvePolicy(options.ProjectKey, keys);
+        ProjectContext context = projects.Resolve(policy.PinnedProject!)
+            ?? throw new InvalidOperationException("Kafka project has no configured schema context.");
+        AutoOffsetReset initialOffset = ParseInitialOffset(options.InitialOffset);
+        SecurityProtocol security = ParseSecurityProtocol(options.SecurityProtocol);
+        ConsumerConfig consumer = BuildConsumerConfig(options, initialOffset, security);
+        ConfigureSasl(options, security, consumer);
+        SourceRecordMapping? mapping = options.SourceMapping is null ? null : SourceRecordMapping.Compile(options.SourceMapping);
+        return new KafkaConnectorSettings(consumer, options.Topic, options.MaxMessageBytes, policy, context, mapping);
+    }
+
+    private static void ValidateEndpointsAndLimits(KafkaConnectorOptions options)
+    {
+        if (string.IsNullOrWhiteSpace(options.BootstrapServers) || options.BootstrapServers.Length > 4_096)
+        {
+            throw new InvalidOperationException("Kafka requires bootstrap servers, a literal topic and a group identifier.");
+        }
+        if (!ValidName(options.Topic, 249) || options.Topic is "." or ".." || !ValidName(options.GroupId, 256))
         {
             throw new InvalidOperationException("Kafka requires bootstrap servers, a literal topic and a group identifier.");
         }
@@ -42,73 +58,84 @@ internal sealed class KafkaConnectorSettings
         {
             throw new InvalidOperationException("Kafka message, queue or poll limits are outside supported bounds.");
         }
-        if (!keys.TryResolve(options.ProjectKey, out IngestionKeyPolicy? policy)
-            || !policy.IsServer || string.IsNullOrEmpty(policy.PinnedProject)
+    }
+
+    private static IngestionKeyPolicy ResolvePolicy(string projectKey, ApiKeyValidator keys)
+    {
+        if (!keys.TryResolve(projectKey, out IngestionKeyPolicy? policy)
+            || !policy.IsServer
+            || string.IsNullOrEmpty(policy.PinnedProject)
             || !policy.PermitsProject(policy.PinnedProject))
         {
             throw new InvalidOperationException("Kafka requires a configured server ingestion key pinned to one permitted project.");
         }
-        ProjectContext context = projects.Resolve(policy.PinnedProject)
-            ?? throw new InvalidOperationException("Kafka project has no configured schema context.");
-        AutoOffsetReset initialOffset = options.InitialOffset switch
+        return policy;
+    }
+
+    private static AutoOffsetReset ParseInitialOffset(string initialOffset) => initialOffset switch
+    {
+        "earliest" => AutoOffsetReset.Earliest,
+        "latest" => AutoOffsetReset.Latest,
+        "error" => AutoOffsetReset.Error,
+        _ => throw new InvalidOperationException("Kafka InitialOffset must be earliest, latest or error.")
+    };
+
+    private static SecurityProtocol ParseSecurityProtocol(string securityProtocol) => securityProtocol switch
+    {
+        "plaintext" => SecurityProtocol.Plaintext,
+        "ssl" => SecurityProtocol.Ssl,
+        "sasl_ssl" => SecurityProtocol.SaslSsl,
+        _ => throw new InvalidOperationException("Kafka SecurityProtocol must be plaintext, ssl or sasl_ssl.")
+    };
+
+    private static ConsumerConfig BuildConsumerConfig(KafkaConnectorOptions options, AutoOffsetReset initialOffset,
+        SecurityProtocol security) => new ConsumerConfig
+    {
+        BootstrapServers = options.BootstrapServers,
+        GroupId = options.GroupId,
+        ClientId = "nealytics",
+        EnableAutoCommit = false,
+        EnableAutoOffsetStore = false,
+        EnablePartitionEof = false,
+        AllowAutoCreateTopics = false,
+        AutoOffsetReset = initialOffset,
+        IsolationLevel = IsolationLevel.ReadCommitted,
+        PartitionAssignmentStrategy = PartitionAssignmentStrategy.Range,
+        MaxPollIntervalMs = options.MaxPollIntervalMs,
+        SessionTimeoutMs = 10_000,
+        SocketTimeoutMs = 10_000,
+        FetchWaitMaxMs = 500,
+        MessageMaxBytes = options.MaxMessageBytes,
+        FetchMaxBytes = options.MaxMessageBytes,
+        MaxPartitionFetchBytes = options.MaxMessageBytes,
+        ReceiveMessageMaxBytes = options.QueueBufferKiB * 1_024 + 512,
+        QueuedMaxMessagesKbytes = options.QueueBufferKiB,
+        QueuedMinMessages = 1,
+        SecurityProtocol = security,
+        SslCaLocation = options.SslCaLocation,
+        EnableSslCertificateVerification = true,
+        SslEndpointIdentificationAlgorithm = SslEndpointIdentificationAlgorithm.Https
+    };
+
+    private static void ConfigureSasl(KafkaConnectorOptions options, SecurityProtocol security, ConsumerConfig consumer)
+    {
+        if (security != SecurityProtocol.SaslSsl)
         {
-            "earliest" => AutoOffsetReset.Earliest,
-            "latest" => AutoOffsetReset.Latest,
-            "error" => AutoOffsetReset.Error,
-            _ => throw new InvalidOperationException("Kafka InitialOffset must be earliest, latest or error.")
-        };
-        SecurityProtocol security = options.SecurityProtocol switch
-        {
-            "plaintext" => SecurityProtocol.Plaintext,
-            "ssl" => SecurityProtocol.Ssl,
-            "sasl_ssl" => SecurityProtocol.SaslSsl,
-            _ => throw new InvalidOperationException("Kafka SecurityProtocol must be plaintext, ssl or sasl_ssl.")
-        };
-        ConsumerConfig consumer = new()
-        {
-            BootstrapServers = options.BootstrapServers,
-            GroupId = options.GroupId,
-            ClientId = "nealytics",
-            EnableAutoCommit = false,
-            EnableAutoOffsetStore = false,
-            EnablePartitionEof = false,
-            AllowAutoCreateTopics = false,
-            AutoOffsetReset = initialOffset,
-            IsolationLevel = IsolationLevel.ReadCommitted,
-            PartitionAssignmentStrategy = PartitionAssignmentStrategy.Range,
-            MaxPollIntervalMs = options.MaxPollIntervalMs,
-            SessionTimeoutMs = 10_000,
-            SocketTimeoutMs = 10_000,
-            FetchWaitMaxMs = 500,
-            MessageMaxBytes = options.MaxMessageBytes,
-            FetchMaxBytes = options.MaxMessageBytes,
-            MaxPartitionFetchBytes = options.MaxMessageBytes,
-            ReceiveMessageMaxBytes = options.QueueBufferKiB * 1_024 + 512,
-            QueuedMaxMessagesKbytes = options.QueueBufferKiB,
-            QueuedMinMessages = 1,
-            SecurityProtocol = security,
-            SslCaLocation = options.SslCaLocation,
-            EnableSslCertificateVerification = true,
-            SslEndpointIdentificationAlgorithm = SslEndpointIdentificationAlgorithm.Https
-        };
-        if (security == SecurityProtocol.SaslSsl)
-        {
-            if (string.IsNullOrWhiteSpace(options.SaslUsername) || string.IsNullOrEmpty(options.SaslPassword))
-            {
-                throw new InvalidOperationException("Kafka SASL requires a username and password.");
-            }
-            consumer.SaslMechanism = options.SaslMechanism switch
-            {
-                "plain" => SaslMechanism.Plain,
-                "scram-sha-256" => SaslMechanism.ScramSha256,
-                "scram-sha-512" => SaslMechanism.ScramSha512,
-                _ => throw new InvalidOperationException("Kafka SASL mechanism must be plain, scram-sha-256 or scram-sha-512.")
-            };
-            consumer.SaslUsername = options.SaslUsername;
-            consumer.SaslPassword = options.SaslPassword;
+            return;
         }
-        SourceRecordMapping? mapping = options.SourceMapping is null ? null : SourceRecordMapping.Compile(options.SourceMapping);
-        return new KafkaConnectorSettings(consumer, options.Topic, options.MaxMessageBytes, policy, context, mapping);
+        if (string.IsNullOrWhiteSpace(options.SaslUsername) || string.IsNullOrEmpty(options.SaslPassword))
+        {
+            throw new InvalidOperationException("Kafka SASL requires a username and password.");
+        }
+        consumer.SaslMechanism = options.SaslMechanism switch
+        {
+            "plain" => SaslMechanism.Plain,
+            "scram-sha-256" => SaslMechanism.ScramSha256,
+            "scram-sha-512" => SaslMechanism.ScramSha512,
+            _ => throw new InvalidOperationException("Kafka SASL mechanism must be plain, scram-sha-256 or scram-sha-512.")
+        };
+        consumer.SaslUsername = options.SaslUsername;
+        consumer.SaslPassword = options.SaslPassword;
     }
 
     private static bool ValidName(string? value, int maxLength)

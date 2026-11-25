@@ -186,6 +186,11 @@ public sealed class WalDirectoryTests
         using WalDirectory directory = new(harness.Path, _ => { });
         File.WriteAllText(directory.ActivePath, "active\n");
         Assert.Throws<InvalidDataException>(() => directory.DeleteRecovery([directory.ActivePath]));
+        string unprefixed = System.IO.Path.Combine(harness.Path, "telemetry_wal.replayx00000000000000000001");
+        File.WriteAllText(unprefixed, "unprefixed\n");
+        var unprefixedError = Assert.Throws<InvalidDataException>(() => directory.DeleteRecovery([unprefixed]));
+        Assert.Equal("Unrecognized WAL recovery segment 'telemetry_wal.replayx00000000000000000001'.", unprefixedError.Message);
+        Assert.Equal("unprefixed\n", File.ReadAllText(unprefixed));
         string foreign = System.IO.Path.Combine(other.Path, "telemetry_wal.replay");
         Directory.CreateDirectory(other.Path);
         File.WriteAllText(foreign, "foreign\n");

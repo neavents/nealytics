@@ -49,7 +49,7 @@ public static class GcsImportEndpoint
                 return Error(400, "invalid_object_request");
             }
             GcsObjectSnapshot snapshot = await coordinator.InspectAsync(selected!, request, context.RequestAborted);
-            return Results.Json(snapshot);
+            return Results.Json(snapshot, TelemetryAotContext.Default.GcsObjectSnapshot);
         }
         catch (GcsImportException exception)
         {
@@ -94,7 +94,7 @@ public static class GcsImportEndpoint
             ImportJobResult result = await coordinator.AppendAsync(selected!, request, jobId, chunkId, offset,
                 reader => importer.IngestAsync(reader, policy!, receivedAt, context.RequestAborted), context.RequestAborted);
             return result.Job is null ? Error(result.StatusCode, result.Error!)
-                : Results.Json(result.Job, statusCode: result.StatusCode);
+                : Results.Json(result.Job, TelemetryAotContext.Default.ImportJobResponse, statusCode: result.StatusCode);
         }
         catch (GcsImportException exception)
         {
@@ -131,5 +131,6 @@ public static class GcsImportEndpoint
         return source is null ? Error(404, "source_not_found") : null;
     }
 
-    private static IResult Error(int status, string error) => Results.Json(new ImportJobError(error), statusCode: status);
+    private static IResult Error(int status, string error) =>
+        Results.Json(new ImportJobError(error), TelemetryAotContext.Default.ImportJobError, statusCode: status);
 }

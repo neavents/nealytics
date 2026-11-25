@@ -185,15 +185,21 @@ internal sealed class GcsSources : IDisposable
 
     internal static byte[] DecodeOwnedKey(string? encoded, byte[] key)
     {
-        if (encoded is null
-            || encoded.Length != 44
-            || !Convert.TryFromBase64String(encoded, key, out int bytes)
-            || bytes != 32)
+        if (!TryDecodeKey(encoded, key))
         {
             CryptographicOperations.ZeroMemory(key);
             throw InvalidDeclaration();
         }
         return key;
+    }
+
+    private static bool TryDecodeKey(string? encoded, byte[] key)
+    {
+        if (encoded is null || encoded.Length != 44)
+        {
+            return false;
+        }
+        return Convert.TryFromBase64String(encoded, key, out int bytes) && bytes == 32;
     }
 
     private static InvalidOperationException InvalidDeclaration() =>

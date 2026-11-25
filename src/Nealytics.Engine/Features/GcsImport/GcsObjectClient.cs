@@ -2,10 +2,8 @@ namespace Nealytics.Engine.Features.GcsImport;
 
 using System;
 using System.Buffers;
-using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
-using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -73,24 +71,10 @@ internal sealed class GcsObjectClient : IDisposable
     public async Task<ObjectSourceChunk> ReadChunkAsync(GcsSource source, GcsObjectSnapshot snapshot, long offset,
         int? exactLength, CancellationToken cancellationToken)
     {
-        if (!snapshot.IsValid(source) || offset < 0 || offset > snapshot.Bytes
-            || (offset == snapshot.Bytes && snapshot.Bytes != 0)
-            || (exactLength is int requested && (requested < 0 || requested > _limits.ChunkBytes
-                || requested > snapshot.Bytes - offset || (requested == 0 && snapshot.Bytes != 0))))
-        {
-            throw new GcsImportException(400, "invalid_object_request");
-        }
+        ValidateChunkRequest(source, snapshot, offset, exactLength);
         int count = exactLength ?? (int)Math.Min(_limits.ChunkBytes, snapshot.Bytes - offset);
-        HttpRequestMessage request = Request(source, count == 0 ? HttpMethod.Head : HttpMethod.Get,
-            snapshot.Key, snapshot.Generation);
-        request.Headers.Add("x-goog-if-generation-match", snapshot.Generation.ToString(CultureInfo.InvariantCulture));
-        request.Headers.Add("x-goog-if-metageneration-match", snapshot.Metageneration.ToString(CultureInfo.InvariantCulture));
-        request.Headers.IfMatch.Add(new EntityTagHeaderValue(snapshot.ETag));
-        if (count != 0)
-        {
-            request.Headers.Range = new RangeHeaderValue(offset, offset + count - 1);
-        }
-        WalRecordBuffer buffer = new(_limits.ChunkBytes, _pool);
+        HttpRequestMessage request = CreateChunkRequest(source, snapshot, offset, count);
+        WalRecordBuffer buffer = new WalRecordBuffer(_limits.ChunkBytes, _pool);
         try
         {
             int length = await FetchAsync(source, request, async (response, token) =>
@@ -105,12 +89,7 @@ internal sealed class GcsObjectClient : IDisposable
                 {
                     return 0;
                 }
-                ContentRangeHeaderValue? range = response.Content.Headers.ContentRange;
-                if (range is null || !range.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase) || range.From != offset
-                    || range.To != offset + count - 1 || range.Length != snapshot.Bytes)
-                {
-                    throw new GcsImportException(502, "source_protocol_error");
-                }
+                RequireValidContentRange(response.Content.Headers.ContentRange, offset, count, snapshot.Bytes);
                 Stream body = await response.Content.ReadAsStreamAsync(token);
                 if (!await ObjectSourceTransport.ReadExactlyAsync(body, buffer, count, token))
                 {
@@ -124,12 +103,61 @@ internal sealed class GcsObjectClient : IDisposable
                 }
                 return framed;
             }, cancellationToken);
-            return new(buffer, length);
+            return new ObjectSourceChunk(buffer, length);
         }
         catch
         {
             buffer.Dispose();
             throw;
+        }
+    }
+
+    private void ValidateChunkRequest(GcsSource source, GcsObjectSnapshot snapshot, long offset, int? exactLength)
+    {
+        if (!snapshot.IsValid(source) || offset < 0 || offset > snapshot.Bytes)
+        {
+            throw new GcsImportException(400, "invalid_object_request");
+        }
+        if (offset == snapshot.Bytes && snapshot.Bytes != 0)
+        {
+            throw new GcsImportException(400, "invalid_object_request");
+        }
+        if (exactLength is int requested)
+        {
+            if (requested < 0 || requested > _limits.ChunkBytes || requested > snapshot.Bytes - offset)
+            {
+                throw new GcsImportException(400, "invalid_object_request");
+            }
+            if (requested == 0 && snapshot.Bytes != 0)
+            {
+                throw new GcsImportException(400, "invalid_object_request");
+            }
+        }
+    }
+
+    private static HttpRequestMessage CreateChunkRequest(GcsSource source, GcsObjectSnapshot snapshot, long offset, int count)
+    {
+        HttpRequestMessage request = Request(source, count == 0 ? HttpMethod.Head : HttpMethod.Get,
+            snapshot.Key, snapshot.Generation);
+        request.Headers.Add("x-goog-if-generation-match", snapshot.Generation.ToString(CultureInfo.InvariantCulture));
+        request.Headers.Add("x-goog-if-metageneration-match", snapshot.Metageneration.ToString(CultureInfo.InvariantCulture));
+        request.Headers.IfMatch.Add(new EntityTagHeaderValue(snapshot.ETag));
+        if (count != 0)
+        {
+            request.Headers.Range = new RangeHeaderValue(offset, offset + count - 1);
+        }
+        return request;
+    }
+
+    private static void RequireValidContentRange(ContentRangeHeaderValue? range, long offset, int count, long totalBytes)
+    {
+        if (range is null || !range.Unit.Equals("bytes", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new GcsImportException(502, "source_protocol_error");
+        }
+        if (range.From != offset || range.To != offset + count - 1 || range.Length != totalBytes)
+        {
+            throw new GcsImportException(502, "source_protocol_error");
         }
     }
 
@@ -169,7 +197,7 @@ internal sealed class GcsObjectClient : IDisposable
 
     private static ObjectMetadata Metadata(HttpResponseMessage response)
     {
-        if (response.Content.Headers.ContentEncoding.Any(value => !value.Equals("identity", StringComparison.OrdinalIgnoreCase))
+        if (!ObjectSourceTransport.SupportsIdentityEncoding(response.Content.Headers)
             || !string.Equals(Header(response, "x-goog-stored-content-encoding"), "identity", StringComparison.OrdinalIgnoreCase))
         {
             throw new GcsImportException(415, "source_encoding_unsupported");
@@ -179,7 +207,7 @@ internal sealed class GcsObjectClient : IDisposable
         {
             throw new GcsImportException(502, "source_protocol_error");
         }
-        return new(tag!, Number(response, "x-goog-generation", true),
+        return new ObjectMetadata(tag!, Number(response, "x-goog-generation", true),
             Number(response, "x-goog-metageneration", true), Number(response, "x-goog-stored-content-length", false));
     }
 
@@ -195,7 +223,7 @@ internal sealed class GcsObjectClient : IDisposable
 
     private static HttpRequestMessage Request(GcsSource source, HttpMethod method, string key, long? generation)
     {
-        HttpRequestMessage request = new(method, GcsObjectAddress.Create(source, key, generation));
+        HttpRequestMessage request = new HttpRequestMessage(method, GcsObjectAddress.Create(source, key, generation));
         request.Headers.AcceptEncoding.ParseAdd("identity");
         return request;
     }
@@ -204,16 +232,11 @@ internal sealed class GcsObjectClient : IDisposable
 
     private static string? Header(HttpResponseMessage response, string name)
     {
-        if (!response.Headers.TryGetValues(name, out IEnumerable<string>? values))
-        {
-            return null;
-        }
-        string[] entries = values.ToArray();
-        if (entries.Length != 1)
+        if (!ObjectSourceTransport.TryGetSingleHeader(response, name, out string? value))
         {
             throw new GcsImportException(502, "source_protocol_error");
         }
-        return entries[0];
+        return value;
     }
 
     private static void RequireStatus(HttpResponseMessage response, HttpStatusCode expected)

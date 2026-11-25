@@ -45,6 +45,7 @@ internal sealed class KafkaConnector : BackgroundService
                 stage = "subscribe";
                 consumer.Subscribe(_settings.Topic);
                 _health.Subscribed();
+                TopicPartitionOffset[] committedOffset = new TopicPartitionOffset[1];
                 while (!cancellationToken.IsCancellationRequested)
                 {
                     stage = "consume";
@@ -56,7 +57,8 @@ internal sealed class KafkaConnector : BackgroundService
                     stage = "persist-and-dispatch";
                     await _dispatcher.AppendAsync(payload, cancellationToken);
                     stage = "commit";
-                    consumer.Commit([new TopicPartitionOffset(record.TopicPartition, record.Offset + 1)]);
+                    committedOffset[0] = new TopicPartitionOffset(record.TopicPartition, record.Offset + 1);
+                    consumer.Commit(committedOffset);
                     _health.Confirmed();
                 }
                 stage = "close";
