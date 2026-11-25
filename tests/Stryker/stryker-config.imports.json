@@ -22,7 +22,7 @@
       "Features/ImportNdjson/*.cs",
       "Program.cs{12308..12780}",
       "Program.cs{12782..12959}",
-      "Program.cs{24473..24538}",
+      "Program.cs{24531..24596}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7305..7616}"
     ]
   }

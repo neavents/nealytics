@@ -34,6 +34,8 @@ internal sealed class S3ImportCoordinator(
         Guid chunkId, long offset, Func<PipeReader, Task<NdjsonImportResponse>> ingest, CancellationToken cancellationToken) =>
         AppendCoreAsync(source, snapshot, jobId, chunkId, offset,
             (request, reader) => jobs.AppendAsync(request, source.ProjectId, reader, ingest, cancellationToken),
+            (request, compressed) => jobs.AppendCompressedNdjsonAsync(
+                request, source.ProjectId, compressed, source.Compression, ingest, cancellationToken),
             cancellationToken);
 
     public Task<ImportJobResult> AppendCsvAsync(S3Source source, S3ObjectSnapshot snapshot, Guid jobId,
@@ -43,6 +45,8 @@ internal sealed class S3ImportCoordinator(
         AppendCoreAsync(source, snapshot, jobId, chunkId, offset,
             (request, reader) => jobs.AppendCsvAsync(
                 request, source.ProjectId, contract, recordLimit, reader, ingest, cancellationToken),
+            (request, compressed) => jobs.AppendCompressedCsvAsync(
+                request, source.ProjectId, contract, compressed, source.Compression, ingest, cancellationToken),
             cancellationToken);
 
     public async Task<ImportJobResult> AppendParquetAsync(
@@ -95,6 +99,7 @@ internal sealed class S3ImportCoordinator(
 
     private async Task<ImportJobResult> AppendCoreAsync(S3Source source, S3ObjectSnapshot snapshot, Guid jobId,
         Guid chunkId, long offset, Func<ImportJobRequest, PipeReader, Task<ImportJobResult>> append,
+        Func<ImportJobRequest, ReadOnlyMemory<byte>, Task<ImportJobResult>> appendCompressed,
         CancellationToken cancellationToken)
     {
         if (jobId == Guid.Empty || chunkId == Guid.Empty || !snapshot.IsValid(source)
@@ -102,12 +107,37 @@ internal sealed class S3ImportCoordinator(
         {
             return ImportJobResult.Reject(400, "invalid_object_request");
         }
+        if (source.Compression != "none")
+        {
+            if (offset != 0)
+            {
+                return ImportJobResult.Reject(400, "invalid_object_request");
+            }
+            if (snapshot.Bytes == 0)
+            {
+                return ImportJobResult.Reject(422, "invalid_compressed_stream");
+            }
+            if (snapshot.Bytes > limits.MaxCompressedBytes)
+            {
+                return ImportJobResult.Reject(413, "compressed_object_too_large");
+            }
+        }
         Enter();
         try
         {
             ImportJobState? previous = store.Find(jobId);
             int? exactLength = previous?.ConfirmedChunkBytes(source.ProjectId, chunkId,
                 snapshot.SourceId, snapshot.Bytes, offset);
+            if (source.Compression != "none")
+            {
+                if (exactLength > limits.MaxCompressedBytes)
+                {
+                    return ImportJobResult.Reject(409, "contract_changed");
+                }
+                byte[] compressed = await client.ReadRangeBytesAsync(
+                    source, snapshot, 0, checked((int)snapshot.Bytes), cancellationToken);
+                return await appendCompressed(new(jobId, chunkId, snapshot.SourceId, snapshot.Bytes, offset), compressed);
+            }
             if (exactLength > limits.ChunkBytes)
             {
                 return ImportJobResult.Reject(409, "contract_changed");

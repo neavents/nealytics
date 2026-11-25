@@ -316,6 +316,7 @@ if (engineOpts.EnableQuarantine)
 }
 
 builder.Services.AddSingleton<ClickHouseConnectionFactory>();
+ImportJobLimits.ValidateDecompressionOptions(engineOpts);
 if (engineOpts.EnableImportJobs)
 {
     ImportJobLimits jobLimits = ImportJobLimits.Create(engineOpts);

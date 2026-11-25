@@ -22,6 +22,8 @@ public sealed record ImportJobState(
 
     public string Format { get; init; } = "ndjson";
 
+    public string Compression { get; init; } = "none";
+
     public string? CsvHeader { get; init; }
 
     public void Validate()
@@ -34,6 +36,10 @@ public sealed record ImportJobState(
 
     private void ValidateFormat()
     {
+        if (Compression is not ("none" or "gzip" or "zstd") || (Format == "parquet" && Compression != "none"))
+        {
+            throw new InvalidDataException("Import job identity or contract is invalid.");
+        }
         if (Format is "ndjson" or "parquet")
         {
             if (CsvHeader is not null)
@@ -58,7 +64,7 @@ public sealed record ImportJobState(
         {
             throw new InvalidDataException("Import job identity or contract is invalid.");
         }
-        string[]? columns;
+        string[]? columns = null;
         try
         {
             columns = JsonSerializer.Deserialize(CsvHeader, TelemetryAotContext.Default.StringArray);
@@ -99,8 +105,10 @@ public sealed record ImportJobState(
 
     private void ValidateBoundaries()
     {
-        bool compressed = Format == "parquet";
-        int maxChunkBytes = compressed ? ParquetSourceMappings.MaxAllowedParquetBytes : 1_048_576;
+        bool compressed = Format == "parquet" || Compression != "none";
+        int maxChunkBytes = Format == "parquet"
+            ? ParquetSourceMappings.MaxAllowedParquetBytes
+            : Compression != "none" ? 67_108_864 : 1_048_576;
         if (NextByteOffset < 0 || NextByteOffset > SourceBytes)
         {
             throw new InvalidDataException("Import job counters exceed their source boundaries.");
@@ -121,7 +129,7 @@ public sealed record ImportJobState(
 
     private void ValidateReceipt()
     {
-        bool compressed = Format == "parquet";
+        bool compressed = Format == "parquet" || Compression != "none";
         if (Status == "processing")
         {
             if (Receipt is not null || NextByteOffset != ChunkOffset)

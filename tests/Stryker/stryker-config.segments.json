@@ -14,7 +14,7 @@
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{6820..6867}",
       "Infrastructure/Query/ScopeClause.cs{4308..4333}",
       "Program.cs{4579..4720}",
-      "Program.cs{18798..18848}",
+      "Program.cs{18856..18906}",
       "Program.cs{0..0}",
       "Features/GetSchema/SchemaResponse.cs{3228..3419}",
       "Infrastructure/Configuration/EventSegmentRegistry.cs",
