@@ -179,7 +179,9 @@ public static class CohortClauseSql
                 FilterParameter(clauseIndex, filterIndex),
                 FilterAttributeParameter(clauseIndex, filterIndex),
                 normalise: true,
-                rollup: null);
+                rollup: null,
+                tenantId: scope.TenantId,
+                tenantSet: scope.TenantSet);
         }
 
         if (stitched)

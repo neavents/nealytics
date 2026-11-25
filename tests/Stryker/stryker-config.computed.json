@@ -18,7 +18,7 @@
       "Features/GetNamedMetric/NamedMetricRequestFactory.cs",
       "Features/GetNamedMetric/GetNamedMetricEndpoint.cs",
       "Features/GetSavedReport/GetSavedReportEndpoint.cs",
-      "Program.cs{3824..4283}",
+      "Program.cs{3878..4530}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{6612..6745}",
       "Features/GetSchema/SchemaResponse.cs{3818..4031}"
     ],

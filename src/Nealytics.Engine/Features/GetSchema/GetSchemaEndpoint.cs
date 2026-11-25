@@ -26,6 +26,7 @@ public static class GetSchemaEndpoint
             ComputedDimensionRegistry computedDimensions,
             RollupRegistry rollups,
             ActorCohortRegistry actorCohorts,
+            ReferenceTableRegistry referenceTables,
             Microsoft.Extensions.Options.IOptions<TelemetryEngineOptions> engineOptions,
             GetEventTypesQuery eventTypes,
             GetColumnPopulationQuery population,
@@ -157,6 +158,7 @@ public static class GetSchemaEndpoint
                 TenantAttributes = tenantAttributes.Enabled ? columns.TenantGroupColumns : null,
                 TenantSet = tenantSet?.Describe(),
                 ActorCohorts = actorCohorts.Enabled ? actorCohorts.Declared : null,
+                ReferenceTables = referenceTables.Enabled ? referenceTables.Declared : null,
                 AliasEventType = string.IsNullOrEmpty(engineOptions.Value.AliasEventType)
                     ? null
                     : engineOptions.Value.AliasEventType,

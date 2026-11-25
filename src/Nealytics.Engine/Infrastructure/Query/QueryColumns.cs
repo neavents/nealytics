@@ -25,6 +25,7 @@ public sealed class QueryColumns
 
     private readonly Dictionary<string, string> _byName;
     private readonly TenantAttributeRegistry? _tenantAttributes;
+    private readonly ReferenceTableRegistry? _referenceTables;
     private readonly HashSet<string> _numeric = new(StringComparer.Ordinal);
 
     public QueryColumns(DimensionRegistry registry)
@@ -37,10 +38,15 @@ public sealed class QueryColumns
     {
     }
 
-    public QueryColumns(DimensionRegistry registry, TenantAttributeRegistry? tenantAttributes, ComputedDimensionRegistry? computed)
+    public QueryColumns(
+        DimensionRegistry registry,
+        TenantAttributeRegistry? tenantAttributes,
+        ComputedDimensionRegistry? computed,
+        ReferenceTableRegistry? referenceTables = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         _tenantAttributes = tenantAttributes;
+        _referenceTables = referenceTables;
 
         _byName = new Dictionary<string, string>(StringComparer.Ordinal);
 
@@ -69,11 +75,14 @@ public sealed class QueryColumns
         TenantGroupColumns = tenantAttributes is null
             ? []
             : [.. tenantAttributes.Declared.Select(name => TenantAttributeRegistry.GroupPrefix + name)];
+        ReferenceColumns = referenceTables is null ? [] : referenceTables.ColumnNames;
     }
 
     public IReadOnlyList<string> Allowed { get; }
 
     public IReadOnlyList<string> TenantGroupColumns { get; }
+
+    public IReadOnlyList<string> ReferenceColumns { get; }
 
     public bool TryResolveGroupBy(string? requested, out string column)
     {
@@ -88,15 +97,32 @@ public sealed class QueryColumns
             return true;
         }
 
+        if (_referenceTables is not null && _referenceTables.TryResolveColumn(requested, out ReferenceColumnRef reference))
+        {
+            column = reference.FullName;
+            return true;
+        }
+
         column = string.Empty;
         return false;
     }
 
+    public bool TryResolveReference(string? requested, out ReferenceColumnRef reference)
+    {
+        if (_referenceTables is not null && _referenceTables.TryResolveColumn(requested, out reference))
+        {
+            return true;
+        }
+
+        reference = default!;
+        return false;
+    }
+
     public string GroupByRejectionMessage(string parameterName, string? requested) =>
-        TenantGroupColumns.Count == 0
+        TenantGroupColumns.Count == 0 && ReferenceColumns.Count == 0
             ? RejectionMessage(parameterName, requested)
-            : $"'{parameterName}' must be one of: {string.Join(", ", Allowed.Concat(TenantGroupColumns))}. "
-                + $"Got '{requested}', which is not a known column, an active dimension or a declared tenant attribute.";
+            : $"'{parameterName}' must be one of: {string.Join(", ", Allowed.Concat(TenantGroupColumns).Concat(ReferenceColumns))}. "
+                + $"Got '{requested}', which is not a known column, an active dimension, a declared tenant attribute or a reference attribute.";
 
     public bool TryResolve(string? requested, out string column)
     {
@@ -110,7 +136,8 @@ public sealed class QueryColumns
         return false;
     }
 
-    internal string ExpressionFor(string name) => _byName[name];
+    internal string ExpressionFor(string name) =>
+        _byName.TryGetValue(name, out string? expression) ? expression : name;
 
     internal bool TryResolveNumeric(string? name, out string column)
     {

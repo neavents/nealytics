@@ -97,6 +97,11 @@ public static class ScopeClause
                 attributeParam, TenantAttributeRegistry.AttributeOf(filter.Column)));
         }
 
+        if (ReferenceTableRegistry.IsReferenceColumn(filter.Column))
+        {
+            ReferenceLookupSql.AddFilterParameters(parameters, filter.Column, baseParam);
+        }
+
         if (filter.Comparison is FilterComparison.IsEmpty or FilterComparison.IsNotEmpty)
         {
             return;
@@ -173,8 +178,8 @@ public static class ScopeClause
             sql.Append(" AND event_type = {eventType:String}");
         }
 
-        AppendFilters(sql, scope.Filters, normalise: true, null);
-        AppendSegmentTree(sql, scope.SegmentTree, normalise: true, null);
+        AppendFilters(sql, scope.Filters, normalise: true, null, scope.TenantId, scope.TenantSet);
+        AppendSegmentTree(sql, scope.SegmentTree, normalise: true, null, scope.TenantId, scope.TenantSet);
         CohortClauseSql.AppendPredicates(sql, scope);
     }
 
@@ -223,7 +228,13 @@ public static class ScopeClause
         return false;
     }
 
-    private static void AppendFilters(StringBuilder sql, IReadOnlyList<QueryFilter>? filters, bool normalise, Rollup? rollup)
+    private static void AppendFilters(
+        StringBuilder sql,
+        IReadOnlyList<QueryFilter>? filters,
+        bool normalise,
+        Rollup? rollup,
+        string? tenantId = null,
+        TenantSet? tenantSet = null)
     {
         if (filters is null)
         {
@@ -233,11 +244,17 @@ public static class ScopeClause
         for (int i = 0; i < filters.Count; i++)
         {
             sql.Append(" AND ");
-            AppendSingleFilter(sql, filters[i], FilterParameter(i), FilterAttributeParameter(i), normalise, rollup);
+            AppendSingleFilter(sql, filters[i], FilterParameter(i), FilterAttributeParameter(i), normalise, rollup, tenantId, tenantSet);
         }
     }
 
-    private static void AppendSegmentTree(StringBuilder sql, FilterNode? tree, bool normalise, Rollup? rollup)
+    private static void AppendSegmentTree(
+        StringBuilder sql,
+        FilterNode? tree,
+        bool normalise,
+        Rollup? rollup,
+        string? tenantId = null,
+        TenantSet? tenantSet = null)
     {
         if (tree is null)
         {
@@ -246,14 +263,21 @@ public static class ScopeClause
 
         int nextIndex = 0;
         sql.Append(" AND ");
-        AppendNode(sql, tree, ref nextIndex, normalise, rollup);
+        AppendNode(sql, tree, ref nextIndex, normalise, rollup, tenantId, tenantSet);
     }
 
-    private static void AppendNode(StringBuilder sql, FilterNode node, ref int index, bool normalise, Rollup? rollup)
+    private static void AppendNode(
+        StringBuilder sql,
+        FilterNode node,
+        ref int index,
+        bool normalise,
+        Rollup? rollup,
+        string? tenantId,
+        TenantSet? tenantSet)
     {
         if (node.Leaf is QueryFilter leaf)
         {
-            AppendSingleFilter(sql, leaf, SegmentFilterParameter(index), SegmentAttributeParameter(index), normalise, rollup);
+            AppendSingleFilter(sql, leaf, SegmentFilterParameter(index), SegmentAttributeParameter(index), normalise, rollup, tenantId, tenantSet);
             index++;
             return;
         }
@@ -271,7 +295,7 @@ public static class ScopeClause
             {
                 sql.Append(joiner);
             }
-            AppendNode(sql, node.Children[i], ref index, normalise, rollup);
+            AppendNode(sql, node.Children[i], ref index, normalise, rollup, tenantId, tenantSet);
         }
         sql.Append(')');
     }
@@ -282,8 +306,14 @@ public static class ScopeClause
         string baseParam,
         string attributeParam,
         bool normalise,
-        Rollup? rollup) =>
-        AppendSingleFilter(sql, filter, baseParam, attributeParam, normalise, rollup);
+        Rollup? rollup,
+        string? tenantId = null,
+        TenantSet? tenantSet = null) =>
+        AppendSingleFilter(sql, filter, baseParam, attributeParam, normalise, rollup, tenantId, tenantSet);
+
+    internal static void AppendStringValueComparison(
+        StringBuilder sql, string target, in QueryFilter filter, string baseParam) =>
+        AppendStringComparison(sql, target, filter, baseParam);
 
     private static void AppendSingleFilter(
         StringBuilder sql,
@@ -291,7 +321,9 @@ public static class ScopeClause
         string baseParam,
         string attributeParam,
         bool normalise,
-        Rollup? rollup)
+        Rollup? rollup,
+        string? tenantId = null,
+        TenantSet? tenantSet = null)
     {
         if (filter.IsMeasure)
         {
@@ -303,6 +335,12 @@ public static class ScopeClause
         if (TenantAttributeRegistry.IsGroupColumn(filter.Column))
         {
             AppendTenantAttributeFilter(sql, filter, baseParam, attributeParam, rollup);
+            return;
+        }
+
+        if (ReferenceTableRegistry.IsReferenceColumn(filter.Column))
+        {
+            ReferenceLookupSql.AppendFilterPredicate(sql, filter, baseParam, baseParam, tenantId, tenantSet);
             return;
         }
 

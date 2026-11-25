@@ -78,6 +78,10 @@ public static class PivotRequestFactory
             return PivotRequestResult.Fail(StatusBadRequest, columns.GroupByRejectionMessage("groupBy", groupByRaw));
         }
 
+        string? groupByRefJoin = columns.TryResolveReference(groupBy, out ReferenceColumnRef refCol)
+            ? refCol.Table.JoinColumn
+            : null;
+
         List<string> specs = metricsRaw.Where(m => !string.IsNullOrWhiteSpace(m)).ToList();
 
         if (specs.Count == 0)
@@ -202,6 +206,7 @@ public static class PivotRequestFactory
             TenantId = tenantId ?? string.Empty,
             TenantSet = tenantSet,
             GroupByColumn = groupBy,
+            GroupByReferenceJoinColumn = groupByRefJoin,
             Metrics = metrics,
             Filters = parsedFilters.Filters,
             TrafficClass = trafficClass,

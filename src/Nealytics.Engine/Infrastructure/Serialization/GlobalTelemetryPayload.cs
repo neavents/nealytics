@@ -150,6 +150,14 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.ActorCohortClause))]
 [JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.ActorCohortOptions))]
 [JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.ActorCohortClauseOptions))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.ReferenceTable))]
+[JsonSerializable(typeof(IReadOnlyList<Nealytics.Engine.Infrastructure.Configuration.ReferenceTable>))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.ReferenceTableOptions))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.ReferenceAttributeOptions))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.UpsertReferenceTable.ReferenceTableUpsertPayload))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.UpsertReferenceTable.ReferenceTableRowInput))]
+[JsonSerializable(typeof(List<Nealytics.Engine.Features.UpsertReferenceTable.ReferenceTableRowInput>))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.UpsertReferenceTable.ReferenceTableUpsertResponse))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }

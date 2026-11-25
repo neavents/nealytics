@@ -226,6 +226,10 @@ public sealed class AnalyticsPlanner
 
     private bool Covered(Rollup rollup, string column)
     {
+        if (ReferenceTableRegistry.IsReferenceColumn(column))
+        {
+            return false;
+        }
         if (TenantAttributeRegistry.IsGroupColumn(column) || column == "tenant_id")
         {
             return true;

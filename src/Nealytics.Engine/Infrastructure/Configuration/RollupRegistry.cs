@@ -51,7 +51,9 @@ public sealed record Rollup(
             : null;
 
     public bool CoversFilter(string column) =>
-        TenantAttributeRegistry.IsGroupColumn(column) ? CoversTenantColumn(column) : CoversColumn(column);
+        ReferenceTableRegistry.IsReferenceColumn(column)
+            ? false
+            : TenantAttributeRegistry.IsGroupColumn(column) ? CoversTenantColumn(column) : CoversColumn(column);
 
     public bool CoversTenantColumn(string column)
     {

@@ -8,7 +8,7 @@
     "test-case-filter": "FullyQualifiedName~ProjectContext|FullyQualifiedName~ApiKeyValidator|FullyQualifiedName~IngestionKey|FullyQualifiedName~MeasureColumnBuffer|FullyQualifiedName~TelemetryColumnBuffers|FullyQualifiedName~DurableIngestDispatcher",
     "mutate": [
       "Features/GetSchema/GetSchemaEndpoint.cs{5470..5515}",
-      "Program.cs{15866..16781}"
+      "Program.cs{16448..16818}"
     ],
     "mutation-level": "Complete",
     "concurrency": 1,

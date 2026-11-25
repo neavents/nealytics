@@ -130,6 +130,10 @@ public static class BreakdownRequestFactory
                 StatusBadRequest, columns.GroupByRejectionMessage("groupBy", groupByRaw));
         }
 
+        string? groupByRefJoin = columns.TryResolveReference(groupByColumn, out ReferenceColumnRef refCol)
+            ? refCol.Table.JoinColumn
+            : null;
+
         if (filtersRaw.Count > MaxFilters)
         {
             return BreakdownRequestResult.Fail(
@@ -222,6 +226,7 @@ public static class BreakdownRequestFactory
             MeasureAggregation = measureAggregation,
             MetricWire = metricWire,
             GroupByColumn = groupByColumn,
+            GroupByReferenceJoinColumn = groupByRefJoin,
             EventType = eventType,
             Filters = filters,
             From = fromUtc,

@@ -127,5 +127,8 @@ public sealed class SchemaResponse
     public IReadOnlyList<Nealytics.Engine.Infrastructure.Configuration.ActorCohort>? ActorCohorts { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Nealytics.Engine.Infrastructure.Configuration.ReferenceTable>? ReferenceTables { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AliasEventType { get; init; }
 }
