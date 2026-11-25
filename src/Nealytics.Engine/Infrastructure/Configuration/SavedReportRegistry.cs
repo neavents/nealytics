@@ -18,6 +18,7 @@ public sealed class SavedReportOptions
     public string Name { get; set; } = string.Empty;
     public int Version { get; set; } = 1;
     public string Segment { get; set; } = string.Empty;
+    public string Cohort { get; set; } = string.Empty;
     public List<SavedReportFieldOptions> Fields { get; set; } = [];
     public List<string> GroupBy { get; set; } = [];
     public string Interval { get; set; } = string.Empty;
@@ -33,11 +34,13 @@ public sealed record SavedReportField(string Name, string Metric)
 public sealed record SavedReport(
     string Name, int Version, string? Segment, IReadOnlyList<SavedReportField> Fields)
 {
+    public string? Cohort { get; init; }
     public IReadOnlyList<string> GroupBy { get; init; } = Array.Empty<string>();
     public string? Interval { get; init; }
     public int Limit { get; init; } = 100;
     public IReadOnlyList<ReportParameter> Parameters { get; init; } = Array.Empty<ReportParameter>();
     internal IReadOnlyList<string> GroupExpressions { get; init; } = Array.Empty<string>();
+    internal IReadOnlyList<string?> GroupReferenceJoinColumns { get; init; } = Array.Empty<string?>();
     internal bool IsGrouped => GroupBy.Count > 0 || Interval is not null;
 }
 
@@ -49,7 +52,10 @@ public sealed class SavedReportRegistry
     private readonly FrozenDictionary<string, SavedReport> _byName;
 
     public SavedReportRegistry(
-        TelemetryEngineOptions options, NamedMetricRegistry metrics, EventSegmentRegistry segments)
+        TelemetryEngineOptions options,
+        NamedMetricRegistry metrics,
+        EventSegmentRegistry segments,
+        ActorCohortRegistry? cohorts = null)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(metrics);
@@ -67,7 +73,8 @@ public sealed class SavedReportRegistry
         DimensionRegistry dimensions = new(options);
         MeasureRegistry measures = new(options, dimensions);
         ComputedDimensionRegistry computed = new(options, dimensions, measures);
-        QueryColumns columns = new(dimensions, null, computed);
+        ReferenceTableRegistry references = new(options, dimensions);
+        QueryColumns columns = new(dimensions, null, computed, references);
         List<SavedReport> definitions = new(configured.Count);
         HashSet<string> names = new(StringComparer.Ordinal);
         for (int index = 0; index < configured.Count; index++)
@@ -87,6 +94,11 @@ public sealed class SavedReportRegistry
             if (segment is not null && segments.Find(segment) is null)
             {
                 throw Invalid(index, "segment is not declared");
+            }
+            string? cohort = string.IsNullOrWhiteSpace(declaration.Cohort) ? null : declaration.Cohort.Trim();
+            if (cohort is not null && cohorts?.Find(cohort) is null)
+            {
+                throw Invalid(index, "cohort is not declared");
             }
             List<SavedReportFieldOptions>? configuredFields = declaration.Fields;
             if (configuredFields is null || configuredFields.Count is < 1 or > 16)
@@ -116,6 +128,12 @@ public sealed class SavedReportRegistry
                 throw Invalid(index, "report aggregate projection exceeds 128 components");
             }
             IReadOnlyList<string> groups = CompileGroups(declaration.GroupBy, columns, index);
+            IReadOnlyList<string?> refJoinColumns = Array.AsReadOnly(groups
+                .Select(name => columns.TryResolveReference(name, out ReferenceColumnRef refCol) ? refCol.Table.JoinColumn : null)
+                .ToArray());
+            IReadOnlyList<string> groupExpressions = Array.AsReadOnly(groups
+                .Select(name => columns.TryResolveReference(name, out _) ? name : columns.ExpressionFor(name))
+                .ToArray());
             string? interval = string.IsNullOrWhiteSpace(declaration.Interval) ? null : declaration.Interval.Trim().ToLowerInvariant();
             if (interval is not (null or "hour" or "day"))
             {
@@ -139,8 +157,10 @@ public sealed class SavedReportRegistry
             }
             definitions.Add(new SavedReport(name, 1, segment, Array.AsReadOnly(fields.ToArray()))
             {
+                Cohort = cohort,
                 GroupBy = groups,
-                GroupExpressions = Array.AsReadOnly(groups.Select(columns.ExpressionFor).ToArray()),
+                GroupExpressions = groupExpressions,
+                GroupReferenceJoinColumns = refJoinColumns,
                 Interval = interval,
                 Limit = declaration.Limit,
                 Parameters = parameters
@@ -166,7 +186,7 @@ public sealed class SavedReportRegistry
         for (int position = 0; position < configured.Count; position++)
         {
             string? name = configured[position]?.Trim();
-            if (!columns.TryResolve(name, out _) || !seen.Add(name!))
+            if ((!columns.TryResolve(name, out _) && !columns.TryResolveReference(name, out _)) || !seen.Add(name!))
             {
                 throw Invalid(index, "group columns must be unique active event columns");
             }

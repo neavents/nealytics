@@ -49,7 +49,10 @@ public static class DistributionRequestFactory
         MeasureRegistry measures,
         int defaultRangeHours,
         DateTime nowUtc,
-        TenantSet? tenantSet = null)
+        TenantSet? tenantSet = null,
+        ActorCohortRegistry? cohorts = null,
+        string? cohortRaw = null,
+        string? aliasEventType = null)
     {
         ArgumentNullException.ThrowIfNull(filtersRaw);
         ArgumentNullException.ThrowIfNull(columns);
@@ -153,6 +156,11 @@ public static class DistributionRequestFactory
                 StatusBadRequest, $"'buckets' must be up to {MaxEdges} comma separated numbers in ascending order. Got '{bucketsRaw}'.");
         }
 
+        if (!CohortClauseSql.TryResolve(cohorts, cohortRaw, toUtc, out ActorCohort? resolvedCohort, out string? cohortError))
+        {
+            return DistributionRequestResult.Fail(StatusBadRequest, cohortError);
+        }
+
         return DistributionRequestResult.Ok(new DistributionRequest
         {
             ProjectId = projectId,
@@ -169,6 +177,8 @@ public static class DistributionRequestFactory
             Quantiles = quantiles,
             Edges = edges,
             Approximate = string.Equals(modeRaw, "approx", StringComparison.Ordinal),
+            Cohort = resolvedCohort,
+            AliasEventType = aliasEventType,
         });
     }
 

@@ -8,7 +8,9 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using Microsoft.Net.Http.Headers;
 using Nealytics.Engine.Features.IngestTelemetry;
+using Nealytics.Engine.Features.UpsertReferenceTable;
 using Nealytics.Engine.Infrastructure.Configuration;
+using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Security;
 using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
@@ -26,7 +28,8 @@ public static class ImportNdjsonEndpoint
 
     private static async Task<IResult> HandleAsync(
         HttpContext context, NdjsonImporter importer, IngestionRequestReader reader,
-        ApiKeyValidator keys, IOptions<TelemetryEngineOptions> options)
+        ApiKeyValidator keys, ProjectCatalog catalog, IReferenceAttributeWriter referenceWriter,
+        AnalyticsResultCache cache, IOptions<TelemetryEngineOptions> options)
     {
         string key = IngestValidation.ResolveProjectKey(context.Request);
         if (!keys.TryResolve(key, out IngestionKeyPolicy? policy))
@@ -42,6 +45,41 @@ public static class ImportNdjsonEndpoint
             return Results.StatusCode(StatusCodes.Status415UnsupportedMediaType);
         }
         int limit = options.Value.MaxRequestBodyBytes;
+        string referenceTableName = context.Request.Query["referenceTable"].ToString().Trim();
+        if (referenceTableName.Length != 0)
+        {
+            ReferenceTable? referenceTable = catalog.Resolve(policy.PinnedProject)?.ReferenceTables?.Find(referenceTableName);
+            if (referenceTable is null)
+            {
+                return Results.NotFound();
+            }
+            if (IngestValidation.ExceedsBodyLimit(context.Request.ContentLength, limit))
+            {
+                NdjsonImportResponse refOversized = new(0, 0, "body_too_large");
+                return Results.Json(refOversized, TelemetryAotContext.Default.NdjsonImportResponse, statusCode: refOversized.StatusCode);
+            }
+            IngestValidation.ApplyBodyLimit(context, limit);
+            ReferenceUpsertParseResult refParsed = await ReferenceTableIngestion.ParseNdjsonAsync(
+                context.Request.Body,
+                referenceTable,
+                policy.PinnedProject,
+                context.Request.Query["tenantId"].ToString(),
+                options.Value.ImportMaxLineBytes,
+                options.Value.MaxReferenceRowBatch,
+                context.RequestAborted);
+            if (!refParsed.Success)
+            {
+                return Results.BadRequest(refParsed.ErrorMessage);
+            }
+            await referenceWriter.WriteAsync(refParsed.ProjectId, refParsed.Rows, DateTime.UtcNow, context.RequestAborted);
+            cache.InvalidateProject(refParsed.ProjectId);
+            return Results.Ok(new ReferenceTableUpsertResponse
+            {
+                Table = referenceTable.Name,
+                Keys = refParsed.KeyCount,
+                Values = refParsed.Rows.Count,
+            });
+        }
         string onError = context.Request.Query["onError"].ToString();
         if (!string.IsNullOrEmpty(onError) && onError is not ("stop" or "quarantine"))
         {

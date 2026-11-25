@@ -24,6 +24,19 @@ internal static class MetricAggregateSql
             return;
         }
 
+        if (definition.Aggregation == "approx_distinct")
+        {
+            string target = definition.ResolvedDimension ?? column!;
+            sql.Append(eventTypeIndex is null ? "uniqCombined64(" : "uniqCombined64If(").Append(target);
+            if (eventTypeIndex is int distinctIndex)
+            {
+                sql.Append(", ");
+                AppendEventType(sql, distinctIndex);
+            }
+            sql.Append("))");
+            return;
+        }
+
         string function = definition.Aggregation;
         if (function is "min" or "max" or "avg")
         {
@@ -39,6 +52,12 @@ internal static class MetricAggregateSql
             string quantile = definition.Accuracy == "approximate" ? "quantileOrNull" : "quantileExactOrNull";
             function = quantile + (eventTypeIndex is null ? "" : "If")
                 + "(" + QuantileLevels[quantileIndex.Value - 1] + ")";
+        }
+        int? tdigestIndex = RollupRegistry.TDigestIndex(definition.Aggregation);
+        if (tdigestIndex is not null)
+        {
+            function = "quantileTDigestOrNull" + (eventTypeIndex is null ? "" : "If")
+                + "(" + QuantileLevels[tdigestIndex.Value - 1] + ")";
         }
         if (definition.WidenSum)
         {

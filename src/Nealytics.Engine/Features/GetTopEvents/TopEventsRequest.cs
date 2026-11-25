@@ -15,4 +15,5 @@ public readonly struct TopEventsRequest
     public int Limit { get; init; }
 
     public bool Exact { get; init; }
+    public string? DimensionReferenceJoinColumn { get; init; }
 }

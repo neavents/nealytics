@@ -1,0 +1,26 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~RichAnalyticsParanoidTests|FullyQualifiedName~BehavioralCohortParanoidTests|FullyQualifiedName~ReferenceTableParanoidTests|FullyQualifiedName~EventSegmentRegistryTests|FullyQualifiedName~FilterParserTests|FullyQualifiedName~NamedMetricRegistryTests|FullyQualifiedName~SavedReportRequestTests|FullyQualifiedName~SavedReportHttpTests|FullyQualifiedName~AnalyticsPlanningTests|FullyQualifiedName~RollupPlannerTests|FullyQualifiedName~ConfigurationValidationTests|FullyQualifiedName~LiveReloadParanoidTests|FullyQualifiedName~CsvImport|FullyQualifiedName~NdjsonImport",
+    "mutation-level": "Complete",
+    "coverage-analysis": "perTestInIsolation",
+    "concurrency": 2,
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 0
+    },
+    "mutate": [
+      "Infrastructure/Query/ComparisonWindow.cs",
+      "Infrastructure/Query/FilterNode.cs",
+      "Infrastructure/Query/CohortClauseSql.cs",
+      "Infrastructure/Query/ReferenceLookupSql.cs",
+      "Infrastructure/Configuration/ActorCohortRegistry.cs",
+      "Infrastructure/Configuration/ReferenceTableRegistry.cs",
+      "Features/UpsertReferenceTable/**/*.cs"
+    ]
+  }
+}

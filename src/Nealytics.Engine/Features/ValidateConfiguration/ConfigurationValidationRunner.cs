@@ -143,16 +143,18 @@ public static class ConfigurationValidationRunner
         ValidateAdminReloadKey(options.AdminReloadKey, keys);
         DimensionRegistry dimensions = new(options);
         MeasureRegistry measures = new(options, dimensions);
-        NamedMetricRegistry metrics = new(options, measures);
         TenantAttributeRegistry tenantAttributes = new(options);
         ComputedDimensionRegistry computed = new(options, dimensions, measures);
-        QueryColumns legacyColumns = new(dimensions, tenantAttributes);
-        QueryColumns queryColumns = new(dimensions, tenantAttributes, computed);
+        ReferenceTableRegistry references = new(options, dimensions);
+        QueryColumns legacyColumns = new(dimensions, tenantAttributes, null, references);
+        QueryColumns queryColumns = new(dimensions, tenantAttributes, computed, references);
+        NamedMetricRegistry metrics = new(options, measures, queryColumns);
         EventSegmentRegistry segments = new(options, queryColumns, measures);
-        SavedReportRegistry reports = new(options, metrics, segments);
+        ActorCohortRegistry cohorts = new(options, queryColumns, measures);
+        SavedReportRegistry reports = new(options, metrics, segments, cohorts);
         RollupRegistry rollups = new(options, dimensions, measures, tenantAttributes);
         ProjectContext baseline = new(null, dimensions, measures, tenantAttributes, computed,
-            legacyColumns, new AnalyticsColumns(queryColumns), metrics, segments, reports, rollups);
+            legacyColumns, new AnalyticsColumns(queryColumns), metrics, segments, reports, rollups, cohorts, references);
         ProjectCatalog projects = new(options, baseline);
         _ = new WalLimits(options);
         _ = new WalFileFactory(options);

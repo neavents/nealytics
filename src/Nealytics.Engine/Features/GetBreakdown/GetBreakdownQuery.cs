@@ -51,6 +51,7 @@ public sealed partial class GetBreakdownQuery
         List<KeyValuePair<string, object?>> parameters = ScopeClause.Parameters(request.Scope, 12);
         parameters.Add(new KeyValuePair<string, object?>("limit", request.Limit));
         TenantGrouping.AddParameter(parameters, request.GroupByColumn, plan?.Rollup);
+        ReferenceLookupSql.AddGroupParameter(parameters, request.GroupByColumn);
 
         if (plan is RollupPlan rollup)
         {
@@ -85,9 +86,13 @@ public sealed partial class GetBreakdownQuery
         };
 
         StringBuilder sql = new(768);
-        sql.Append(TenantGrouping.With(request.GroupByColumn, null));
+        sql.Append(request.GroupByReferenceJoinColumn is not null
+            ? "WITH " + ReferenceLookupSql.Prelude(request.GroupByColumn, request.TenantId, request.TenantSet) + ", "
+            : TenantGrouping.With(request.GroupByColumn, null));
         sql.Append("grouped AS (SELECT ");
-        sql.Append(TenantGrouping.RawKey(request.GroupByColumn));
+        sql.Append(request.GroupByReferenceJoinColumn is string refJoin
+            ? ReferenceLookupSql.MappedKey(refJoin)
+            : TenantGrouping.RawKey(request.GroupByColumn));
         sql.Append(" AS key, ");
         sql.Append(aggregate);
         sql.Append(" AS value FROM nealytics_core.global_events");

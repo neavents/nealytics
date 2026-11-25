@@ -2,6 +2,7 @@ namespace Nealytics.Engine.Features.GetRetention;
 
 using System;
 using System.Collections.Generic;
+using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 
 public enum RetentionPeriod
@@ -32,6 +33,8 @@ public readonly struct RetentionRequest
     public DateTime From { get; init; }
     public DateTime To { get; init; }
     public int PeriodCount { get; init; }
+    public ActorCohort? Cohort { get; init; }
+    public string? CohortAliasEventType { get; init; }
 
     public QueryScope Scope => new()
     {
@@ -43,6 +46,8 @@ public readonly struct RetentionRequest
         TrafficClass = TrafficClass,
         EventType = EventType,
         Filters = Filters,
+        Cohort = Cohort,
+        AliasEventType = CohortAliasEventType ?? AliasEventType,
     };
 }
 
