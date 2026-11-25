@@ -98,6 +98,10 @@ public sealed class AnalyticsPlanner
         {
             return "Rollup is not ready: " + readiness;
         }
+        if (scope.Cohort is not null)
+        {
+            return "The query filters by a behavioral actor cohort.";
+        }
         if (rollup.Grain == RollupGrain.Session || rollup.IsGroupRollup)
         {
             return "Session and insertion-time tenant-group rollups cannot preserve this query's semantics.";

@@ -2,6 +2,7 @@ namespace Nealytics.Engine.Features.GetActiveUsers;
 
 using System;
 using System.Collections.Generic;
+using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 
 public readonly struct ActiveUsersRequest
@@ -19,6 +20,8 @@ public readonly struct ActiveUsersRequest
     public string? EventType { get; init; }
     public IReadOnlyList<QueryFilter> Filters { get; init; }
     public int Limit { get; init; }
+    public ActorCohort? Cohort { get; init; }
+    public string? AliasEventType { get; init; }
 
     public QueryScope Scope => new()
     {
@@ -30,5 +33,7 @@ public readonly struct ActiveUsersRequest
         TrafficClass = TrafficClass,
         EventType = EventType,
         Filters = Filters,
+        Cohort = Cohort,
+        AliasEventType = AliasEventType,
     };
 }

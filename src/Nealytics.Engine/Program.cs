@@ -106,7 +106,10 @@ builder.Services.AddSingleton(namedMetricRegistry);
 EventSegmentRegistry eventSegmentRegistry = new(engineOpts, queryColumns, measureRegistry);
 builder.Services.AddSingleton(eventSegmentRegistry);
 
-SavedReportRegistry savedReportRegistry = new(engineOpts, namedMetricRegistry, eventSegmentRegistry);
+ActorCohortRegistry actorCohortRegistry = new(engineOpts, queryColumns, measureRegistry);
+builder.Services.AddSingleton(actorCohortRegistry);
+
+SavedReportRegistry savedReportRegistry = new(engineOpts, namedMetricRegistry, eventSegmentRegistry, actorCohortRegistry);
 builder.Services.AddSingleton(savedReportRegistry);
 
 RollupRegistry rollupRegistry = new(engineOpts, dimensionRegistry, measureRegistry, tenantAttributeRegistry);
@@ -114,7 +117,7 @@ builder.Services.AddSingleton(rollupRegistry);
 
 ProjectContext defaultProject = new(null, dimensionRegistry, measureRegistry, tenantAttributeRegistry,
     computedDimensionRegistry, legacyColumns, new AnalyticsColumns(queryColumns), namedMetricRegistry,
-    eventSegmentRegistry, savedReportRegistry, rollupRegistry);
+    eventSegmentRegistry, savedReportRegistry, rollupRegistry, actorCohortRegistry);
 ProjectCatalog projectCatalog = new(engineOpts, defaultProject);
 builder.Services.AddSingleton(projectCatalog);
 builder.Services.AddHttpContextAccessor();
@@ -132,6 +135,8 @@ if (liveProjectScope)
     builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.EventSegments);
     builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.SavedReports);
     builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.Rollups);
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.ActorCohorts
+        ?? throw new InvalidOperationException("Project actor cohorts are not compiled."));
 }
 
 

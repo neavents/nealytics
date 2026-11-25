@@ -25,6 +25,8 @@ public readonly struct QueryScope
     public string? EventType { get; init; }
     public IReadOnlyList<QueryFilter> Filters { get; init; }
     public FilterNode? SegmentTree { get; init; }
+    public ActorCohort? Cohort { get; init; }
+    public string? AliasEventType { get; init; }
 }
 
 public static class ScopeClause
@@ -63,6 +65,8 @@ public static class ScopeClause
             AddTreeParameters(parameters, segmentTree, ref nextIndex);
         }
 
+        CohortClauseSql.AddParameters(parameters, scope);
+
         return parameters;
     }
 
@@ -81,7 +85,7 @@ public static class ScopeClause
         }
     }
 
-    private static void AddFilterParameters(
+    internal static void AddFilterParameters(
         List<KeyValuePair<string, object?>> parameters,
         in QueryFilter filter,
         string baseParam,
@@ -171,6 +175,7 @@ public static class ScopeClause
 
         AppendFilters(sql, scope.Filters, normalise: true, null);
         AppendSegmentTree(sql, scope.SegmentTree, normalise: true, null);
+        CohortClauseSql.AppendPredicates(sql, scope);
     }
 
     public static void AppendRollup(StringBuilder sql, in QueryScope scope, string bucketColumn) =>
@@ -270,6 +275,15 @@ public static class ScopeClause
         }
         sql.Append(')');
     }
+
+    internal static void AppendFilterExpression(
+        StringBuilder sql,
+        in QueryFilter filter,
+        string baseParam,
+        string attributeParam,
+        bool normalise,
+        Rollup? rollup) =>
+        AppendSingleFilter(sql, filter, baseParam, attributeParam, normalise, rollup);
 
     private static void AppendSingleFilter(
         StringBuilder sql,

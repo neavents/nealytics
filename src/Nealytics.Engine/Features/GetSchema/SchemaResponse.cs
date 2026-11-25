@@ -124,5 +124,8 @@ public sealed class SchemaResponse
     public string? TenantSet { get; init; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<Nealytics.Engine.Infrastructure.Configuration.ActorCohort>? ActorCohorts { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? AliasEventType { get; init; }
 }

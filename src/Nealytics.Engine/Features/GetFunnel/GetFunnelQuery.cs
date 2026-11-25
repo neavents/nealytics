@@ -57,6 +57,17 @@ public sealed partial class GetFunnelQuery
             IdentityStitching.AddParameter(parameters, request.AliasEventType);
         }
 
+        QueryScope cohortScope = new()
+        {
+            ProjectId = request.ProjectId,
+            TenantId = request.TenantId,
+            TenantSet = request.TenantSet,
+            To = request.To,
+            Cohort = request.Cohort,
+            AliasEventType = request.CohortAliasEventType ?? request.AliasEventType,
+        };
+        CohortClauseSql.AddParameters(parameters, cohortScope);
+
         string unit = request.Grain switch
         {
             FunnelGrain.Users => "user_id",
@@ -112,6 +123,8 @@ public sealed partial class GetFunnelQuery
         {
             where.Append(" AND user_id IS NOT NULL");
         }
+
+        CohortClauseSql.AppendPredicates(where, cohortScope);
 
         if (request.Grain == FunnelGrain.Identities)
         {

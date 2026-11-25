@@ -23,6 +23,7 @@ public static class GetFunnelEndpoint
             MeasureRegistry measures,
             IOptions<TelemetryEngineOptions> options,
             TenantAttributeRegistry tenantAttributes,
+            ActorCohortRegistry cohorts,
             CancellationToken cancellationToken) =>
         {
             ReadIdentity identity = ReadClaims.Resolve(context, tenantAttributes);
@@ -50,7 +51,9 @@ public static class GetFunnelEndpoint
                 engineOptions.DefaultSessionQueryRangeHours,
                 DateTime.UtcNow,
                 identity.TenantSet,
-                engineOptions.AliasEventType);
+                engineOptions.AliasEventType,
+                cohorts,
+                context.Request.Query["cohort"].ToString());
 
             if (!parsed.Success)
             {

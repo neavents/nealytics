@@ -145,6 +145,11 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(ReloadConfigurationResponse))]
 [JsonSerializable(typeof(ReloadErrorResponse))]
 [JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.EventSegmentGroupOptions))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.ActorCohort))]
+[JsonSerializable(typeof(IReadOnlyList<Nealytics.Engine.Infrastructure.Configuration.ActorCohort>))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.ActorCohortClause))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.ActorCohortOptions))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.ActorCohortClauseOptions))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }

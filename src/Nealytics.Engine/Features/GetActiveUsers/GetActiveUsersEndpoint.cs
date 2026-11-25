@@ -23,6 +23,7 @@ public static class GetActiveUsersEndpoint
             MeasureRegistry measures,
             IOptions<TelemetryEngineOptions> options,
             TenantAttributeRegistry tenantAttributes,
+            ActorCohortRegistry cohorts,
             CancellationToken cancellationToken) =>
         {
             ReadIdentity identity = ReadClaims.Resolve(context, tenantAttributes);
@@ -52,7 +53,10 @@ public static class GetActiveUsersEndpoint
                 maxLimit: engineOptions.MaxQueryLimit,
                 defaultRangeHours: engineOptions.DefaultSessionQueryRangeHours,
                 nowUtc: DateTime.UtcNow,
-                tenantSet: identity.TenantSet);
+                tenantSet: identity.TenantSet,
+                cohorts: cohorts,
+                cohortRaw: context.Request.Query["cohort"].ToString(),
+                aliasEventType: engineOptions.AliasEventType);
 
             if (!parsed.Success)
             {

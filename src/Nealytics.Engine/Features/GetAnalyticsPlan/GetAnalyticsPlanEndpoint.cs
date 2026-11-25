@@ -28,7 +28,9 @@ public static class GetAnalyticsPlanEndpoint
                 project.NamedMetrics, project.Analytics.Value, project.Measures, options.Value.DefaultSessionQueryRangeHours,
                 DateTime.UtcNow, project.EventSegments, context.Request.Query["segment"].ToString(),
                 execution: context.Request.Query["execution"].ToString(), accuracy: context.Request.Query["accuracy"].ToString(),
-                compare: context.Request.Query["compare"].ToString());
+                compare: context.Request.Query["compare"].ToString(),
+                cohorts: project.ActorCohorts, cohort: context.Request.Query["cohort"].ToString(),
+                aliasEventType: options.Value.AliasEventType);
             if (parsed.Request is null)
             {
                 return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error, statusCode: parsed.StatusCode);
@@ -58,7 +60,8 @@ public static class GetAnalyticsPlanEndpoint
                 context.Request.Query.Where(pair => pair.Key.StartsWith("param.", StringComparison.Ordinal))
                     .ToDictionary(pair => pair.Key[6..], pair => pair.Value.Select(value => value!).ToArray(), StringComparer.Ordinal),
                 context.Request.Query["execution"].ToString(), context.Request.Query["accuracy"].ToString(),
-                context.Request.Query["compare"].ToString());
+                context.Request.Query["compare"].ToString(),
+                project.ActorCohorts, context.Request.Query["cohort"].ToString(), options.Value.AliasEventType);
             if (parsed.Request is null)
             {
                 return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error, statusCode: parsed.StatusCode);

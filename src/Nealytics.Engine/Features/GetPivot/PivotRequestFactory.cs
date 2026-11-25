@@ -48,7 +48,10 @@ public static class PivotRequestFactory
         int maxLimit,
         int defaultRangeHours,
         DateTime nowUtc,
-        TenantSet? tenantSet = null)
+        TenantSet? tenantSet = null,
+        ActorCohortRegistry? cohorts = null,
+        string? cohortRaw = null,
+        string? aliasEventType = null)
     {
         ArgumentNullException.ThrowIfNull(metricsRaw);
         ArgumentNullException.ThrowIfNull(filtersRaw);
@@ -154,6 +157,11 @@ public static class PivotRequestFactory
             return PivotRequestResult.Fail(StatusBadRequest, TrafficFilter.Rejection(trafficRaw));
         }
 
+        if (!CohortClauseSql.TryResolve(cohorts, cohortRaw, toUtc, out ActorCohort? resolvedCohort, out string? cohortError))
+        {
+            return PivotRequestResult.Fail(StatusBadRequest, cohortError);
+        }
+
         bool orderByKey = false;
         int orderByMetric = 0;
 
@@ -205,6 +213,8 @@ public static class PivotRequestFactory
             Descending = descending,
             Approximate = string.Equals(modeRaw, "approx", StringComparison.Ordinal),
             Exact = RequestParsing.IsFlag(exactRaw),
+            Cohort = resolvedCohort,
+            AliasEventType = aliasEventType,
         });
     }
 

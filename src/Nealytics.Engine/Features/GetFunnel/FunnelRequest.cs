@@ -1,8 +1,9 @@
 namespace Nealytics.Engine.Features.GetFunnel;
 
 using System;
-using Nealytics.Engine.Infrastructure.Query;
 using System.Collections.Generic;
+using Nealytics.Engine.Infrastructure.Configuration;
+using Nealytics.Engine.Infrastructure.Query;
 
 public enum FunnelGrain
 {
@@ -31,6 +32,8 @@ public readonly struct FunnelRequest
     public DateTime From { get; init; }
     public DateTime To { get; init; }
     public int Limit { get; init; }
+    public ActorCohort? Cohort { get; init; }
+    public string? CohortAliasEventType { get; init; }
 }
 
 public sealed class FunnelStepResult

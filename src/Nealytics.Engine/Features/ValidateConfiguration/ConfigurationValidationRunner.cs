@@ -149,10 +149,11 @@ public static class ConfigurationValidationRunner
         QueryColumns queryColumns = new(dimensions, tenantAttributes, computed);
         NamedMetricRegistry metrics = new(options, measures, queryColumns);
         EventSegmentRegistry segments = new(options, queryColumns, measures);
-        SavedReportRegistry reports = new(options, metrics, segments);
+        ActorCohortRegistry cohorts = new(options, queryColumns, measures);
+        SavedReportRegistry reports = new(options, metrics, segments, cohorts);
         RollupRegistry rollups = new(options, dimensions, measures, tenantAttributes);
         ProjectContext baseline = new(null, dimensions, measures, tenantAttributes, computed,
-            legacyColumns, new AnalyticsColumns(queryColumns), metrics, segments, reports, rollups);
+            legacyColumns, new AnalyticsColumns(queryColumns), metrics, segments, reports, rollups, cohorts);
         ProjectCatalog projects = new(options, baseline);
         _ = new WalLimits(options);
         _ = new WalFileFactory(options);

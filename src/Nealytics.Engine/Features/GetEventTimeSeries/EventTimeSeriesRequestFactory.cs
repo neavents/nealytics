@@ -52,7 +52,10 @@ public static class EventTimeSeriesRequestFactory
         int defaultRangeHours,
         DateTime nowUtc,
         TenantSet? tenantSet = null,
-        string? compareRaw = null)
+        string? compareRaw = null,
+        ActorCohortRegistry? cohorts = null,
+        string? cohortRaw = null,
+        string? aliasEventType = null)
     {
         if (string.IsNullOrWhiteSpace(projectId) || (string.IsNullOrWhiteSpace(tenantId) && tenantSet is null))
         {
@@ -105,6 +108,17 @@ public static class EventTimeSeriesRequestFactory
                 compareKind, fromUtc, toUtc, out DateTime prevFromUtc, out DateTime prevToUtc, out string? prevRangeError))
         {
             return EventTimeSeriesRequestResult.Fail(StatusBadRequest, prevRangeError);
+        }
+
+        if (!CohortClauseSql.TryResolve(cohorts, cohortRaw, toUtc, out ActorCohort? resolvedCohort, out string? cohortError))
+        {
+            return EventTimeSeriesRequestResult.Fail(StatusBadRequest, cohortError);
+        }
+
+        if (compareKind != ComparisonKind.None
+            && !CohortClauseSql.TryValidateRange(resolvedCohort, prevToUtc, out string? prevCohortError))
+        {
+            return EventTimeSeriesRequestResult.Fail(StatusBadRequest, prevCohortError);
         }
 
         string? normalizedEventType = string.IsNullOrWhiteSpace(eventType) ? null : eventType;
@@ -175,7 +189,9 @@ public static class EventTimeSeriesRequestFactory
             Limit = limit,
             Compare = compareKind,
             PreviousFrom = compareKind == ComparisonKind.None ? null : prevFromUtc,
-            PreviousTo = compareKind == ComparisonKind.None ? null : prevToUtc
+            PreviousTo = compareKind == ComparisonKind.None ? null : prevToUtc,
+            Cohort = resolvedCohort,
+            AliasEventType = aliasEventType
         });
     }
 }

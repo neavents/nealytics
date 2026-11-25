@@ -25,6 +25,7 @@ public static class GetSavedReportEndpoint
             AnalyticsColumns columns,
             MeasureRegistry measures,
             TenantAttributeRegistry tenantAttributes,
+            ActorCohortRegistry cohorts,
             IOptions<TelemetryEngineOptions> options,
             GetSavedReportQuery query,
             CancellationToken cancellationToken) =>
@@ -38,7 +39,8 @@ public static class GetSavedReportEndpoint
                 context.Request.Query.Where(pair => pair.Key.StartsWith("param.", StringComparison.Ordinal))
                     .ToDictionary(pair => pair.Key[6..], pair => pair.Value.Select(value => value!).ToArray(), StringComparer.Ordinal),
                 context.Request.Query["execution"].ToString(), context.Request.Query["accuracy"].ToString(),
-                context.Request.Query["compare"].ToString());
+                context.Request.Query["compare"].ToString(),
+                cohorts, context.Request.Query["cohort"].ToString(), options.Value.AliasEventType);
             if (parsed.Request is null)
             {
                 return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error, statusCode: parsed.StatusCode);
