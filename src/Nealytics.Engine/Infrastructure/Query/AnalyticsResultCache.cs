@@ -22,6 +22,7 @@ public sealed class AnalyticsResultCache
     private readonly Dictionary<string, ulong> _projectEpochs = new(StringComparer.Ordinal);
     private readonly Queue<string> _epochOrder = new();
     private long _currentBytes;
+    private ulong _globalEpoch;
 
     public AnalyticsResultCache(TelemetryEngineOptions options, Func<long>? timestampProvider = null)
     {
@@ -84,12 +85,17 @@ public sealed class AnalyticsResultCache
         string path,
         IReadOnlyList<KeyValuePair<string, string[]>> sortedQueryParameters)
     {
+        ulong globalEpoch;
         ulong epoch;
         lock (_sync)
         {
+            globalEpoch = _globalEpoch;
             epoch = _projectEpochs.GetValueOrDefault(projectKey);
         }
         ArrayBufferWriter<byte> writer = new(256);
+        Span<byte> globalEpochBytes = writer.GetSpan(8);
+        BinaryPrimitives.WriteUInt64LittleEndian(globalEpochBytes, globalEpoch);
+        writer.Advance(8);
         WriteLengthPrefixed(writer, projectKey);
         Span<byte> epochBytes = writer.GetSpan(8);
         BinaryPrimitives.WriteUInt64LittleEndian(epochBytes, epoch);
@@ -212,6 +218,19 @@ public sealed class AnalyticsResultCache
                 }
                 node = next;
             }
+        }
+    }
+
+    public void ClearAll()
+    {
+        lock (_sync)
+        {
+            _globalEpoch++;
+            _entries.Clear();
+            _lru.Clear();
+            _projectEpochs.Clear();
+            _epochOrder.Clear();
+            _currentBytes = 0;
         }
     }
 

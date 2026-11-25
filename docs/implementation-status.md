@@ -1,5 +1,18 @@
 # Implementation evidence
 
+D9 atomic live configuration reload (`POST /api/v1/telemetry/admin/reload`, `SIGHUP`, `ConfigRevision`,
+additive ClickHouse schema reconciliation) is locally qualified on Linux `x86_64` on
+`feat/developer-operator-tools-d9-live-config-reload`: Release `-p:TreatWarningsAsErrors=true` build
+passes with 0 warnings/errors, `24/24` native checks pass, `4,334/4,334` unit checks pass
+(`100.00%` L & B across `ProjectCatalog.cs`, `AnalyticsResultCache.cs`, `JournaledTelemetryBatchWriter.cs`,
+`CsvSourceMappings.cs`, `NdjsonSourceMappings.cs`, `ConfigurationValidationRunner.cs`,
+`ReloadConfigurationEndpoint.cs`, `ReloadConfigurationModels.cs`, `ProjectScopeMiddleware.cs`;
+`100.00%` L / `99.60%` B on `ReloadCompatibilityGuard.cs`; `96.65%` L / `94.44%` B on
+`ConfigurationReloadCoordinator.cs`; whole-engine Unit `23,041/30,766` L `74.89%`, `7,887/9,982` B `79.01%`),
+and `112/112` real ClickHouse `25.3` integration checks (`LiveReloadIntegrationTests`,
+`NamedMetricIntegrationTests`, `AnalyticsPlanningIntegrationTests`) pass. See
+[D9 ledger](packages/d9-live-config-reload-verification.md) and [5-wave roadmap](v3-gap-closure-plan.md).
+
 D8 durable ingestion quarantine and scoped replay (`/api/v1/telemetry/quarantine`, `?onError=quarantine`,
 `Kafka:PoisonPolicy = "quarantine"`) are locally qualified on Linux `x86_64` on
 `feat/developer-operator-tools-d8-ingestion-quarantine`: Release `-p:TreatWarningsAsErrors=true` build

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Nealytics.Engine.Features.SourceMapping;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Serialization;
@@ -45,7 +46,7 @@ internal sealed class CsvProjectMapping
 
 internal sealed class CsvSourceMappings
 {
-    private readonly FrozenDictionary<string, CsvProjectMapping> _projects;
+    private FrozenDictionary<string, CsvProjectMapping> _projects;
 
     public CsvSourceMappings(TelemetryEngineOptions options, ProjectCatalog projects)
     {
@@ -66,5 +67,11 @@ internal sealed class CsvSourceMappings
         _projects = mappings.ToFrozenDictionary(StringComparer.Ordinal);
     }
 
-    public CsvProjectMapping? Find(string project) => _projects.GetValueOrDefault(project);
+    public CsvProjectMapping? Find(string project) => Volatile.Read(ref _projects).GetValueOrDefault(project);
+
+    internal void ReplaceFrom(CsvSourceMappings next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        Volatile.Write(ref _projects, Volatile.Read(ref next._projects));
+    }
 }

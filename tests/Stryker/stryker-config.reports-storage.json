@@ -9,7 +9,7 @@
     "mutate": [
       "Features/GetSavedReport/GetSavedReportQuery.cs",
       "Features/GetNamedMetric/GetNamedMetricQuery.cs",
-      "Features/GetSchema/GetSchemaEndpoint.cs{5606..5643}",
+      "Features/GetSchema/GetSchemaEndpoint.cs{5693..5730}",
       "Infrastructure/Query/MetricAggregateReader.cs"
     ],
     "mutation-level": "Complete",
