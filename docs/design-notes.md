@@ -713,3 +713,15 @@ admission capacity and publishing to the multi-writer bounded channel.
 `IngestValidation.ResolveProjectKey(HttpRequest)` checks `X-Project-Key` before inspecting
 `Request.QueryString` or `Request.Query`, and `TelemetryEngineOptions.IngestionRequestByteBudget`
 defaults to 64 MiB so all 64 default `MaxConcurrentIngestionRequests` permits are usable.
+
+## D3 source health and endpoint cleanup
+
+**Sticky severity ordering protects root-cause diagnostics during outage recovery flaps.**
+`KafkaSourceHealth` classifies native errors and assignment callbacks into `IssueSeverity` levels so
+higher-priority security and `assignment_lost` conditions are never masked by subsequent lower-priority
+transport or rebalance callbacks until an assignment or manual commit confirms progress, while steady
+`assigned` commits short-circuit via `Volatile.Read` without locking or reading the clock. All v3
+endpoints pass explicit `TelemetryAotContext.Default` metadata, `KafkaConnector` reuses a single-slot
+`TopicPartitionOffset[]` buffer, `KafkaRecordParser` validates trailing `'Z'` over UTF-8 JSON bytes via
+`JsonMarshal.GetRawUtf8Value`, and `SourceRecordMapping` pre-classifies fields into `SourceTargetKind`
+at `Compile()` time so per-record reads populate a stack struct without allocating a string dictionary.

@@ -6,12 +6,14 @@ without completing its remaining verification.
 
 ## Resume here
 
-- Current step: `feat/developer-operator-tools-d3-kafka-source-health`.
-- Last qualified prerequisite: `5629470e0a8e2eb89fc709a1c98f8cc2698e1114`.
+- Completed step: `feat/developer-operator-tools-d3-kafka-source-health` (`e26a7f0`), locally
+  qualified on Linux `x86_64` and merged into `feat/developer-operator-tools`.
+  See [D3 verification](packages/d3-kafka-source-health-verification.md).
 - Integrations category: `3c6555c237bc3ffe6293b58f996ca8fc3e457688`.
-- Main must remain `cc8623a7d5f01fbe9834a493cc98e623bf03059e`.
-- Goal: continue the remaining bounded roadmap packages. D3 is the current package;
-  broader D and E work remains. Hosted services are outside current scope.
+- Main remains untouched (`334bf98`).
+- Goal: continue with the remaining bounded D/E roadmap packages (e.g., D4 uncertain import
+  reconciliation / retention, operator poison recovery, or E9 CSV checkpoints). Hosted services remain
+  outside current scope.
 - Authoritative planning: [delivery index](work-packages.md),
   [implementation status](implementation-status.md),
   [integration status](integration-delivery-status.md),

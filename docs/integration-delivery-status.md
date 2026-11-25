@@ -9,7 +9,7 @@ category E and the broader product roadmap remain open. Hosting is outside curre
 | Capability | Qualified scope | Important boundary |
 | --- | --- | --- |
 | Events ingestion | Existing track/beacon contracts, WAL persistence, optional custom dispatcher and Linux io_uring | Backend defaults stay unchanged; no current speed claims |
-| Kafka | One configured project/topic/group; manual durable offsets; real TLS and PLAIN/SCRAM over TLS qualification | At-least-once replay; poison/failure stops the host; source health, repair, ACL/vendor and broader topology work remains |
+| Kafka | One configured project/topic/group; manual durable offsets; real TLS and PLAIN/SCRAM over TLS qualification; read-only observed source health | At-least-once replay; poison/failure stops the host; poison repair, ACL/vendor and multi-source declarations remain |
 | File upload | Streamed UTF-8 NDJSON and headered CSV, accepted-prefix receipts and bounded source mapping | CSV checkpoints, object-store CSV, Parquet and automatic source retry are separate |
 | Durable import progress | Caller-driven chunk jobs, persisted latest receipt, single-job status, project-scoped paginated discovery and contract fencing | Uncertain admissions require reconciliation; no automatic resolution, scheduling or retention |
 | S3 objects | Named project-pinned sources, signed inspection/ranges, version/ETag fencing, bounded NDJSON chunks and checkpoint retries | No scans, notifications, credential discovery/refresh or other formats |
@@ -39,7 +39,7 @@ See the [E8 ledger](packages/e8-kafka-security-verification.md).
 | --- | --- | --- |
 | Additional file formats | CSV checkpoint/object-store framing; Parquet separately | Explicit schema mapping, bounded decoding and format-specific accepted-prefix/checkpoint rules |
 | Object-source breadth | Live GCS-service qualification, alternate authentication, further formats; retain deferred HTTP/GCS platform checks | Credentials, immutable validators, exact range semantics, redirect/endpoint policy and real protocol qualification per adapter |
-| Kafka operational breadth | Independent source health, operator-controlled poison recovery, additional topic/group declarations and broader ACL/vendor/topology qualification | Resource/assignment limits and replay semantics must stay explicit |
+| Kafka operational breadth | Operator-controlled poison recovery, additional topic/group declarations and broader ACL/vendor/topology qualification | Resource/assignment limits and replay semantics must stay explicit |
 | Database changes | One PostgreSQL or MySQL snapshot/CDC workflow; DynamoDB separately | Snapshot-to-stream boundary, offsets, deletes/schema changes and restart semantics |
 | Exports and sinks | One bounded S3 export, then Kafka/GCS separately | Stable output manifests/identities, retry behavior and partial-publication handling |
 | Client integrations | Optional query clients, BI protocol adapters and scoped read-only MCP | Authentication, parameter/schema discovery and query budgets; no mandatory client service |
@@ -54,8 +54,10 @@ and provider/platform qualification remain distinct source-expansion steps.
 ## Operator prerequisites that stay in D
 
 Project-scoped paginated job discovery is locally qualified; see the
-[D2 evidence](packages/d2-import-job-discovery-verification.md). Checkpoint retention, explicit
-reconciliation decisions, source visibility, token lifecycle,
+[D2 evidence](packages/d2-import-job-discovery-verification.md). Project-scoped observed Kafka source
+health is locally qualified on Linux `x86_64`; see the
+[D3 evidence](packages/d3-kafka-source-health-verification.md). Checkpoint retention, explicit
+reconciliation decisions, operator poison recovery, token lifecycle,
 RBAC/audit information, deployment validation, backup/restore and upgrade workflows are operator
 features. Build them as bounded workflows alongside the connector that needs them. Import caps
 must not imply silent eviction or automatic ambiguous replay. Data branches and general background

@@ -1,5 +1,17 @@
 # Implementation evidence
 
+D3 project-scoped Kafka source health (alongside the `io_uring`/WAL overhaul and v3 endpoint/mapping
+cleanups) is locally qualified on Linux `x86_64` at `e26a7f0` on
+`feat/developer-operator-tools-d3-kafka-source-health` and merged into `feat/developer-operator-tools`.
+`24` native checks, `4,209` unit cases, `40` real ClickHouse/Kafka 4.1.1 integration cases, `100%`
+changed-file Cobertura lines/branches (`23,569/32,276` lines, `6,569/8,531` branches whole-engine
+Native+Unit), all five Stryker mutation suites (`kafka` `277/277`, `mapping` `230/230`, `jobs` `525/525`,
+`directory` `117/117`, `http-import` `499/499` at `100.00%` with zero `CS0165` rollbacks), and published
+`amd64` container checks (`qualify-kafka.py` canonical/mapped + 13 `qualify-kafka-security.py` scenarios)
+pass. See [D3 ledger](packages/d3-kafka-source-health-verification.md) and [Kafka guide](kafka-connector.md).
+`linux-arm64` native/container checks and `archy` CLI remain unrun/unavailable; measurements remain stopped
+and `main` untouched.
+
 E8 real Kafka security is locally qualified: TLS plus PLAIN/SCRAM-SHA-256/SCRAM-SHA-512 over TLS,
 explicit trust/hostname/password rejection and encrypted offset/crash/poison behavior. All 4,233
 units, 348 real-dependency integrations, 185 Kafka mutants and thirteen published actual ARM64
