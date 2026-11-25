@@ -22,6 +22,7 @@ public static class GetRetentionEndpoint
             MeasureRegistry measures,
             IOptions<TelemetryEngineOptions> options,
             TenantAttributeRegistry tenantAttributes,
+            ActorCohortRegistry cohorts,
             CancellationToken cancellationToken) =>
         {
             ReadIdentity identity = ReadClaims.Resolve(context, tenantAttributes);
@@ -45,7 +46,9 @@ public static class GetRetentionEndpoint
                 measures,
                 options.Value.AliasEventType,
                 DateTime.UtcNow,
-                identity.TenantSet);
+                identity.TenantSet,
+                cohorts,
+                context.Request.Query["cohort"].ToString());
 
             if (!parsed.Success)
             {

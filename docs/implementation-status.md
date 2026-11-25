@@ -1,5 +1,19 @@
 # Implementation evidence
 
+Wave 2 declarative analytics (`C9` compound segments, sketches & period comparisons; `C10` behavioral
+actor cohorts; `C11` declarative reference lookup tables & `PUT /api/v1/telemetry/references/{table}`
++ CSV/NDJSON bindings) is locally qualified on Linux `x86_64` on `feat/analytics-customization`:
+Release `-p:TreatWarningsAsErrors=true` build passes with 0 warnings/errors, `24/24` native checks
+pass, `4,374/4,374` unit checks pass (`27,164/35,490` L `76.53%`, `9,147/11,543` B `79.24%`
+whole-engine Cobertura; `100.00%` L on `UpsertReferenceTableEndpoint`, `ReferenceTablePayload`,
+`ReferenceLookupSql`, `QueryColumns`, `CohortClauseSql`, `ActorCohortRegistry`, `FilterParser`,
+and `ScopeClause`), real ClickHouse `25.3` integration suites (`12/12` C11/import/reload/rich/cohort
+and `5/5` post-hardening) pass, and Wave 2 diff-mode Stryker (`--since` `bd1ad71` on
+`stryker-config.wave2-analytics.json`) scored `629/985` prior to follow-on `CS0165` elimination and
+paranoid unit hardening. See [C9 ledger](packages/c9-rich-expressions-and-sketches-verification.md),
+[C10 ledger](packages/c10-behavioral-cohorts-verification.md), and
+[C11 ledger](packages/c11-reference-tables-verification.md).
+
 D9 atomic live configuration reload (`POST /api/v1/telemetry/admin/reload`, `SIGHUP`, `ConfigRevision`,
 additive ClickHouse schema reconciliation) is locally qualified on Linux `x86_64` on
 `feat/developer-operator-tools-d9-live-config-reload`: Release `-p:TreatWarningsAsErrors=true` build

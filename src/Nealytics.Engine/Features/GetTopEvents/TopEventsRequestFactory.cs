@@ -61,6 +61,7 @@ public static class TopEventsRequestFactory
         }
 
         string dimensionColumn = "event_type";
+        string? dimensionRefJoin = null;
         if (!string.IsNullOrEmpty(dimensionRaw))
         {
             if (measures.IsActive(dimensionRaw))
@@ -71,13 +72,20 @@ public static class TopEventsRequestFactory
                     + "values of a dimension; a measure is the quantity being ranked.");
             }
 
-            if (!columns.TryResolve(dimensionRaw, out string resolved))
+            if (columns.TryResolveReference(dimensionRaw, out ReferenceColumnRef refCol))
+            {
+                dimensionColumn = refCol.FullName;
+                dimensionRefJoin = refCol.Table.JoinColumn;
+            }
+            else if (columns.TryResolve(dimensionRaw, out string resolved))
+            {
+                dimensionColumn = resolved;
+            }
+            else
             {
                 return TopEventsRequestResult.Fail(
                     StatusBadRequest, columns.RejectionMessage("dimension", dimensionRaw));
             }
-
-            dimensionColumn = resolved;
         }
 
         int limit = Math.Clamp(DefaultLimit, 1, maxLimit);
@@ -120,6 +128,7 @@ public static class TopEventsRequestFactory
             To = toUtc,
             TrafficClass = trafficClass,
             DimensionColumn = dimensionColumn,
+            DimensionReferenceJoinColumn = dimensionRefJoin,
             Limit = limit,
             Exact = string.Equals(exactRaw, "true", StringComparison.Ordinal),
         });

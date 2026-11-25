@@ -33,6 +33,8 @@ public sealed record Rollup(
 {
     public IReadOnlyList<string> TenantAttributes { get; init; } = [];
 
+    public IReadOnlyList<RollupColumn> DistinctColumns { get; init; } = [];
+
     public bool IsGroupRollup => TenantAttributes.Count > 0;
 
     public bool CoversEventType(string? eventType) =>
@@ -43,8 +45,15 @@ public sealed record Rollup(
         || string.Equals(column, RollupRegistry.TrafficColumn, StringComparison.Ordinal)
         || Dimensions.Any(dimension => string.Equals(dimension.Name, column, StringComparison.Ordinal));
 
+    public string? DistinctColumn(string dimension) =>
+        DistinctColumns.Any(candidate => string.Equals(candidate.Name, dimension, StringComparison.Ordinal))
+            ? RollupRegistry.DistinctStateColumn(dimension)
+            : null;
+
     public bool CoversFilter(string column) =>
-        TenantAttributeRegistry.IsGroupColumn(column) ? CoversTenantColumn(column) : CoversColumn(column);
+        ReferenceTableRegistry.IsReferenceColumn(column)
+            ? false
+            : TenantAttributeRegistry.IsGroupColumn(column) ? CoversTenantColumn(column) : CoversColumn(column);
 
     public bool CoversTenantColumn(string column)
     {
@@ -99,6 +108,21 @@ public sealed record Rollup(
             return $"arrayElement({merged}, {index.ToString(System.Globalization.CultureInfo.InvariantCulture)})";
         }
 
+        if (RollupRegistry.TDigestIndex(canonical) is int tdigestIndex)
+        {
+            string merged = condition is null
+                ? $"quantilesTDigestMerge({RollupRegistry.QuantileLevels})({column})"
+                : $"quantilesTDigestMergeIf({RollupRegistry.QuantileLevels})({column}, {condition})";
+            return $"arrayElement({merged}, {tdigestIndex.ToString(System.Globalization.CultureInfo.InvariantCulture)})";
+        }
+
+        if (canonical == "approx_distinct")
+        {
+            return condition is null
+                ? $"uniqCombined64Merge({column})"
+                : $"uniqCombined64MergeIf({column}, {condition})";
+        }
+
         return condition is null
             ? $"{canonical}Merge({column})"
             : $"{canonical}MergeIf({column}, {condition})";
@@ -114,10 +138,15 @@ public sealed class RollupRegistry
 
     public const string QuantileLevels = "0.5, 0.75, 0.9, 0.95, 0.99";
     public const string TenantAttributeColumnPrefix = "tenant_attr_";
+    public const string DistinctColumnPrefix = "distinct_";
 
     public static readonly FrozenSet<string> SupportedAggregations =
         FrozenSet.ToFrozenSet(
-            ["sum", "avg", "min", "max", "count", "p50", "p75", "p90", "p95", "p99"],
+            [
+                "sum", "avg", "min", "max", "count",
+                "p50", "p75", "p90", "p95", "p99",
+                "approx_distinct", "tdigest_p50", "tdigest_p75", "tdigest_p90", "tdigest_p95", "tdigest_p99",
+            ],
             StringComparer.OrdinalIgnoreCase);
 
     public static int? QuantileIndex(string aggregation) => aggregation.ToLowerInvariant() switch
@@ -130,9 +159,23 @@ public sealed class RollupRegistry
         _ => null,
     };
 
+    public static int? TDigestIndex(string aggregation) => aggregation.ToLowerInvariant() switch
+    {
+        "tdigest_p50" => 1,
+        "tdigest_p75" => 2,
+        "tdigest_p90" => 3,
+        "tdigest_p95" => 4,
+        "tdigest_p99" => 5,
+        _ => null,
+    };
+
     public static bool IsQuantile(string aggregation) => QuantileIndex(aggregation) is not null;
 
+    public static bool IsTDigest(string aggregation) => TDigestIndex(aggregation) is not null;
+
     public static string TenantAttributeColumn(string attribute) => TenantAttributeColumnPrefix + attribute;
+
+    public static string DistinctStateColumn(string dimension) => DistinctColumnPrefix + dimension;
 
     private static readonly Dictionary<string, string> CoreGroupable = new(StringComparer.Ordinal)
     {
@@ -146,6 +189,21 @@ public sealed class RollupRegistry
         ["traffic_class"] = "LowCardinality(String)",
         ["page_path"] = "String",
         ["referrer"] = "LowCardinality(String)",
+    };
+
+    private static readonly Dictionary<string, string> DistinctCoreTypes = new(StringComparer.Ordinal)
+    {
+        ["object_id"] = "Nullable(String)",
+        ["user_id"] = "Nullable(String)",
+        ["session_id"] = "String",
+        ["device_class"] = "LowCardinality(String)",
+        ["os"] = "LowCardinality(String)",
+        ["browser"] = "LowCardinality(String)",
+        ["country"] = "LowCardinality(String)",
+        ["traffic_class"] = "LowCardinality(String)",
+        ["page_path"] = "String",
+        ["referrer"] = "LowCardinality(String)",
+        ["event_type"] = "LowCardinality(String)",
     };
 
     private static readonly Regex NamePattern =
@@ -240,6 +298,34 @@ public sealed class RollupRegistry
                     + $"Core columns available: {string.Join(", ", CoreGroupable.Keys.Order(StringComparer.Ordinal))}.");
             }
 
+            List<RollupColumn> distinctColumns = [];
+            HashSet<string> seenDistinct = new(StringComparer.Ordinal);
+            foreach (string column in Split(declaration.DistinctDimensions))
+            {
+                if (!seenDistinct.Add(column))
+                {
+                    throw new InvalidOperationException(
+                        $"TelemetryEngine:Rollups[{i}] ('{name}') lists distinct dimension '{column}' twice.");
+                }
+
+                Dimension? dimension = dimensions.Find(column);
+                if (dimension is not null)
+                {
+                    distinctColumns.Add(new RollupColumn(column, dimension.ClickHouseType));
+                    continue;
+                }
+
+                if (DistinctCoreTypes.TryGetValue(column, out string? coreType))
+                {
+                    distinctColumns.Add(new RollupColumn(column, coreType));
+                    continue;
+                }
+
+                throw new InvalidOperationException(
+                    $"TelemetryEngine:Rollups[{i}] ('{name}') requests distinct sketch for '{column}', "
+                    + "which is neither an active declared dimension nor a groupable core column.");
+            }
+
             List<RollupMeasure> rollupMeasures = [];
 
             foreach (string entry in Split(declaration.Measures))
@@ -277,11 +363,13 @@ public sealed class RollupRegistry
                 }
 
                 string canonical = aggregation.ToLowerInvariant();
+                string columnName = IsQuantile(canonical)
+                    ? $"{measure.Name}_quantiles"
+                    : IsTDigest(canonical)
+                        ? $"{measure.Name}_tdigest"
+                        : $"{measure.Name}_{canonical}";
 
-                rollupMeasures.Add(new RollupMeasure(
-                    measure,
-                    canonical,
-                    IsQuantile(canonical) ? $"{measure.Name}_quantiles" : $"{measure.Name}_{canonical}"));
+                rollupMeasures.Add(new RollupMeasure(measure, canonical, columnName));
             }
 
             List<string> rollupAttributes = [];
@@ -336,6 +424,7 @@ public sealed class RollupRegistry
                 rollupMeasures)
             {
                 TenantAttributes = rollupAttributes,
+                DistinctColumns = Array.AsReadOnly(distinctColumns.ToArray()),
             });
         }
 
@@ -424,6 +513,24 @@ public sealed class RollupRegistry
         }
     }
 
+    private static void AppendDistinctColumns(StringBuilder sql, Rollup rollup)
+    {
+        foreach (RollupColumn column in rollup.DistinctColumns)
+        {
+            sql.Append(", ").Append(DistinctStateColumn(column.Name))
+                .Append(" AggregateFunction(uniqCombined64, ").Append(column.StoredType).Append(')');
+        }
+    }
+
+    private static void AppendDistinctStates(StringBuilder sql, Rollup rollup, string source)
+    {
+        foreach (RollupColumn column in rollup.DistinctColumns)
+        {
+            sql.Append(", uniqCombined64State(").Append(source).Append(column.Name)
+                .Append(") AS ").Append(DistinctStateColumn(column.Name));
+        }
+    }
+
     private static void AppendMeasureColumns(StringBuilder sql, Rollup rollup)
     {
         foreach (RollupMeasure measure in StoredMeasures(rollup))
@@ -433,6 +540,14 @@ public sealed class RollupRegistry
             if (IsQuantile(measure.Aggregation))
             {
                 sql.Append("quantiles(").Append(QuantileLevels).Append(')');
+            }
+            else if (IsTDigest(measure.Aggregation))
+            {
+                sql.Append("quantilesTDigest(").Append(QuantileLevels).Append(')');
+            }
+            else if (measure.Aggregation == "approx_distinct")
+            {
+                sql.Append("uniqCombined64");
             }
             else
             {
@@ -452,6 +567,14 @@ public sealed class RollupRegistry
             if (IsQuantile(measure.Aggregation))
             {
                 sql.Append("quantilesState(").Append(QuantileLevels).Append(")(");
+            }
+            else if (IsTDigest(measure.Aggregation))
+            {
+                sql.Append("quantilesTDigestState(").Append(QuantileLevels).Append(")(");
+            }
+            else if (measure.Aggregation == "approx_distinct")
+            {
+                sql.Append("uniqCombined64State(");
             }
             else
             {
@@ -481,6 +604,7 @@ public sealed class RollupRegistry
         sql.Append(", users AggregateFunction(uniqExact, Nullable(String))");
         sql.Append(", event_types AggregateFunction(uniqExact, String)");
 
+        AppendDistinctColumns(sql, rollup);
         AppendMeasureColumns(sql, rollup);
 
         sql.Append(") ENGINE = AggregatingMergeTree PARTITION BY toYYYYMM(event_date) ");
@@ -525,6 +649,7 @@ public sealed class RollupRegistry
         sql.Append(", sessions AggregateFunction(uniqExact, String)");
         sql.Append(", users AggregateFunction(uniqExact, Nullable(String))");
 
+        AppendDistinctColumns(sql, rollup);
         AppendMeasureColumns(sql, rollup);
 
         sql.Append(") ENGINE = AggregatingMergeTree PARTITION BY toYYYYMM(bucket) ");
@@ -580,6 +705,7 @@ public sealed class RollupRegistry
 
         sql.Append(", uniqExactState(event_type) AS event_types");
 
+        AppendDistinctStates(sql, rollup, string.Empty);
         AppendMeasureStates(sql, rollup, string.Empty);
 
         AppendSourceAndScope(sql, rollup, partition);
@@ -629,6 +755,7 @@ public sealed class RollupRegistry
         sql.Append(", uniqExactState(session_id) AS sessions");
         sql.Append(", uniqExactState(user_id) AS users");
 
+        AppendDistinctStates(sql, rollup, string.Empty);
         AppendMeasureStates(sql, rollup, string.Empty);
 
         AppendSourceAndScope(sql, rollup, partition);
@@ -662,6 +789,7 @@ public sealed class RollupRegistry
         sql.Append(", uniqExactState(source.session_id) AS sessions");
         sql.Append(", uniqExactState(source.user_id) AS users");
 
+        AppendDistinctStates(sql, rollup, "source.");
         AppendMeasureStates(sql, rollup, "source.");
 
         sql.Append(" FROM (SELECT * FROM ").Append(Database).Append('.').Append(SourceTable);

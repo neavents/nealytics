@@ -70,6 +70,8 @@ public sealed class RollupOptions
 
     public string Dimensions { get; set; } = "";
 
+    public string DistinctDimensions { get; set; } = "";
+
     public string Measures { get; set; } = "";
 
     public string TenantAttributes { get; set; } = "";
@@ -192,6 +194,13 @@ public sealed class TelemetryEngineOptions
 
     public List<EventSegmentOptions> EventSegments { get; set; } = [];
     public int MaxEventSegments { get; set; } = 128;
+
+    public List<ActorCohortOptions> ActorCohorts { get; set; } = [];
+    public int MaxActorCohorts { get; set; } = 32;
+
+    public List<ReferenceTableOptions> ReferenceTables { get; set; } = [];
+    public int MaxReferenceTables { get; set; } = 16;
+    public int MaxReferenceRowBatch { get; set; } = 10_000;
 
     public List<SavedReportOptions> SavedReports { get; set; } = [];
     public int MaxSavedReports { get; set; } = 128;

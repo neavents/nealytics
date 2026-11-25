@@ -18,7 +18,7 @@ public static class PivotRollupPlanner
     {
         ArgumentNullException.ThrowIfNull(rollups);
 
-        if (request.Exact || ScopeClause.HasMeasureFilter(request.Filters))
+        if (request.Exact || request.Cohort is not null || ScopeClause.HasMeasureFilter(request.Filters))
         {
             return null;
         }
@@ -104,6 +104,7 @@ public static class PivotRollupPlanner
                     }
 
                     columns.Add(RollupRegistry.IsQuantile(metric.CanonicalAggregation)
+                        || RollupRegistry.IsTDigest(metric.CanonicalAggregation)
                         ? metric.CanonicalAggregation.ToLowerInvariant() + ":" + stored
                         : stored);
                     break;

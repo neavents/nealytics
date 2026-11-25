@@ -24,6 +24,7 @@ public static class GetEventTimeSeriesEndpoint
             MeasureRegistry measures,
             IOptions<TelemetryEngineOptions> options,
             TenantAttributeRegistry tenantAttributes,
+            ActorCohortRegistry cohorts,
             CancellationToken cancellationToken) =>
         {
             ReadIdentity identity = ReadClaims.Resolve(context, tenantAttributes);
@@ -52,7 +53,11 @@ public static class GetEventTimeSeriesEndpoint
                 engineOptions.MaxQueryLimit,
                 engineOptions.DefaultSessionQueryRangeHours,
                 DateTime.UtcNow,
-                identity.TenantSet);
+                identity.TenantSet,
+                context.Request.Query["compare"].ToString(),
+                cohorts,
+                context.Request.Query["cohort"].ToString(),
+                engineOptions.AliasEventType);
 
             if (!parsed.Success)
             {

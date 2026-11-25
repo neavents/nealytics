@@ -4,12 +4,21 @@ using System.Collections.Generic;
 
 internal static class AnalyticsQueryBudget
 {
-    internal static string? Violation(IReadOnlyList<QueryFilter> filters, IEnumerable<string>? groups)
+    internal static string? Violation(IReadOnlyList<QueryFilter> filters, IEnumerable<string>? groups, FilterNode? segmentTree = null)
     {
         int characters = 0;
         foreach (QueryFilter filter in filters)
         {
             characters += filter.Column.Length;
+        }
+        if (segmentTree is not null)
+        {
+            List<QueryFilter> leaves = [];
+            segmentTree.CollectLeaves(leaves);
+            foreach (QueryFilter leaf in leaves)
+            {
+                characters += leaf.Column.Length;
+            }
         }
         if (groups is not null)
         {

@@ -51,17 +51,24 @@ public sealed partial class GetTopEventsQuery
         }
 
         ScopeClause.AddTenantSetParameters(parameters, request.TenantSet);
+        ReferenceLookupSql.AddGroupParameter(parameters, request.DimensionColumn);
 
         StringBuilder sql = new StringBuilder(256);
+        string keyExpr = dimColumn;
+        if (request.DimensionReferenceJoinColumn is string refJoin)
+        {
+            sql.Append("WITH ").Append(ReferenceLookupSql.Prelude(dimColumn, request.TenantId, request.TenantSet)).Append(' ');
+            keyExpr = ReferenceLookupSql.MappedKey(refJoin);
+        }
         sql.Append("SELECT ");
-        sql.Append(dimColumn);
+        sql.Append(keyExpr);
         sql.Append(request.Exact ? " AS key, uniqExact(event_id) AS event_count " : " AS key, count() AS event_count ");
         sql.Append("FROM nealytics_core.global_events");
         ScopeClause.AppendProjectAndTenant(sql, request.TenantId, request.TenantSet);
         sql.Append(" AND timestamp >= {fromTimestamp:DateTime64} AND timestamp <= {toTimestamp:DateTime64}");
         sql.Append(TrafficFilter.Clause(request.TrafficClass));
 
-        if (TopDimensionRules.ExcludesNull(request.DimensionColumn))
+        if (request.DimensionReferenceJoinColumn is null && TopDimensionRules.ExcludesNull(request.DimensionColumn))
         {
             sql.Append(" AND ");
             sql.Append(dimColumn);
