@@ -10,7 +10,7 @@
       "Infrastructure/Configuration/KafkaConnectorOptions.cs",
       "Program.cs{15623..15686}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7052..7105}",
-      "Program.cs{18650..18724}"
+      "Program.cs{18992..19066}"
     ],
     "mutation-level": "Complete",
     "concurrency": 2,

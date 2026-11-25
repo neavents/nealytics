@@ -1,6 +1,8 @@
 namespace Nealytics.Engine.Infrastructure.Storage;
 
 using System;
+using System.Collections.Generic;
+using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
@@ -41,11 +43,25 @@ public sealed class ClickHouseConnectionFactory : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfLessThan(configuration.ProbeTimeoutSeconds, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(configuration.ConnectionAcquireTimeoutSeconds, 4_294_967);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(configuration.ProbeTimeoutSeconds, 4_294_967);
+        ArgumentOutOfRangeException.ThrowIfNegative(configuration.QueryMaxExecutionSeconds);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(configuration.QueryMaxExecutionSeconds, 3_600);
+        ArgumentOutOfRangeException.ThrowIfNegative(configuration.QueryMaxRowsToRead);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(configuration.QueryMaxRowsToRead, 1_000_000_000_000L);
+        ArgumentOutOfRangeException.ThrowIfNegative(configuration.QueryMaxBytesToRead);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(configuration.QueryMaxBytesToRead, 1_099_511_627_776L);
         ClickHouseConnectionStringBuilder builder = new ClickHouseConnectionStringBuilder(configuration.ClickHouseConnectionString)
         {
             Compress = configuration.EnableWireCompression
         };
         string connectionString = builder.ToString();
+        string? readSettingsSql = BuildReadSettingsSql(
+            configuration.QueryMaxExecutionSeconds,
+            configuration.QueryMaxRowsToRead,
+            configuration.QueryMaxBytesToRead);
+        ReadSettingsSql = readSettingsSql;
+        Func<ClickHouseConnection, CancellationToken, Task>? readOpenAsync = openAsync is null && readSettingsSql is not null
+            ? (connection, cancellationToken) => OpenReadConnectionAsync(connection, readSettingsSql, cancellationToken)
+            : openAsync;
         TimeSpan timeout = TimeSpan.FromSeconds(configuration.ConnectionAcquireTimeoutSeconds);
         TimeSpan maxIdle = configuration.ConnectionMaxIdleSeconds > 0
             ? TimeSpan.FromSeconds(configuration.ConnectionMaxIdleSeconds) : Timeout.InfiniteTimeSpan;
@@ -54,7 +70,7 @@ public sealed class ClickHouseConnectionFactory : IAsyncDisposable
         _pools =
         [
             new ClickHouseConnectionPool(connectionString, reads, configuration.ConnectionPoolSize,
-                timeout, maxIdle, openAsync, disposeConnectionAsync),
+                timeout, maxIdle, readOpenAsync, disposeConnectionAsync),
             new ClickHouseConnectionPool(connectionString, configuration.WriteConnectionPoolSize,
                 configuration.WriteConnectionPoolSize, timeout, maxIdle, openAsync, disposeConnectionAsync),
             new ClickHouseConnectionPool(connectionString, configuration.ProbeConnectionPoolSize,
@@ -69,6 +85,7 @@ public sealed class ClickHouseConnectionFactory : IAsyncDisposable
 
     public long MaximumConcurrentConnections { get; }
     internal TimeSpan ProbeTimeout { get; }
+    internal string? ReadSettingsSql { get; }
 
     internal bool IsStale(long idleSinceTicks, long nowTicks) => _pools[0].IsStale(idleSinceTicks, nowTicks);
 
@@ -97,5 +114,41 @@ public sealed class ClickHouseConnectionFactory : IAsyncDisposable
         ArgumentOutOfRangeException.ThrowIfNegative((int)workload);
         ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((int)workload, _pools.Length);
         return _pools[(int)workload];
+    }
+
+    internal static string? BuildReadSettingsSql(
+        int maxExecutionSeconds, long maxRowsToRead, long maxBytesToRead)
+    {
+        if (maxExecutionSeconds == 0 && maxRowsToRead == 0 && maxBytesToRead == 0)
+        {
+            return null;
+        }
+        List<string> settings = new(4);
+        if (maxExecutionSeconds > 0)
+        {
+            settings.Add("max_execution_time = " + maxExecutionSeconds.ToString(CultureInfo.InvariantCulture));
+        }
+        if (maxRowsToRead > 0)
+        {
+            settings.Add("max_rows_to_read = " + maxRowsToRead.ToString(CultureInfo.InvariantCulture));
+        }
+        if (maxBytesToRead > 0)
+        {
+            settings.Add("max_bytes_to_read = " + maxBytesToRead.ToString(CultureInfo.InvariantCulture));
+        }
+        if (maxRowsToRead > 0 || maxBytesToRead > 0)
+        {
+            settings.Add("read_overflow_mode = 'throw'");
+        }
+        return "SET " + string.Join(", ", settings);
+    }
+
+    private static async Task OpenReadConnectionAsync(
+        ClickHouseConnection connection, string settingsSql, CancellationToken cancellationToken)
+    {
+        await connection.OpenAsync(cancellationToken);
+        await using ClickHouseCommand command = connection.CreateCommand();
+        command.CommandText = settingsSql;
+        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }

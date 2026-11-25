@@ -789,3 +789,17 @@ admitting framing errors so `CsvImporter` persists accepted prefixes). `ImportJo
 ## E10 object-store CSV import framing
 
 S3, HTTP, and GCS sources now declare an optional `Format` (`"ndjson"` default or `"csv"`). Object-source compilation enforces `EnableNdjsonImport` for `"ndjson"` and `EnableCsvImport` plus a matching `CsvSourceMappings[projectId]` for `"csv"` without altering the top-level declaration exception contract. When `Format` is `"ndjson"`, configuration and snapshot identity digests remain byte-identical; non-`"ndjson"` formats fold into the identity digest so CSV and NDJSON checkpoints cannot collide. Range reads frame `"csv"` chunks through `CsvChunkBoundary.Length(..., offset == 0, _input.LineBytes, _input.Records)` so chunk `0` strips an optional UTF-8 BOM and persists the header column array via `ImportJobCoordinator.AppendCsvAsync`, while resumed chunks frame complete quoted records without BOM stripping (`allowBom: false`). Object endpoints resolve `NdjsonImporter` or `CsvImporter` dynamically from request services so CSV-only hosts (`EnableNdjsonImport = false`) require no NDJSON registration.
+
+## A9 per-tenant read quotas, ClickHouse scan budgets & result cache
+
+**Governance protects read isolation without retaining idle state or weakening write durability.**
+`TenantQueryGate` tracks active project and `(project, tenant)` leases in reference-counted maps that
+delete keys as soon as count reaches zero, preventing high-cardinality tenant traffic from leaking memory
+or starving other tenants (`429 query_concurrency_exceeded`, `Retry-After: 1`). Read-pool scan limits
+(`QueryMaxExecutionSeconds`, `QueryMaxRowsToRead`, `QueryMaxBytesToRead`, `read_overflow_mode = 'throw'`)
+run only inside `ClickHouseConnectionFactory`'s `Read` pool opener so ingestion writes, probes, and
+maintenance remain unconstrained; ClickHouse codes `158`, `307`, and `396` map to
+`422 query_budget_exceeded`. Opt-in `AnalyticsResultCache` hashes `project_id`, project invalidation epoch,
+`tenant_id`, `tenant_set`, narrowed `?tenant=`, read scopes, path, and canonical query parameters into a
+fixed 256-bit `CacheKey`, evicts by byte-budget LRU and TTL, and bypasses streaming payloads exceeding
+`QueryResultCacheMaxEntryBytes` without buffering unbounded memory.
