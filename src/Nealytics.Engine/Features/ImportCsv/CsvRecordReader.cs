@@ -10,7 +10,9 @@ using System.Threading;
 using System.Threading.Tasks;
 using Nealytics.Engine.Infrastructure.Storage.Wal;
 
-internal sealed record CsvRecord(string[]? Cells, long WireBytes, string? Error);
+internal sealed record CsvRecord(
+    string[]? Cells, long WireBytes, string? Error,
+    byte[]? RawBytes = null, long RawWireBytes = 0);
 
 internal static class CsvRecordReader
 {
@@ -19,11 +21,12 @@ internal static class CsvRecordReader
 
     public static async IAsyncEnumerable<CsvRecord> ReadAsync(
         PipeReader reader, int recordLimit, [EnumeratorCancellation] CancellationToken cancellationToken,
-        ArrayPool<byte>? pool = null, bool allowBom = true)
+        ArrayPool<byte>? pool = null, bool allowBom = true, bool retainRawBytes = false)
     {
         using WalRecordBuffer record = new(recordLimit, pool);
         CsvFramer framer = new(recordLimit, allowBom);
         bool first = allowBom;
+        bool hasSeenFirstRecord = false;
         try
         {
             while (true)
@@ -57,14 +60,15 @@ internal static class CsvRecordReader
                     continue;
                 }
                 CsvRecord decoded = framer.Complete || framer.ValidEnd
-                    ? Decode(record.WrittenMemory.Span, framer.Commas, first)
+                    ? Decode(record.WrittenMemory.Span, framer.Commas, first, retainRawBytes && hasSeenFirstRecord)
                     : new(null, 0, "invalid_csv");
                 yield return decoded;
-                if (decoded.Error is not null)
+                if (decoded.Error is not null && (!retainRawBytes || !hasSeenFirstRecord || !(framer.Complete || framer.ValidEnd)))
                 {
                     yield break;
                 }
                 first = false;
+                hasSeenFirstRecord = true;
                 record.Reset();
                 framer.Reset();
             }
@@ -75,9 +79,10 @@ internal static class CsvRecordReader
         }
     }
 
-    private static CsvRecord Decode(ReadOnlySpan<byte> raw, IReadOnlyList<int> commas, bool first)
+    private static CsvRecord Decode(ReadOnlySpan<byte> raw, IReadOnlyList<int> commas, bool first, bool retainRaw)
     {
         long wireBytes = raw.Length;
+        byte[]? rawBytes = retainRaw ? raw.ToArray() : null;
         int start = first && raw.StartsWith("\uFEFF"u8) ? 3 : 0;
         if (raw.EndsWith("\n"u8))
         {
@@ -99,11 +104,11 @@ internal static class CsvRecordReader
                     : StrictUtf8.GetString(field);
                 start = end + 1;
             }
-            return new(cells, wireBytes, null);
+            return new(cells, wireBytes, null, rawBytes, wireBytes);
         }
         catch (DecoderFallbackException)
         {
-            return new(null, 0, "invalid_utf8");
+            return new(null, 0, "invalid_utf8", rawBytes, wireBytes);
         }
     }
 }

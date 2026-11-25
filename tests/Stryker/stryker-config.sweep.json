@@ -20,8 +20,8 @@
       "Features/IngestTelemetry/TelemetryChannelBroker.cs",
       "Features/BatchProcessor/TelemetryColumnBuffers.cs{3171..3366}",
       "Features/BatchProcessor/TelemetryDeliverySchema.cs",
-      "Features/BatchProcessor/ClickHouseBatchWriter.cs{1437..1503}",
-      "Features/BatchProcessor/ClickHouseBatchWriter.cs{3246..4885}",
+      "Features/BatchProcessor/ClickHouseBatchWriter.cs{1909..2005}",
+      "Features/BatchProcessor/ClickHouseBatchWriter.cs{3748..5733}",
       "Infrastructure/Storage/Wal/WalDirectory.cs{570..684}",
       "Infrastructure/Storage/Wal/WalDirectory.cs{5472..6060}"
     ],

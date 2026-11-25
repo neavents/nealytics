@@ -8,8 +8,8 @@
     "test-case-filter": "FullyQualifiedName~NamedMetric|FullyQualifiedName~EventSegment|FullyQualifiedName~ComputedDimension",
     "mutate": [
       "Features/GetNamedMetric/GetNamedMetricQuery.cs",
-      "Features/GetSchema/GetSchemaEndpoint.cs{5496..5533}",
-      "Features/GetSchema/GetSchemaEndpoint.cs{5534..5589}",
+      "Features/GetSchema/GetSchemaEndpoint.cs{5583..5620}",
+      "Features/GetSchema/GetSchemaEndpoint.cs{5621..5676}",
       "Infrastructure/Query/MetricAggregateReader.cs"
     ],
     "mutation-level": "Complete",

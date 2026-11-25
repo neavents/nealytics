@@ -13,10 +13,13 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.Quarantine;
+using Nealytics.Engine.Features.ReloadConfiguration;
 using Nealytics.Engine.Features.GetActiveUsers;
 using Nealytics.Engine.Features.GetBreakdown;
 using Nealytics.Engine.Features.GetDistribution;
@@ -40,6 +43,7 @@ using Nealytics.Engine.Features.S3Import;
 using Nealytics.Engine.Features.HttpImport;
 using Nealytics.Engine.Features.GcsImport;
 using Nealytics.Engine.Features.SourceMapping;
+using Nealytics.Engine.Features.ValidateConfiguration;
 using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
@@ -115,7 +119,8 @@ ProjectCatalog projectCatalog = new(engineOpts, defaultProject);
 builder.Services.AddSingleton(projectCatalog);
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddScoped<ProjectRequestContext>();
-if (projectCatalog.Enabled)
+bool liveProjectScope = projectCatalog.Enabled || !string.IsNullOrWhiteSpace(engineOpts.AdminReloadKey);
+if (liveProjectScope)
 {
     builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.Dimensions);
     builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.Measures);
@@ -252,7 +257,7 @@ builder.Services.AddOptions<RateLimiterOptions>().Configure<IOptions<TelemetryEn
     });
 });
 
-if (engineOpts.EnableNdjsonImport || engineOpts.EnableCsvImport)
+if (engineOpts.EnableNdjsonImport || engineOpts.EnableCsvImport || engineOpts.EnableQuarantine)
 {
     NdjsonImportLimits importLimits = NdjsonImportLimits.Create(engineOpts);
     builder.Services.AddSingleton(importLimits);
@@ -273,6 +278,24 @@ if (engineOpts.EnableCsvImport)
 {
     builder.Services.AddSingleton(new CsvSourceMappings(engineOpts, projectCatalog));
     builder.Services.AddScoped<CsvImporter>();
+}
+if (engineOpts.EnableQuarantine)
+{
+    QuarantineLimits quarantineLimits = QuarantineLimits.Create(engineOpts);
+    builder.Services.AddSingleton(quarantineLimits);
+    builder.Services.AddSingleton(services => new QuarantineStore(new QuarantineJournal(
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value.WriteAheadLogDirectory), quarantineLimits));
+    builder.Services.AddHostedService(services => services.GetRequiredService<QuarantineStore>());
+    builder.Services.AddSingleton(services => new QuarantineReplayer(
+        services.GetRequiredService<QuarantineStore>(),
+        projectCatalog,
+        services.GetRequiredService<DurableIngestDispatcher>(),
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value,
+        services.GetRequiredService<IHostApplicationLifetime>(),
+        services.GetRequiredService<ILoggerFactory>(),
+        services.GetService<NdjsonSourceMappings>(),
+        services.GetService<CsvSourceMappings>(),
+        services.GetService<KafkaConnectorSettings>()));
 }
 
 builder.Services.AddSingleton<ClickHouseConnectionFactory>();
@@ -313,7 +336,7 @@ if (s3Sources.Count != 0)
 builder.Services.AddSingleton<TelemetryChannelBroker>();
 builder.Services.AddSingleton<ApiKeyValidator>();
 builder.Services.AddSingleton<ITenantAttributeWriter, ClickHouseTenantAttributeWriter>();
-if (projectCatalog.Enabled)
+if (liveProjectScope)
 {
     builder.Services.AddScoped<IngestGate>();
     builder.Services.AddScoped<DimensionSanitizer>();
@@ -347,17 +370,11 @@ else
 }
 builder.Services.AddSingleton<IDeliveryBatchWriter>(services => services.GetRequiredService<ClickHouseBatchWriter>());
 builder.Services.AddSingleton<TelemetryDeliveryJournal>();
-if (projectCatalog.Enabled)
-{
-    builder.Services.AddSingleton<ITelemetryBatchWriter>(services => new JournaledTelemetryBatchWriter(
-        services.GetRequiredService<IDeliveryBatchWriter>(), services.GetRequiredService<TelemetryDeliveryJournal>(),
-        services.GetRequiredService<WriteAheadLogger>(), services.GetRequiredService<IOptions<TelemetryEngineOptions>>(),
-        projectCatalog.Storage.Rollups));
-}
-else
-{
-    builder.Services.AddSingleton<ITelemetryBatchWriter, JournaledTelemetryBatchWriter>();
-}
+builder.Services.AddSingleton<JournaledTelemetryBatchWriter>(services => new JournaledTelemetryBatchWriter(
+    services.GetRequiredService<IDeliveryBatchWriter>(), services.GetRequiredService<TelemetryDeliveryJournal>(),
+    services.GetRequiredService<WriteAheadLogger>(), services.GetRequiredService<IOptions<TelemetryEngineOptions>>(),
+    projectCatalog.Enabled ? projectCatalog.Storage.Rollups : rollupRegistry, null, projectCatalog));
+builder.Services.AddSingleton<ITelemetryBatchWriter>(services => services.GetRequiredService<JournaledTelemetryBatchWriter>());
 builder.Services.AddHostedService<TelemetryBatchProcessor>();
 
 builder.Services.AddKafkaConnector(engineOpts, projectCatalog);
@@ -380,13 +397,34 @@ builder.Services.AddSingleton(services => new TenantQueryGate(
     services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value));
 builder.Services.AddSingleton(services => new AnalyticsResultCache(
     services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value));
-if (projectCatalog.Enabled)
+if (liveProjectScope)
 {
     builder.Services.AddScoped<GetColumnPopulationQuery>();
 }
 else
 {
     builder.Services.AddSingleton<GetColumnPopulationQuery>();
+}
+if (!string.IsNullOrEmpty(engineOpts.AdminReloadKey))
+{
+    builder.Services.AddSingleton(services =>
+    {
+        ApiKeyValidator keys = services.GetRequiredService<ApiKeyValidator>();
+        ConfigurationValidationRunner.ValidateAdminReloadKey(engineOpts.AdminReloadKey, keys);
+        return new ConfigurationReloadCoordinator(
+            engineOpts,
+            builder.Environment.ContentRootPath,
+            projectCatalog,
+            keys,
+            services.GetRequiredService<AnalyticsResultCache>(),
+            services.GetRequiredService<ClickHouseConnectionFactory>(),
+            services.GetRequiredService<ClickHouseBatchWriter>(),
+            services.GetRequiredService<ILoggerFactory>(),
+            services.GetService<NdjsonSourceMappings>(),
+            services.GetService<CsvSourceMappings>(),
+            services.GetRequiredService<JournaledTelemetryBatchWriter>());
+    });
+    builder.Services.AddHostedService<ConfigurationReloadSignalService>();
 }
 
 static void ConfigureOtlp(OtlpExporterOptions options)
@@ -480,6 +518,15 @@ if (engineOpts.EnableNdjsonImport)
 if (engineOpts.EnableImportJobs)
 {
     app.MapImportJobs();
+}
+if (engineOpts.EnableQuarantine)
+{
+    app.MapQuarantine();
+}
+if (!string.IsNullOrEmpty(engineOpts.AdminReloadKey))
+{
+    app.Services.GetRequiredService<ConfigurationReloadCoordinator>();
+    app.MapConfigurationReload();
 }
 if (s3Sources.Count != 0)
 {

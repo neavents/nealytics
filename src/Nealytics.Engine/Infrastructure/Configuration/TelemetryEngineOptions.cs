@@ -137,6 +137,7 @@ public sealed class TelemetryEngineOptions
     public int DatabaseBatchCommitSize { get; set; } = 10_000;
     public int ForceFlushIntervalSeconds { get; set; } = 3;
     public string AllowedProjectKeys { get; set; } = string.Empty;
+    public string AdminReloadKey { get; set; } = string.Empty;
     public string JwtSymmetricKey { get; set; } = string.Empty;
     public int MaxRequestBodyBytes { get; set; } = 1_048_576;
     public int BeaconWalBatchRecords { get; set; } = 64;
@@ -217,4 +218,7 @@ public sealed class TelemetryEngineOptions
     public int QueryResultCacheMaxBytes { get; set; } = 67_108_864;
     public int QueryResultCacheMaxEntryBytes { get; set; } = 262_144;
     public int QueryResultCacheTtlSeconds { get; set; } = 15;
+    public bool EnableQuarantine { get; set; }
+    public int QuarantineMaxRecords { get; set; } = 512;
+    public int QuarantineMaxPayloadBytes { get; set; } = 16_384;
 }

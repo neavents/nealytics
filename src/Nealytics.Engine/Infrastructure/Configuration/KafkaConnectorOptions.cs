@@ -19,4 +19,5 @@ public sealed class KafkaConnectorOptions
     public int MaxPollIntervalMs { get; set; } = 300_000;
     public int? PoisonSkipPartition { get; set; }
     public long? PoisonSkipOffset { get; set; }
+    public string PoisonPolicy { get; set; } = "stop";
 }

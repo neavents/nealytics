@@ -18,6 +18,7 @@ using Nealytics.Engine.Features.GetFunnel;
 using Nealytics.Engine.Features.GetRetention;
 using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Features.GetSchema;
+using Nealytics.Engine.Features.ReloadConfiguration;
 using Nealytics.Engine.Features.ValidateTelemetry;
 
 public sealed class GlobalTelemetryPayload
@@ -69,6 +70,12 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobError))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobReconcileRequest))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.ValidateConfiguration.ConfigurationValidationResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantineEntry))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantineItemResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantineDetailResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantinePageResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantineReplayResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantineErrorResponse))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.GcsImport.GcsObjectRequest))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.GcsImport.GcsObjectSnapshot))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.HttpImport.HttpObjectSnapshot))]
@@ -135,6 +142,8 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(List<TenantAttributesEntry>))]
 [JsonSerializable(typeof(Dictionary<string, string?>))]
 [JsonSerializable(typeof(TenantAttributesResponse))]
+[JsonSerializable(typeof(ReloadConfigurationResponse))]
+[JsonSerializable(typeof(ReloadErrorResponse))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }

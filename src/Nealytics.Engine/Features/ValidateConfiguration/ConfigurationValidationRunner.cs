@@ -16,6 +16,7 @@ using Nealytics.Engine.Features.ImportJobs;
 using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.Quarantine;
 using Nealytics.Engine.Features.S3Import;
 using Nealytics.Engine.Features.SourceMapping;
 using Nealytics.Engine.Infrastructure.Configuration;
@@ -74,7 +75,7 @@ public static class ConfigurationValidationRunner
         return error.Message;
     }
 
-    private static TelemetryEngineOptions LoadOptions(string basePath,
+    internal static TelemetryEngineOptions LoadOptions(string basePath,
         IReadOnlyDictionary<string, string?>? environmentOverrides, string[] remainingArgs)
     {
         ConfigurationManager configuration = new();
@@ -126,7 +127,7 @@ public static class ConfigurationValidationRunner
         }
     }
 
-    private static void ValidateOptions(TelemetryEngineOptions options)
+    internal static void ValidateOptions(TelemetryEngineOptions options)
     {
         if (options.RateLimitPermitCount < 1 || options.RateLimitWindowSeconds < 1 || options.RateLimitQueueSize < 0)
         {
@@ -139,6 +140,7 @@ public static class ConfigurationValidationRunner
         using PartitionedRateLimiter<HttpContext> admission = IngestionRequestAdmission.Create(options);
         _ = ReadTokenKeys.From(options);
         ApiKeyValidator keys = new(Options.Create(options), NullLogger<ApiKeyValidator>.Instance);
+        ValidateAdminReloadKey(options.AdminReloadKey, keys);
         DimensionRegistry dimensions = new(options);
         MeasureRegistry measures = new(options, dimensions);
         NamedMetricRegistry metrics = new(options, measures);
@@ -156,6 +158,10 @@ public static class ConfigurationValidationRunner
         _ = new WalFileFactory(options);
         _ = new TenantQueryGate(options);
         _ = new AnalyticsResultCache(options);
+        if (options.EnableQuarantine)
+        {
+            _ = QuarantineLimits.Create(options);
+        }
         ClickHouseConnectionFactory database = new(Options.Create(options));
         try
         {
@@ -164,6 +170,34 @@ public static class ConfigurationValidationRunner
         finally
         {
             database.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    internal static void ValidateAdminReloadKey(string? configured, ApiKeyValidator keys)
+    {
+        if (string.IsNullOrEmpty(configured))
+        {
+            return;
+        }
+        string trimmed = configured.Trim();
+        if (trimmed.Length != configured.Length || trimmed.Length is < 16 or > 256)
+        {
+            throw new InvalidOperationException(
+                "TelemetryEngine:AdminReloadKey must be 16 to 256 characters with no leading or trailing whitespace.");
+        }
+        for (int index = 0; index < trimmed.Length; index++)
+        {
+            char character = trimmed[index];
+            if (character is < '\x21' or > '\x7E')
+            {
+                throw new InvalidOperationException(
+                    "TelemetryEngine:AdminReloadKey must contain printable non-whitespace ASCII characters only.");
+            }
+        }
+        if (keys.IsValid(trimmed))
+        {
+            throw new InvalidOperationException(
+                "TelemetryEngine:AdminReloadKey must not collide with any configured ingestion key.");
         }
     }
 
@@ -198,7 +232,7 @@ public static class ConfigurationValidationRunner
                     "Kafka at-least-once ingestion cannot qualify the append-only analytics rollup assertion.");
             }
             _ = KafkaPoisonFence.Create(options.Kafka);
-            _ = KafkaConnectorSettings.Create(options.Kafka, keys, projects);
+            _ = KafkaConnectorSettings.Create(options.Kafka, keys, projects, options.EnableQuarantine);
         }
     }
 }
