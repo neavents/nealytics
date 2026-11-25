@@ -166,7 +166,23 @@ Reconcile returns `200 OK` with `ImportJobResponse`, or `400 invalid_job_reconci
 control_body_too_large`, `415 unsupported_content_type`, `429 job_busy`, or `503
 job_storage_unavailable`.
 
+## Terminal job retention and deletion
+
+When a job has reached a terminal state (`complete` or `rejected`), a project-pinned server key can
+explicitly delete its persisted checkpoint manifest to reclaim `ImportJobMaxJobs` capacity:
+
+```http
+DELETE /api/v1/telemetry/import/jobs/{jobId}?k={serverKey}
+```
+
+Successful deletion unlinks `{jobId}.json`, synchronizes the `import-jobs` directory, removes the
+entry from discovery pages, and returns `204 No Content` with an empty body without modifying
+already-ingested WAL or ClickHouse telemetry rows. Non-terminal jobs (`processing`, `ready`,
+`needs_reconciliation`) return `409 job_not_terminal`; active execution returns `429 job_busy`;
+unknown or cross-project IDs return `404 job_not_found`; storage failures return `503
+job_storage_unavailable`. Automatic TTL or silent FIFO eviction remain intentionally absent.
+
 Disable EnableImportJobs to remove routes/services and retain manifests. Older binaries ignore
 the folder and recover ordinary WAL records but cannot serve this protocol. No WAL format, DDL,
-backend default or mandatory service changes. Scheduling, staging, source fetching, S3/GCS,
-and retention/deletion remain separate packages. Benchmarks remain disabled.
+backend default or mandatory service changes. Scheduling, staging, source fetching, and S3/GCS
+CSV checkpoints remain separate packages. Benchmarks remain disabled.

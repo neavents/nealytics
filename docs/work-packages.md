@@ -305,3 +305,17 @@ whole-engine Native+Unit), `100.00%` across `stryker-config.jobs.json` (`599/599
 See the [D4 ledger](packages/d4-import-job-reconciliation-verification.md) and
 [import jobs guide](import-jobs.md). Terminal retention/deletion (`D5`), Kafka poison offset
 recovery (`D6`), and config validation (`D7`) remain separate bounded packages.
+
+## D5: explicit terminal import-job retention and deletion
+
+[Explicit terminal retention](packages/d5-import-job-retention.md) is locally qualified on
+`feat/developer-operator-tools-d5-import-job-retention`. Project-pinned server keys can explicitly
+delete terminal (`complete` or `rejected`) jobs via `DELETE /api/v1/telemetry/import/jobs/{jobId:guid}`
+(`204 No Content`), unlinking and dirsyncing manifests to reclaim `ImportJobMaxJobs` capacity without
+silent eviction or WAL/ClickHouse mutation. Local Linux `x86_64` verification passes `24` native
+checks, `4,240` unit checks, `100.00%` line and branch Cobertura coverage across all 4 modified
+D5 files (`19,667/27,042` L, `6,614/8,576` B whole-engine Native+Unit), `100.00%` Stryker across
+`stryker-config.jobs.json` (`639/639`), and `6/6` real ClickHouse `ImportJobIntegrationTests`.
+See the [D5 ledger](packages/d5-import-job-retention-verification.md) and
+[import jobs guide](import-jobs.md). Kafka poison offset recovery (`D6`) and config validation
+(`D7`) remain separate bounded packages; benchmarks remain stopped and `main` untouched.

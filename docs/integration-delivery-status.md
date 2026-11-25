@@ -11,7 +11,7 @@ category E and the broader product roadmap remain open. Hosting is outside curre
 | Events ingestion | Existing track/beacon contracts, WAL persistence, optional custom dispatcher and Linux io_uring | Backend defaults stay unchanged; no current speed claims |
 | Kafka | One configured project/topic/group; manual durable offsets; real TLS and PLAIN/SCRAM over TLS qualification; read-only observed source health | At-least-once replay; poison/failure stops the host; poison repair, ACL/vendor and multi-source declarations remain |
 | File upload | Streamed UTF-8 NDJSON and headered CSV, accepted-prefix receipts and bounded source mapping | CSV checkpoints, object-store CSV, Parquet and automatic source retry are separate |
-| Durable import progress | Caller-driven chunk jobs, persisted latest receipt, single-job status, project-scoped paginated discovery, explicit reconciliation (`discard`/`confirm`/`abort`) and contract fencing | No automatic reconciliation, scheduling or terminal retention (`D5`) |
+| Durable import progress | Caller-driven chunk jobs, persisted latest receipt, single-job status, project-scoped paginated discovery, explicit reconciliation (`discard`/`confirm`/`abort`), explicit terminal deletion (`204 No Content`) and contract fencing | No automatic reconciliation, scheduling or silent TTL eviction |
 | S3 objects | Named project-pinned sources, signed inspection/ranges, version/ETag fencing, bounded NDJSON chunks and checkpoint retries | No scans, notifications, credential discovery/refresh or other formats |
 | HTTP objects | Named fixed HTTP NDJSON sources, private keyed snapshots, exact strong-validator ranges and D1 receipts | No arbitrary request URLs, redirects, credential discovery, scans or schedules; remote CI deferred |
 | GCS objects | Named XML HMAC sources, private descriptors, retained generations, metadata fences and bounded NDJSON checkpoint retries | Local protocol/storage/ARM64/x86_64 container qualification passed; live Google-service and remote CI remain unrun |
@@ -58,8 +58,10 @@ Project-scoped paginated job discovery is locally qualified; see the
 health is locally qualified on Linux `x86_64`; see the
 [D3 evidence](packages/d3-kafka-source-health-verification.md). Explicit uncertain job reconciliation
 (`discard`, `confirm`, `abort`) is locally qualified on Linux `x86_64`; see the
-[D4 evidence](packages/d4-import-job-reconciliation-verification.md). Checkpoint retention (`D5`),
-operator poison recovery (`D6`), config validation (`D7`), token lifecycle,
+[D4 evidence](packages/d4-import-job-reconciliation-verification.md). Explicit terminal job deletion
+(`DELETE /api/v1/telemetry/import/jobs/{jobId:guid}`) is locally qualified on Linux `x86_64`; see the
+[D5 evidence](packages/d5-import-job-retention-verification.md). Operator poison recovery (`D6`),
+config validation (`D7`), token lifecycle,
 RBAC/audit information, deployment validation, backup/restore and upgrade workflows are operator
 features. Build them as bounded workflows alongside the connector that needs them. Import caps
 must not imply silent eviction or automatic ambiguous replay. Data branches and general background

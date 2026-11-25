@@ -226,4 +226,81 @@ public sealed class ImportJobIntegrationTests
             await ClickHouseTestSupport.ExecuteAsync($"ALTER TABLE nealytics_core.global_events DROP COLUMN IF EXISTS {measure}");
         }
     }
+
+    [Fact]
+    public async Task TerminalJobDeletionReclaimsCapacityWithoutAffectingClickHouseEvents()
+    {
+        string suffix = Guid.NewGuid().ToString("N")[..12];
+        string project = "d5_" + suffix;
+        string measure = "d5_amount_" + suffix;
+        await using var factory = new NdjsonImportIntegrationTests.Factory(
+            project, measure, "custom", false, jobs: true, configure: options => options.ImportJobMaxJobs = 1);
+        using var client = factory.CreateClient();
+        string Event(int value) => JsonSerializer.Serialize(new
+        {
+            eventId = Guid.NewGuid(),
+            timestamp = DateTime.UtcNow.AddHours(-1),
+            projectId = project,
+            tenantId = "t",
+            eventType = "action",
+            measures = new Dictionary<string, string> { [measure] = value.ToString() }
+        });
+
+        string firstBody = Event(3);
+        string secondBody = Event(7);
+        int firstBytes = Encoding.UTF8.GetByteCount(firstBody);
+        int secondBytes = Encoding.UTF8.GetByteCount(secondBody);
+        string firstSource = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(firstBody)));
+        string secondSource = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(secondBody)));
+
+        HttpRequestMessage Chunk(Guid job, string source, long total, string body)
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post,
+                $"/api/v1/telemetry/import/jobs/{job}/chunks/{Guid.NewGuid()}?offset=0&k=import-key")
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/x-ndjson")
+            };
+            request.Headers.Add("X-Import-Source", source);
+            request.Headers.Add("X-Import-Source-Bytes", total.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return request;
+        }
+
+        try
+        {
+            Guid job1 = Guid.NewGuid();
+            using (var r1 = await client.SendAsync(Chunk(job1, firstSource, firstBytes, firstBody)))
+            {
+                Assert.Equal(HttpStatusCode.Accepted, r1.StatusCode);
+            }
+
+            Guid job2 = Guid.NewGuid();
+            using (var cap = await client.SendAsync(Chunk(job2, secondSource, secondBytes, secondBody)))
+            {
+                Assert.Equal(HttpStatusCode.Conflict, cap.StatusCode);
+                Assert.Equal("{\"error\":\"job_capacity\"}", await cap.Content.ReadAsStringAsync());
+            }
+
+            using (var delete = await client.DeleteAsync($"/api/v1/telemetry/import/jobs/{job1}?k=import-key"))
+            {
+                Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
+            }
+
+            using (var r2 = await client.SendAsync(Chunk(job2, secondSource, secondBytes, secondBody)))
+            {
+                Assert.Equal(HttpStatusCode.Accepted, r2.StatusCode);
+                using var doc = JsonDocument.Parse(await r2.Content.ReadAsStringAsync());
+                Assert.Equal("complete", doc.RootElement.GetProperty("state").GetString());
+            }
+
+            using CancellationTokenSource deadline = new(TimeSpan.FromSeconds(20));
+            while (await ClickHouseTestSupport.CountAsync(project) != 2) await Task.Delay(25, deadline.Token);
+            Assert.Equal(2, await ClickHouseTestSupport.CountAsync(project));
+        }
+        finally
+        {
+            await factory.DisposeAsync();
+            await ClickHouseTestSupport.DeleteProjectsAsync(project);
+            await ClickHouseTestSupport.ExecuteAsync($"ALTER TABLE nealytics_core.global_events DROP COLUMN IF EXISTS {measure}");
+        }
+    }
 }

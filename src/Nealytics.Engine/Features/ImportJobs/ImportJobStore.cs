@@ -99,6 +99,28 @@ internal sealed class ImportJobStore : IHostedService, IDisposable
         }
     }
 
+    public void Delete(Guid id)
+    {
+        lock (_sync)
+        {
+            EnsureReady();
+            if (!_states.ContainsKey(id))
+            {
+                throw new InvalidOperationException("Import job does not exist.");
+            }
+            try
+            {
+                _journal.Delete(id);
+                _states.Remove(id);
+            }
+            catch
+            {
+                _faulted = true;
+                throw;
+            }
+        }
+    }
+
     public void MarkUncertain(Guid id)
     {
         lock (_sync)

@@ -31,6 +31,9 @@ public static class ImportJobsEndpoint
         endpoints.MapPost("/api/v1/telemetry/import/jobs/{jobId:guid}/reconcile", ReconcileAsync)
             .WithName("ReconcileImportJob")
             .Produces<ImportJobResponse>();
+        endpoints.MapDelete("/api/v1/telemetry/import/jobs/{jobId:guid}", Delete)
+            .WithName("DeleteImportJob")
+            .Produces(StatusCodes.Status204NoContent);
     }
 
     private static IResult List(HttpContext context, ApiKeyValidator keys, ImportJobStore jobs)
@@ -145,6 +148,23 @@ public static class ImportJobsEndpoint
         }
     }
 
+    private static IResult Delete(Guid jobId, HttpContext context, ApiKeyValidator keys, ImportJobCoordinator jobs)
+    {
+        IResult? rejected = Authenticate(context, keys, out IngestionKeyPolicy? policy);
+        if (rejected is not null)
+        {
+            return rejected;
+        }
+        try
+        {
+            return Result(jobs.Delete(jobId, policy!.PinnedProject!));
+        }
+        catch (IOException)
+        {
+            return Result(ImportJobResult.Reject(503, "job_storage_unavailable"));
+        }
+    }
+
     private static IResult? Authenticate(HttpContext context, ApiKeyValidator keys, out IngestionKeyPolicy? policy)
     {
         string key = IngestValidation.ResolveProjectKey(context.Request);
@@ -163,7 +183,7 @@ public static class ImportJobsEndpoint
     {
         if (result.Job is null)
         {
-            return Error(result.StatusCode, result.Error!);
+            return result.Error is null ? Results.StatusCode(result.StatusCode) : Error(result.StatusCode, result.Error);
         }
         return Results.Json(result.Job, TelemetryAotContext.Default.ImportJobResponse, statusCode: result.StatusCode);
     }
