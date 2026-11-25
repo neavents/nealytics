@@ -1,0 +1,44 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~SavedReport|FullyQualifiedName~NamedMetric|FullyQualifiedName~EventSegment|FullyQualifiedName~ComputedDimension",
+    "mutate": [
+      "Infrastructure/Configuration/SavedReportRegistry.cs",
+      "Infrastructure/Query/MetricAggregateSql.cs",
+      "Features/GetSavedReport/GetSavedReportEndpoint.cs",
+      "Features/GetSavedReport/SavedReportRequest.cs",
+      "Features/GetSavedReport/SavedReportRequestFactory.cs",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6998..7114}",
+      "Features/GetSchema/SchemaResponse.cs{3621..3816}",
+      "Program.cs{4613..4766}",
+      "Program.cs{17518..17568}",
+      "Program.cs{0..0}",
+      "Infrastructure/Configuration/MetricExpression.cs",
+      "Infrastructure/Configuration/MetricFormulaCompiler.cs",
+      "Infrastructure/Query/FormulaNode.cs",
+      "Infrastructure/Query/FormulaNumber.cs",
+      "Infrastructure/Query/MetricProjection.cs",
+      "Infrastructure/Query/MetricProjectionSql.cs",
+      "Infrastructure/Query/FormulaUnit.cs",
+      "Infrastructure/Configuration/ReportParameter.cs",
+      "Infrastructure/Query/ReportParameterBinding.cs",
+      "Infrastructure/Query/ReportShapeSql.cs"
+    ],
+    "mutation-level": "Complete",
+    "concurrency": 1,
+    "break-on-initial-test-failure": true,
+    "reporters": [
+      "dots",
+      "json",
+      "html"
+    ],
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 100
+    }
+  }
+}

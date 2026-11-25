@@ -1,0 +1,21 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "coverage-analysis": "perTestInIsolation",
+    "concurrency": 1,
+    "thresholds": {
+      "high": 100,
+      "low": 95,
+      "break": 100
+    },
+    "mutate": [
+      "Features/ReloadConfiguration/ReloadConfigurationModels.cs",
+      "Features/ReloadConfiguration/ReloadCompatibilityGuard.cs",
+      "Features/ReloadConfiguration/ConfigurationReloadCoordinator.cs",
+      "Features/ReloadConfiguration/ReloadConfigurationEndpoint.cs"
+    ]
+  }
+}

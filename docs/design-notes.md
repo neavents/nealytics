@@ -426,3 +426,388 @@ The 16-field ceiling bounds plan and response shape, not scan work. All fields s
 source, one query and one read lease; separate segments, formulas and rollup planning would need
 their own contracts. No speed claim follows from query shape. See the
 [operator guide](saved-reports.md) for the supported configuration and numeric semantics.
+
+## E1 Kafka durable source ownership
+
+One optional sequential consumer reuses project-local validation and the existing dispatcher.
+Automatic offset storage/commits are both disabled; the next partition offset is committed only
+after WAL persistence and live handoff. Blocking commits deliberately establish a clear first
+adapter contract. There is no performance or capacity claim. A later batching/parallelism change
+must preserve contiguous per-partition durable prefixes, rebalance ownership and bounded buffers.
+
+Kafka offsets and ClickHouse/WAL transactions are not atomic. A failed/uncertain commit can
+re-read a durably accepted record into a new WAL identity. This is at-least-once ingestion and
+cannot qualify C8's append-only/unique-source assertion, so that optimization combination fails
+at startup. A supplied eventId cannot stand in for durable source deduplication.
+
+The consumer observes both application shutdown and its worker token. Custom handoff can be
+cancelled by application shutdown before BackgroundService.StopAsync cancels the worker token;
+that ordering is a normal shutdown path. Close/dispose still own native cleanup. A completed
+handoff can have an explicit commit race with shutdown; checking cancellation immediately before
+a network commit cannot make the two atomic. Incomplete handoffs are never committed.
+
+Poison records and dependency failures stop the host instead of inventing an implicit discard,
+retry or quarantine policy. Failure diagnostics expose a fixed stage and source position; raw
+upstream exceptions are not attached. Topic/group security, broker retention and manual source
+repair remain explicit operator choices. Native redist and managed licenses are embedded in the
+single-file artifact and retained verbatim in the repository's licenses directory.
+
+## E2 bounded NDJSON framing and receipts
+
+Complete lines parse directly from buffered input. Incomplete lines transfer to one bounded,
+lazily rented byte buffer while their pipe fragments are consumed. Retaining incomplete segments
+until a delimiter arrives can deadlock if a producer's pause threshold is below the permitted line
+length. Pooled ownership is returned with clearing even if reading/completion fails or the
+consumer exits early. Oversized input releases its pipe buffer before yielding the rejection.
+
+The importer applies the pinned project's gate/sanitizers, then shares WAL normalization,
+persistence and handoff. A caller token governs pre-admission and further reads; application
+shutdown governs admitted persistence/handoff on both execution paths. Accepted-prefix offsets
+count decoded UTF-8 bytes and line endings only after completed durable handoff. They are request
+receipts, not durable job/checkpoint identities. Missing receipts require reconciliation rather
+than automatic chunk retries or an exactly-once assumption.
+
+One explicit import concurrency policy composes with global write/byte admission without changing
+track/beacon endpoints. It has no queue. Import settings and route existence are frozen at startup;
+no physical schema, persistent job state or optional service framework is added. Native backend
+defaults and the owner's measurement stop remain unchanged.
+
+## Compiled external source mapping
+
+E3 shares a pure mapping feature between Kafka and NDJSON rather than adding a general plugin
+runtime. Startup copies bounded field declarations into literal object paths and permitted targets.
+Mapping directly constructs the existing envelope; no intermediate rewritten JSON document,
+runtime code generation or new serialization dependency is needed. Materialized value UTF-8 bytes
+share the adapter's existing line/message cap, including repeated values and defaults.
+
+Identity/time remain explicit source data. Fixed envelope fields accept strings; custom dimensions
+and measures additionally accept JSON scalar text before normal schema/policy validation. Missing
+mapped project/tenant/event text stays empty for ordinary ingestion rejection. Unmapped source
+fields cannot set internal delivery identity or select a different project mapping. Invalid Unicode
+decoding produces a safe mapping error rather than an unstructured HTTP storage failure.
+
+NDJSON chooses its declaration using the already authenticated server key's pinned project and
+retains original source offsets. Kafka keeps its existing handoff/commit ownership. WAL records
+hold the mapped envelope, so replay never applies a later mapping to acknowledged records; an
+uncommitted Kafka replay can observe a new declaration after restart and requires operator review.
+Durable source identities, retry/deduplication, import jobs and live mapping changes need separate
+contracts. This package does not change persistent formats or backend defaults.
+
+## D1 import checkpoint ownership
+
+The caller supplies stable source/job/chunk identities and submits complete bounded decoded
+chunks. Buffering one chunk before admission permits hashing its exact original bytes before
+looking up a confirmed retry. It is opt-in and separately serialized; E2 streaming and ordinary
+track/beacon stay independent. Existing WAL I/O selection remains internal and unchanged.
+
+The manifest and WAL do not share a transaction. A synchronized processing marker precedes the
+import callback; a synchronized atomic replacement records its confirmed receipt afterwards.
+Unconfirmed markers recover as needs_reconciliation. This avoids treating a crash after a WAL
+append as permission to append the same source again. It does not provide automatic resume of
+an ambiguous prefix or general source deduplication. A metadata fault latches only the job service
+until restart, because a failed directory synchronization can have published a newer manifest
+than the in-memory snapshot. Recovery trusts only validated on-disk state.
+
+Manifests contain no source bodies/credentials. Size, history count, versions, checksums, identities
+and progress relations are validated before recovery; temporary replacements cannot manufacture
+a receipt. File/directory synchronization and exclusive ownership reuse the existing WAL platform
+boundary. A frozen ingestion fingerprint fences new chunks across mapping/schema/limit changes,
+while confirmed receipts remain accessible. No eviction/deletion policy is implied: terminal
+history consumes the configured job cap until a separately designed retention workflow exists.
+
+D1 published qualification also restores a checksummed processing-marker fixture while the engine
+is stopped, then verifies that actual Linux startup fences it from replay. This is a recovery
+fixture, not evidence of an abrupt-crash timing window. File-level fault tests separately inject
+prepare/final write, flush, rename and directory-sync failures around real manifest storage.
+
+Mutation review strengthened checks for exact chunk/source boundaries, callback-reader completion,
+native lease ownership independent of managed file sharing, lease flush and parent-directory
+synchronization, read-only manifest recovery, maximum padded manifests and stable mapped contract
+vectors. Endpoint metadata checks create their own host so startup mutation coverage belongs to
+the assertion that inspects it. A negative source length is already rejected by the nonnegative
+confirmed cursor and its upper source bound; the redundant explicit disjunct was removed without
+changing accepted states. Manifest serialization now uses a named 8,127-byte payload bound with
+ordinary bounded writer reservations, rather than unused expanded encoding scratch space. The
+65-byte checksum header brings the complete file bound to 8,192 bytes.
+
+## E4 bounded S3 source ownership
+
+S3 is an optional named source adapter around D1's existing checkpoint protocol. Operator-owned
+endpoint, bucket, key prefix and project declarations prevent a request from selecting a different
+resource or credential. A snapshot identity binds the configured resource, key, version, opaque
+ETag and length. It is a reproducible resource identifier, not an authorization token or a content
+checksum; structural input validation and project authorization remain independent checks.
+
+Exact S3 keys include literal percent signs, repeated slashes and dot segments. Strict UTF-8 byte
+encoding and raw URI construction preserve those bytes through signing and HTTP transport. SigV4
+uses sorted signed headers and a cleared pooled workspace. Independent signing vectors include
+short secrets and session tokens. Redirects, cookies, automatic decompression and proxy discovery
+are disabled so transport behavior cannot silently select a different representation or endpoint.
+
+One queue-free source operation owns a bounded pooled response buffer through conditional range
+validation and complete-record framing. D1 may make its existing second bounded copy before WAL
+admission. Each layer retains disposal ownership on faults, cancellation and rejection; buffers
+return cleared. Metadata failures cannot create a checkpoint. Once admission starts, D1 owns the
+intent/receipt ambiguity contract. A confirmed retry refetches the original stored chunk length,
+even after framing limits change, and D1 checks its byte hash before returning the old receipt.
+An unavailable old object cannot be reconstructed from metadata alone.
+
+Mutation review strengthened independently recomputed snapshot validation, exact EOF/range checks,
+response disposal, short-secret signing and control-body I/O diagnostics. UTF-8 encoding uses
+exception fallbacks without an unused BOM setting; URI construction delegates equivalent default
+port normalization to Uri. These simplifications remove irrelevant decisions without reducing
+source validation or excluding maintained code from the test scope.
+
+Published qualification must wait for ClickHouse on its network address. The pinned image first
+runs a localhost-only initialization server, which can answer a local table query before shutting
+down for the real server. A local readiness query could start the engine during that gap and leave
+startup schema reconciliation incomplete. The connector scripts now query the same network alias
+used by the engine; a delayed-initialization reproduction checks refusal during the temporary
+phase and success after network startup. No engine retry/readiness contract is changed by this
+fixture correction.
+
+## E5 CSV record and mapping ownership
+
+CSV framing tracks quotes across pipe segments and records the physical comma positions outside
+quoted fields. Decoding uses those validated boundaries directly; it does not run a second quote
+scanner or build an intermediate JSON row. One bounded pooled raw-record buffer and at most 255
+comma offsets are reused per request. The header's frozen ordinal index and current decoded cells
+provide a narrow value reader to the existing compiled mapping. Constrained struct readers share
+mapping, text-budget and payload construction rules without boxing or a per-row callback closure.
+
+CSV's logical-record budget includes quote syntax, BOM and ending separators; quoted newlines
+remain inside the record. The same import concurrency limiter is shared with NDJSON/job/S3 routes,
+while ordinary track/beacon retains its independent admission. CSV can be enabled without NDJSON.
+Headers validate every referenced column before telemetry admission, but a valid header consumes
+source bytes even when no data row follows. Data receipt positions count records, not lines.
+
+A mapping can name undeclared fields; normal dimension/measure sanitization still runs before WAL
+serialization. Explicit event identity/time and project policy remain shared requirements. CSV
+adds no persisted retry identity, so missing receipts remain ambiguous. Its multiline grammar
+cannot be substituted into S3's NDJSON LF framing or D1 raw chunk contract without a separate
+header/checkpoint design. No persisted format, mandatory dependency or backend default changes.
+
+Initial mutation review exposed missing independent assertions for byte-level BOM preservation,
+per-record parser state, declared-name boundaries, canceled-read progress, source/body ownership
+and serialized sanitization. Tests now compare the UTF-8 bytes of preserved BOM content and use a
+finite reader that rejects reads beyond completed input. Redundant preamble reset/fallthrough
+work was removed: every successfully framed first record has already resolved its preamble state.
+Field-boundary reuse also removes the duplicate scanner's redundant closing-quote bounds and its
+mutated nonprogress loops. Preliminary/failed qualification attempts remain distinct from final
+source evidence; no mutation threshold or maintained responsibility was reduced.
+
+## E6 HTTP resource identity and shared transport
+
+HTTP exports can place selection or credential material in their URL query and headers. Each
+source therefore owns a mandatory 32-byte secret identity key from deployment configuration.
+A domain-separated keyed digest binds canonical URL and sorted normalized headers; a second
+keyed digest binds that selection to the opaque ETag/length. Descriptors contain only the latter
+identifier and representation metadata. Structural validation and project authorization remain
+independent. Fixed-time identifier comparison does not turn SourceId into an authorization token.
+
+There is no new key file or hidden generation policy. Identical settings/key preserve identity
+across restart; resource/header/key rotation fences old snapshots. That deliberate fence covers
+credential and signed-URL rotation too, so transparent refresh remains outside this package.
+Normal D1 status remains available and an expired old representation cannot be reconstructed.
+Startup copies credentials/headers, clears owned binary keys on failure/disposal and returns
+serialized secret-bearing buffers cleared. The process configuration still owns immutable secret
+strings; deployments must protect their secret configuration as for existing credentials.
+
+S3 and HTTP reuse the concrete socket policy, exact bounded body reader, pooled chunk owner,
+NDJSON chunk boundary, authenticated JSON control reader and confirmed-chunk matching rule.
+Signing/version rules and resource selection remain provider-specific. No generic connector
+framework or mandatory dependency is introduced. The extra helpers do not affect ordinary
+track/beacon requests, and D1 manifest/WAL formats remain unchanged. Source-specific gates and
+existing global/import budgets bound concurrency and preserve normal ingestion availability.
+
+The configuration digest budget accounts for JSON escaping of both a maximal URL and aggregate
+header text; it is separate from downloaded chunk/control-body budgets. HTTP accepts canonical
+strong ETags including an empty quoted tag, while S3 retains its existing stricter validator rule.
+Inspection takes no caller body; all selection comes from the pinned named declaration. This
+prevents an ingestion caller from replacing the operator's endpoint or request credentials.
+
+The HTTP source identity buffer retains its JSON encoding reservation: a legal 1,024-character
+strong ETag containing escaped characters can exceed the writer's unreserved size hint despite
+fitting the final 8-KiB payload bound. The boundary test rejects removal of that reservation.
+EntityTagHeaderValue.TryParse already rejects the wildcard, so a duplicate wildcard comparison
+is unnecessary. Header normalization/order uses an independent two-header HMAC vector; key
+failure and truncated-response tests observe owned storage cleanup directly.
+
+HTTP header token validation inspects the declared spelling before using the normalized name.
+Invariant Unicode case folding maps the Kelvin sign to ASCII k; validating only normalized text
+would silently accept and rename a non-ASCII declaration. Original-token tests cover that case.
+
+## E7 GCS protocol foundation
+
+Google's XML interoperability path supports the existing AWS4 request-signature form with HMAC
+credentials and region auto. The concrete AwsV4RequestSigner now lives in Networking, accepts
+only request/credential/clock/pool values and has no feature dependency. S3 retains its existing
+wrapper and all byte-level signature tests. A separate Python-derived vector covers a Google
+object path, generation query and generation/metageneration preconditions. This is a protocol
+foundation, not a GCS adapter or live Google qualification. No credential discovery/token exchange
+or new executable dependency is added. The following adapter will enforce provider-specific
+metadata, stored encoding, generation selection and exact response ranges before D1 admission.
+
+The GCS adapter keeps generation and metageneration as Int64 internally and writes their public
+JSON fields as decimal strings. Input accepts both strings and integers; opaque descriptors must
+not be rounded by JavaScript clients. Its private identity MAC uses canonical typed numbers and
+excludes rotating HMAC access credentials. Root URI compilation probes IDN canonicalization so
+malformed Unicode hosts fail with the fixed startup diagnostic before any private key is decoded.
+The shared ObjectPathEncoding is the existing S3 encoder moved without algorithm changes; both
+S3 and GCS mutation scopes retain that responsibility. The existing ranged scopes all relocate
+with identical source fragments rather than silently dropping changed registration blocks.
+
+GCS structural validation is asserted independently of descriptor integrity: tests compute valid
+private MACs for invalid prefixes/generations/metadata and still require rejection. Catalogue
+shutdown checks every owned key and invalidates every compiled source, rather than only testing
+direct source disposal. The bounded 32-KiB static configuration writer does not need extra JSON
+encoding reservation; the maximal legal escaped configuration fits directly. The snapshot writer
+retains its separate reservation for worst-case escaped object names and ETags. Initial mutation
+survivors also drove inclusive secret/bucket alphabet and mixed numeric-domain component tests.
+
+## D2 import-job discovery
+
+The read-only list reuses the project-pinned server key and immutable manifest states rather than
+adding a second registry or cursor journal. The existing store lock yields a detached page,
+project filtering precedes keyset ordering, and only public status/receipt fields are copied.
+At most 4,096 existing states are inspected and at most 100 records returned; no external I/O,
+new queue, persistent version, provider call or ingestion admission belongs to discovery.
+GUID ordering is stable but random IDs are not creation timestamps, so pages explicitly expose a
+live view rather than a snapshot guarantee. Restarting discovery is how callers find later-created
+IDs below their prior cursor. Retention and ambiguous-admission resolution remain separate work.
+
+## Native io_uring WAL and concurrent encoding overhaul
+
+**One dedicated owner thread creates, drives and disposes the ring.** Linux kernels 6.1+ support
+`IORING_SETUP_SINGLE_ISSUER | IORING_SETUP_COOP_TASKRUN | IORING_SETUP_TASKRUN_FLAG | IORING_SETUP_DEFER_TASKRUN`
+only when a single OS thread performs every `io_uring_enter` call (falling back to flags `0` if an
+older kernel returns `-EINVAL`). `NativeWalFile` constructs `LiburingWalContext`, executes the
+startup preflight barrier, commits flush groups and destroys the ring on that single
+`nealytics-wal-io` thread.
+
+**Flush groups stage directly into a page-aligned registered native buffer.** `nea_wal_create`
+allocates `wal->buffer` on a 4096-byte boundary via `posix_memalign` and registers it with
+`io_uring_register_buffers` (`IORING_OP_WRITE_FIXED`, falling back to `io_uring_prep_write` when
+buffer registration is denied). `WriteAheadLogger` passes each flush group through `IBatchWalFile`,
+copying all segments contiguously into `nea_wal_staging_buffer` before calling `nea_wal_commit` in
+one P/Invoke instead of pinning and entering C per record. `NativeWalFile` drives completions
+through `ManualResetValueTaskSourceCore<byte>` and `Monitor` signaling with zero
+per-flush heap allocations.
+
+**Data commits rely on delayed allocation and flush with `IORING_FSYNC_DATASYNC`.** Empty flushes
+(startup preflight and truncation) use full `fsync` (`flags = 0`), while data commits link
+`IORING_FSYNC_DATASYNC` (`fdatasync`) so durable persistence skips redundant inode timestamp
+writes. `nea_wal_flush` intentionally avoids `fallocate(FALLOC_FL_KEEP_SIZE)` preallocation so
+sequential appends use normal filesystem delayed allocation—preserving `btrfs` inline `zstd`
+compression, inline `IOCB_NOWAIT` `WRITE_FIXED` submission without `-EAGAIN` `io-wq` fallback, and
+fast `btrfs` tree-log syncs while avoiding unwritten-to-written extent-split metadata commits on
+`btrfs`, `ext4`, and `xfs`.
+
+**JSON serialization scales across producers without a global lock.** `WriteAheadLogger` replaces
+its single serialization semaphore with bounded concurrent pools of `WalRecordBuffer` instances
+(returning buffers larger than 64 KiB directly to the array pool rather than retaining oversized
+arrays idle), allowing concurrent producers to encode payloads in parallel before reserving WAL
+admission capacity and publishing to the multi-writer bounded channel.
+
+**Ingestion key lookup avoids query parsing on header-authenticated requests.**
+`IngestValidation.ResolveProjectKey(HttpRequest)` checks `X-Project-Key` before inspecting
+`Request.QueryString` or `Request.Query`, and `TelemetryEngineOptions.IngestionRequestByteBudget`
+defaults to 64 MiB so all 64 default `MaxConcurrentIngestionRequests` permits are usable.
+
+## D3 source health and endpoint cleanup
+
+**Sticky severity ordering protects root-cause diagnostics during outage recovery flaps.**
+`KafkaSourceHealth` classifies native errors and assignment callbacks into `IssueSeverity` levels so
+higher-priority security and `assignment_lost` conditions are never masked by subsequent lower-priority
+transport or rebalance callbacks until an assignment or manual commit confirms progress, while steady
+`assigned` commits short-circuit via `Volatile.Read` without locking or reading the clock. All v3
+endpoints pass explicit `TelemetryAotContext.Default` metadata, `KafkaConnector` reuses a single-slot
+`TopicPartitionOffset[]` buffer, `KafkaRecordParser` validates trailing `'Z'` over UTF-8 JSON bytes via
+`JsonMarshal.GetRawUtf8Value`, and `SourceRecordMapping` pre-classifies fields into `SourceTargetKind`
+at `Compile()` time so per-record reads populate a stack struct without allocating a string dictionary.
+
+## D4 uncertain import-job reconciliation
+
+**Reconcile keeps disk manifests backward compatible while preventing re-entry of discarded chunks.**
+An interrupted chunk leaves `Status = "processing"`, `Receipt = null`, and `NextByteOffset ==
+ChunkOffset` on disk (`"needs_reconciliation"` in memory). Resolving with `"discard"` writes
+`Status = "ready"` with `Receipt = null` and `NextByteOffset == ChunkOffset` rather than deleting the
+manifest or synthesizing a dummy receipt, so restart recovery preserves `ready` state cleanly without
+raising false uncertainty, while keeping `ChunkId` intact so retrying the discarded `chunkId`
+deterministically returns `409 chunk_conflict` (checked before dereferencing `Receipt`) instead of
+re-admitting an ambiguous chunk. `"confirm"` advances `[ChunkOffset, ChunkOffset + ChunkBytes)` with
+caller-supplied `acceptedRecords` (or `0` when omitted), and `"abort"` seals the job as `"rejected"`
+with `"reconciliation_aborted"`. All three paths serialize through `ObjectImportControl.ReadAsync`,
+`TelemetryAotContext.Default.ImportJobReconcileRequest`, and the per-job non-blocking semaphore.
+
+## D5 terminal import-job retention
+
+**Explicit terminal deletion reclaims bounded history slots without silent eviction or WAL mutation.**
+`DELETE /api/v1/telemetry/import/jobs/{jobId:guid}` acquires the per-job non-blocking semaphore,
+verifies project ownership (`404 job_not_found`) and terminal status (`complete` or `rejected`; else
+`409 job_not_terminal`), unlinks the JSON manifest and synchronizes the `import-jobs` directory via
+`ImportJobJournal.Delete`, and removes the state entry from `ImportJobStore` under `_sync`. Missing
+or unlinking failures fault `ImportJobStore` (`503 job_storage_unavailable`) cleanly while healthy
+deletions leave WAL/ClickHouse telemetry intact and return `204 No Content`.
+
+## D6 operator-controlled Kafka poison offset fence
+
+**A paired, one-shot `Interlocked.CompareExchange` fence isolates single-offset poison skipping to
+parse/validation errors.** `KafkaPoisonFence.Create` validates that `PoisonSkipPartition` and
+`PoisonSkipOffset` are either both null (`Disabled`) or both non-negative (`offset < long.MaxValue`)
+eagerly inside `AddKafkaConnector` before the consumer opens. Inside `KafkaConnector.TryParseRecord`,
+only `InvalidDataException` raised by `KafkaRecordParser.Parse` matching the exact `(partition,
+offset)` consumes the single-use atomic flag so subsequent deliveries, other offsets/partitions,
+valid records, and WAL/ClickHouse persistence failures cannot be bypassed or swallowed.
+
+## D7 pre-deployment configuration validation CLI
+
+**Validating configuration before `WebApplication.CreateBuilder` keeps dry runs side-effect free.**
+`Program.cs` dispatches `--validate-config` directly into `ConfigurationValidationRunner.TryRun`
+before configuring Kestrel, DI hosted services, or OpenTelemetry loggers. `ConfigurationManager`
+mirrors host precedence (`appsettings.json`, optional `appsettings.{ASPNETCORE_ENVIRONMENT}.json`,
+environment variables, CLI args, plus `TelemetryEngine:SchemaFile` with env/CLI re-applied after the
+schema file) and instantiates only pure in-memory validators and option parsers, disposing
+`PartitionedRateLimiter`, `ClickHouseConnectionFactory`, `HttpSources`, and `GcsSources` cleanly so no
+WAL directory, `.lock` file, or network socket is created. `DescribeFailure` walks `InnerException`
+to translate `InvalidDataException -> FormatException -> JsonException` chains into a sanitized
+diagnostic without exposing secrets.
+
+## E9 durable checkpointed CSV import jobs
+
+**Persisting the parsed header array and scanning CSV quotes zero-allocation preserves durable resume.**
+NDJSON chunks resume cleanly at `\n`, whereas CSV chunks may contain `\n` inside quoted fields and a
+single header row at byte `0` that subsequent chunks must reuse without re-reading or stripping
+leading BOM bytes. `CsvFramer.Scan(ReadOnlySpan<byte>)` and `CsvChunkBoundary` validate non-final
+chunk endings with zero heap copies (`400 invalid_chunk_boundary` when ending mid-quote, while
+admitting framing errors so `CsvImporter` persists accepted prefixes). `ImportJobState` adds `Format`
+(`"ndjson"` default for backward manifest compatibility) and `CsvHeader` (validated via
+`TelemetryAotContext.Default.StringArray`), while `ImportJobContracts.FindCsv` hashes
+`"import-contract-csv-v1"` independently so `ImportJobCoordinator.AppendCoreAsync` enforces
+`409 format_conflict` and `409 contract_changed` without duplicating gate, lease, D4, or D5 logic.
+
+## E10 object-store CSV import framing
+
+S3, HTTP, and GCS sources now declare an optional `Format` (`"ndjson"` default or `"csv"`). Object-source compilation enforces `EnableNdjsonImport` for `"ndjson"` and `EnableCsvImport` plus a matching `CsvSourceMappings[projectId]` for `"csv"` without altering the top-level declaration exception contract. When `Format` is `"ndjson"`, configuration and snapshot identity digests remain byte-identical; non-`"ndjson"` formats fold into the identity digest so CSV and NDJSON checkpoints cannot collide. Range reads frame `"csv"` chunks through `CsvChunkBoundary.Length(..., offset == 0, _input.LineBytes, _input.Records)` so chunk `0` strips an optional UTF-8 BOM and persists the header column array via `ImportJobCoordinator.AppendCsvAsync`, while resumed chunks frame complete quoted records without BOM stripping (`allowBom: false`). Object endpoints resolve `NdjsonImporter` or `CsvImporter` dynamically from request services so CSV-only hosts (`EnableNdjsonImport = false`) require no NDJSON registration.
+
+## A9 per-tenant read quotas, ClickHouse scan budgets & result cache
+
+**Governance protects read isolation without retaining idle state or weakening write durability.**
+`TenantQueryGate` tracks active project and `(project, tenant)` leases in reference-counted maps that
+delete keys as soon as count reaches zero, preventing high-cardinality tenant traffic from leaking memory
+or starving other tenants (`429 query_concurrency_exceeded`, `Retry-After: 1`). Read-pool scan limits
+(`QueryMaxExecutionSeconds`, `QueryMaxRowsToRead`, `QueryMaxBytesToRead`, `read_overflow_mode = 'throw'`)
+run only inside `ClickHouseConnectionFactory`'s `Read` pool opener so ingestion writes, probes, and
+maintenance remain unconstrained; ClickHouse codes `158`, `307`, and `396` map to
+`422 query_budget_exceeded`. Opt-in `AnalyticsResultCache` hashes `project_id`, project invalidation epoch,
+`tenant_id`, `tenant_set`, narrowed `?tenant=`, read scopes, path, and canonical query parameters into a
+fixed 256-bit `CacheKey`, evicts by byte-budget LRU and TTL, and bypasses streaming payloads exceeding
+`QueryResultCacheMaxEntryBytes` without buffering unbounded memory.
+
+## D8 durable ingestion quarantine store & scoped replay
+
+**Quarantined poison records sit on a lease-locked, checksummed disk journal so malformed inputs never corrupt offsets or bypass validation on replay.** Both streaming `NdjsonRecordReader` and `CsvRecordReader` retain exact raw row wire bytes only when `?onError=quarantine` is active, reassembling multi-flush `PipeReader` line tails cleanly while always rejecting malformed CSV headers at row `0` fail-closed. `QuarantineJournal` frames entries with SHA-256 digests via atomic temp-write -> `fsync` -> `rename` -> `dirsync` and latches read/write/delete operations fail-closed on I/O errors (`503 quarantine_storage_unavailable`), while `KafkaConnector` honors D6 `PoisonSkipPartition`/`PoisonSkipOffset` before `QuarantineStore` and stops without committing offsets upon quarantine saturation (`QuarantineMaxRecords` / `QuarantineMaxPayloadBytes`). Replay re-runs the active project's compiled mappings, `IngestGate`, and sanitizers before deleting the manifest on `202 Accepted`.
+
+## D9 atomic live configuration reload
+
+**Live configuration updates separate safe runtime flexibility from startup-bound storage invariants via atomic snapshots and fail-closed ClickHouse DDL gates.** Configuring `TelemetryEngine:AdminReloadKey` enables `POST /api/v1/telemetry/admin/reload` and POSIX `SIGHUP` handling with constant-time SHA-256 key verification, strict key separation from `AllowedProjectKeys`/`IngestionKeys`, and `liveProjectScope` request-scoped dependency resolution so even single-project deployments can swap schemas without breaking root-resolved startup contracts when reload is disabled. `ReloadCompatibilityGuard` rejects topological or destructive column/rollup mutations with `409 restart_required`, whereas additive physical changes run `ClickHouseSchemaMigrator.ReconcileAsync` inside `JournaledTelemetryBatchWriter.ExecuteExclusiveAsync` (preventing torn `TelemetryDeliveryJournal` schema fingerprints while `ClickHouseBatchWriter` updates its `WriterSnapshot`). Only after storage succeeds do `ProjectCatalog` (`ConfigRevision++`), `ApiKeyValidator`, source mappings, and `AnalyticsResultCache.ClearAll()` publish atomically via `Volatile.Write`.

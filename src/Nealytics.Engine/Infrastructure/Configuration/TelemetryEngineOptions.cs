@@ -137,13 +137,14 @@ public sealed class TelemetryEngineOptions
     public int DatabaseBatchCommitSize { get; set; } = 10_000;
     public int ForceFlushIntervalSeconds { get; set; } = 3;
     public string AllowedProjectKeys { get; set; } = string.Empty;
+    public string AdminReloadKey { get; set; } = string.Empty;
     public string JwtSymmetricKey { get; set; } = string.Empty;
     public int MaxRequestBodyBytes { get; set; } = 1_048_576;
     public int BeaconWalBatchRecords { get; set; } = 64;
 
     public string IngestionExecutionPath { get; set; } = "managed";
     public int MaxConcurrentIngestionRequests { get; set; } = 64;
-    public long IngestionRequestByteBudget { get; set; } = 16_777_216;
+    public long IngestionRequestByteBudget { get; set; } = 67_108_864;
     public int MaxQueryLimit { get; set; } = 10_000;
     public int RateLimitPermitCount { get; set; } = 1_000;
     public int RateLimitWindowSeconds { get; set; } = 10;
@@ -194,4 +195,30 @@ public sealed class TelemetryEngineOptions
 
     public List<SavedReportOptions> SavedReports { get; set; } = [];
     public int MaxSavedReports { get; set; } = 128;
+    public KafkaConnectorOptions? Kafka { get; set; }
+
+    public bool EnableCsvImport { get; set; }
+    public Dictionary<string, SourceMappingOptions> CsvSourceMappings { get; set; } = [];
+    public bool EnableNdjsonImport { get; set; }
+    public Dictionary<string, SourceMappingOptions> NdjsonSourceMappings { get; set; } = [];
+    public int ImportMaxLineBytes { get; set; } = 65_536;
+    public int ImportMaxRecords { get; set; } = 1_000;
+    public int ImportMaxConcurrency { get; set; } = 2;
+    public bool EnableImportJobs { get; set; }
+    public int ImportJobMaxJobs { get; set; } = 256;
+    public List<GcsSourceOptions> GcsSources { get; set; } = [];
+    public List<HttpSourceOptions> HttpSources { get; set; } = [];
+    public List<S3SourceOptions> S3Sources { get; set; } = [];
+    public int MaxConcurrentQueriesPerProject { get; set; } = 64;
+    public int MaxConcurrentQueriesPerTenant { get; set; } = 32;
+    public int QueryMaxExecutionSeconds { get; set; }
+    public long QueryMaxRowsToRead { get; set; }
+    public long QueryMaxBytesToRead { get; set; }
+    public bool EnableQueryResultCache { get; set; }
+    public int QueryResultCacheMaxBytes { get; set; } = 67_108_864;
+    public int QueryResultCacheMaxEntryBytes { get; set; } = 262_144;
+    public int QueryResultCacheTtlSeconds { get; set; } = 15;
+    public bool EnableQuarantine { get; set; }
+    public int QuarantineMaxRecords { get; set; } = 512;
+    public int QuarantineMaxPayloadBytes { get; set; } = 16_384;
 }

@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Infrastructure.Configuration;
+using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Security;
 using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
@@ -22,12 +23,11 @@ public static class UpsertTenantAttributesEndpoint
             ApiKeyValidator keyValidator,
             TenantAttributeRegistry registry,
             ITenantAttributeWriter writer,
+            AnalyticsResultCache cache,
             IOptions<TelemetryEngineOptions> options,
             CancellationToken cancellationToken) =>
         {
-            string key = IngestValidation.ResolveProjectKey(
-                context.Request.Headers["X-Project-Key"].ToString(),
-                context.Request.Query["k"].ToString());
+            string key = IngestValidation.ResolveProjectKey(context.Request);
 
             if (key.Length == 0 || !keyValidator.TryResolve(key, out IngestionKeyPolicy? policy))
             {
@@ -65,6 +65,7 @@ public static class UpsertTenantAttributesEndpoint
             }
 
             await writer.WriteAsync(parsed.ProjectId, parsed.Rows, DateTime.UtcNow, cancellationToken);
+            cache.InvalidateProject(parsed.ProjectId);
 
             return Results.Ok(new TenantAttributesResponse { Tenants = parsed.TenantCount, Values = parsed.Rows.Count });
         })

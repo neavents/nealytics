@@ -16,7 +16,7 @@ def main():
         "Wal/PosixWalDirectoryOperations.cs",
         *["Wal/Native/" + name + ".cs" for name in (
             "LiburingWalContext", "NativeWalApi", "NativeWalException", "NativeWalFile",
-            "NativeWalHandle", "NativeWalPlatform", "NativeWalSignal",
+            "NativeWalHandle", "NativeWalPlatform",
         )],
     }
     lines, branches, observed = {}, {}, set()

@@ -19,7 +19,7 @@ public sealed class IngestionRequestAdmissionTests
         Assert.NotNull(limiter);
         TelemetryEngineOptions options = new();
         Assert.Equal(64, options.MaxConcurrentIngestionRequests);
-        Assert.Equal(16_777_216, options.IngestionRequestByteBudget);
+        Assert.Equal(67_108_864, options.IngestionRequestByteBudget);
         HttpContext context = Context(ClickHouseWorkload.Write);
         using RateLimitLease lease = limiter.AttemptAcquire(context);
         Assert.True(lease.IsAcquired);

@@ -5,13 +5,14 @@ using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Linq;
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nealytics.Engine.Infrastructure.Configuration;
 
 public sealed partial class ApiKeyValidator
 {
-    private readonly FrozenDictionary<string, IngestionKeyPolicy> _policies;
+    private FrozenDictionary<string, IngestionKeyPolicy> _policies;
 
     public ApiKeyValidator(IOptions<TelemetryEngineOptions> options, ILogger<ApiKeyValidator> logger)
     {
@@ -138,7 +139,7 @@ public sealed partial class ApiKeyValidator
             + "write any projectId, which is the default.")]
     private static partial void LogProjectPinning(ILogger logger, int pinnedCount, int keyCount);
 
-    public bool IsValid(string? key) => key is not null && _policies.ContainsKey(key);
+    public bool IsValid(string? key) => key is not null && Volatile.Read(ref _policies).ContainsKey(key);
 
     public bool TryResolve(string? key, [NotNullWhen(true)] out IngestionKeyPolicy? policy)
     {
@@ -148,16 +149,22 @@ public sealed partial class ApiKeyValidator
             return false;
         }
 
-        return _policies.TryGetValue(key, out policy);
+        return Volatile.Read(ref _policies).TryGetValue(key, out policy);
     }
 
     public bool IsServerKey(string key) =>
-        _policies.TryGetValue(key, out IngestionKeyPolicy? policy) && policy.IsServer;
+        Volatile.Read(ref _policies).TryGetValue(key, out IngestionKeyPolicy? policy) && policy.IsServer;
 
     public bool MayWriteProject(string key, string projectId) =>
-        !_policies.TryGetValue(key, out IngestionKeyPolicy? policy)
+        !Volatile.Read(ref _policies).TryGetValue(key, out IngestionKeyPolicy? policy)
         || MayWriteProject(policy, projectId);
 
     public static bool MayWriteProject(IngestionKeyPolicy policy, string projectId) =>
         policy.PermitsProject(projectId);
+
+    internal void ReplaceFrom(ApiKeyValidator next)
+    {
+        ArgumentNullException.ThrowIfNull(next);
+        Volatile.Write(ref _policies, Volatile.Read(ref next._policies));
+    }
 }

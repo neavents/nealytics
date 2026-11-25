@@ -166,4 +166,33 @@ public class IngestValidationTests
         IngestValidation.IsValidPayload(Payload(projectId: "")).Should().BeFalse();
         IngestValidation.IsValidPayload(null).Should().BeFalse();
     }
+
+    [Fact]
+    public void ResolveProjectKeyPrefersHeaderWithoutParsingQueryAndFallsBackToQuery()
+    {
+        var withHeader = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        withHeader.Request.Headers["X-Project-Key"] = "header-key";
+        withHeader.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?k=query-key");
+        IngestValidation.ResolveProjectKey(withHeader.Request).Should().Be("header-key");
+
+        var withQueryOnly = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        withQueryOnly.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?k=query-key");
+        IngestValidation.ResolveProjectKey(withQueryOnly.Request).Should().Be("query-key");
+
+        var empty = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        IngestValidation.ResolveProjectKey(empty.Request).Should().BeEmpty();
+
+        var emptyHeaderWithQuery = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        emptyHeaderWithQuery.Request.Headers["X-Project-Key"] = "";
+        emptyHeaderWithQuery.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?k=query-key");
+        IngestValidation.ResolveProjectKey(emptyHeaderWithQuery.Request).Should().Be("query-key");
+
+        var emptyQuery = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        emptyQuery.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString("?k=");
+        IngestValidation.ResolveProjectKey(emptyQuery.Request).Should().BeEmpty();
+
+        IngestValidation.ResolveProjectKey("header-key", "query-key").Should().Be("header-key");
+        IngestValidation.ResolveProjectKey("", "query-key").Should().Be("query-key");
+        IngestValidation.ResolveProjectKey(null, null).Should().BeEmpty();
+    }
 }

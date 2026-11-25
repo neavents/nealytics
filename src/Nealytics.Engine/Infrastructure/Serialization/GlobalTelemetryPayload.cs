@@ -18,6 +18,7 @@ using Nealytics.Engine.Features.GetFunnel;
 using Nealytics.Engine.Features.GetRetention;
 using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Features.GetSchema;
+using Nealytics.Engine.Features.ReloadConfiguration;
 using Nealytics.Engine.Features.ValidateTelemetry;
 
 public sealed class GlobalTelemetryPayload
@@ -61,6 +62,28 @@ public sealed class GlobalTelemetryPayload
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
     PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(GlobalTelemetryPayload))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.KafkaIngestion.KafkaSourceHealthResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.ImportNdjson.NdjsonImportResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobState))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobPage))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobError))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.ImportJobs.ImportJobReconcileRequest))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.ValidateConfiguration.ConfigurationValidationResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantineEntry))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantineItemResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantineDetailResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantinePageResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantineReplayResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.Quarantine.QuarantineErrorResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.GcsImport.GcsObjectRequest))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.GcsImport.GcsObjectSnapshot))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.HttpImport.HttpObjectSnapshot))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.ImportCsv.CsvImportResponse))]
+[JsonSerializable(typeof(string[]))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.S3Import.S3ObjectRequest))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.S3Import.S3ObjectSnapshot))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.SourceMappingOptions))]
 [JsonSerializable(typeof(TelemetryDeliveryUnit))]
 [JsonSerializable(typeof(List<GlobalTelemetryPayload>))]
 [JsonSerializable(typeof(Dictionary<string, string>))]
@@ -119,6 +142,8 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(List<TenantAttributesEntry>))]
 [JsonSerializable(typeof(Dictionary<string, string?>))]
 [JsonSerializable(typeof(TenantAttributesResponse))]
+[JsonSerializable(typeof(ReloadConfigurationResponse))]
+[JsonSerializable(typeof(ReloadErrorResponse))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }

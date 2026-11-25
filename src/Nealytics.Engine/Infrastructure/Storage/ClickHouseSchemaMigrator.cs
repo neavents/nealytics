@@ -222,7 +222,7 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
         }
     }
 
-    private async Task ReconcileAsync(CancellationToken cancellationToken)
+    internal async Task ReconcileAsync(CancellationToken cancellationToken)
     {
         await using PooledClickHouseConnection pooled =
             await _connectionFactory.AcquireAsync(ClickHouseWorkload.Maintenance, cancellationToken).ConfigureAwait(false);
