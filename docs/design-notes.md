@@ -725,3 +725,17 @@ endpoints pass explicit `TelemetryAotContext.Default` metadata, `KafkaConnector`
 `TopicPartitionOffset[]` buffer, `KafkaRecordParser` validates trailing `'Z'` over UTF-8 JSON bytes via
 `JsonMarshal.GetRawUtf8Value`, and `SourceRecordMapping` pre-classifies fields into `SourceTargetKind`
 at `Compile()` time so per-record reads populate a stack struct without allocating a string dictionary.
+
+## D4 uncertain import-job reconciliation
+
+**Reconcile keeps disk manifests backward compatible while preventing re-entry of discarded chunks.**
+An interrupted chunk leaves `Status = "processing"`, `Receipt = null`, and `NextByteOffset ==
+ChunkOffset` on disk (`"needs_reconciliation"` in memory). Resolving with `"discard"` writes
+`Status = "ready"` with `Receipt = null` and `NextByteOffset == ChunkOffset` rather than deleting the
+manifest or synthesizing a dummy receipt, so restart recovery preserves `ready` state cleanly without
+raising false uncertainty, while keeping `ChunkId` intact so retrying the discarded `chunkId`
+deterministically returns `409 chunk_conflict` (checked before dereferencing `Receipt`) instead of
+re-admitting an ambiguous chunk. `"confirm"` advances `[ChunkOffset, ChunkOffset + ChunkBytes)` with
+caller-supplied `acceptedRecords` (or `0` when omitted), and `"abort"` seals the job as `"rejected"`
+with `"reconciliation_aborted"`. All three paths serialize through `ObjectImportControl.ReadAsync`,
+`TelemetryAotContext.Default.ImportJobReconcileRequest`, and the per-job non-blocking semaphore.

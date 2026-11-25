@@ -69,6 +69,14 @@ public sealed record ImportJobState(
             }
             return;
         }
+        if (Status == "ready" && Receipt is null)
+        {
+            if (NextByteOffset != ChunkOffset)
+            {
+                throw new InvalidDataException("Import job receipt does not match its committed progress.");
+            }
+            return;
+        }
         if (Receipt is null
             || Receipt.AcceptedRecords is < 0 or > 10_000
             || Receipt.NextByteOffset < 0

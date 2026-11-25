@@ -2,12 +2,15 @@ namespace Nealytics.Engine.Features.ImportJobs;
 
 using System;
 using System.IO;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Features.IngestTelemetry;
+using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Security;
 using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
@@ -25,6 +28,9 @@ public static class ImportJobsEndpoint
             .WithMetadata(new ClickHouseWorkloadMetadata(ClickHouseWorkload.Write))
             .Produces<ImportJobResponse>(StatusCodes.Status202Accepted)
             .RequireRateLimiting("ndjson-import");
+        endpoints.MapPost("/api/v1/telemetry/import/jobs/{jobId:guid}/reconcile", ReconcileAsync)
+            .WithName("ReconcileImportJob")
+            .Produces<ImportJobResponse>();
     }
 
     private static IResult List(HttpContext context, ApiKeyValidator keys, ImportJobStore jobs)
@@ -104,6 +110,38 @@ public static class ImportJobsEndpoint
         catch (IOException)
         {
             return Result(ImportJobResult.Reject(503, "job_storage_unavailable"));
+        }
+    }
+
+    private static async Task<IResult> ReconcileAsync(Guid jobId, HttpContext context, ApiKeyValidator keys,
+        ImportJobCoordinator jobs, IOptions<TelemetryEngineOptions> options)
+    {
+        IResult? rejected = Authenticate(context, keys, out IngestionKeyPolicy? policy);
+        if (rejected is not null)
+        {
+            return rejected;
+        }
+        try
+        {
+            ImportJobReconcileRequest? request = await ObjectImportControl.ReadAsync(
+                context, options.Value.MaxRequestBodyBytes, TelemetryAotContext.Default.ImportJobReconcileRequest);
+            return Result(jobs.Reconcile(jobId, policy!.PinnedProject!, request));
+        }
+        catch (ObjectControlException exception)
+        {
+            return Error(exception.StatusCode, exception.Error);
+        }
+        catch (JsonException)
+        {
+            return Error(400, "invalid_job_reconcile_request");
+        }
+        catch (BadHttpRequestException exception) when (exception.StatusCode == 413)
+        {
+            return Error(413, "control_body_too_large");
+        }
+        catch (IOException)
+        {
+            return Error(503, "job_storage_unavailable");
         }
     }
 

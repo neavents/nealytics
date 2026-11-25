@@ -13,9 +13,11 @@ public sealed class ImportJobStateTests
     {
         var pending = ImportJobTestSupport.Pending();
         var ready = ImportJobTestSupport.Ready();
+        var discarded = ready with { NextByteOffset = 0, AcceptedRecords = 0, Receipt = null };
         var complete = ready with { SourceBytes = 3, Status = "complete" };
         var rejected = ready with { Status = "rejected", Receipt = new(1, 3, "invalid_json") };
-        foreach (var state in new[] { pending, ready, complete, rejected })
+        Assert.Null(discarded.ConfirmedChunkBytes("p", discarded.ChunkId, discarded.SourceId, discarded.SourceBytes, 0));
+        foreach (var state in new[] { pending, ready, discarded, complete, rejected })
         {
             state.Validate();
             byte[] json = JsonSerializer.SerializeToUtf8Bytes(state, TelemetryAotContext.Default.ImportJobState);
@@ -49,6 +51,8 @@ public sealed class ImportJobStateTests
         foreach (var value in new[]
         {
             state with { Receipt = null }, state with { Receipt = new(-1, 3, null) },
+            ImportJobTestSupport.Pending() with { Status = "complete" },
+            ImportJobTestSupport.Pending() with { Status = "rejected" },
             state with { Receipt = new(10_001, 3, null) }, state with { Receipt = new(1, -1, null) },
             state with { Receipt = new(1, 4, null) }, state with { Receipt = new(4, 3, null), AcceptedRecords = 4, NextByteOffset = 4 },
             state with { AcceptedRecords = 0 }, state with { NextByteOffset = 4 },

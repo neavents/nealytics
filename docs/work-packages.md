@@ -290,3 +290,18 @@ across five Stryker suites (`kafka`, `mapping`, `jobs`, `directory`, `http-impor
 [Kafka guide](kafka-connector.md). Source repair, additional declarations, active lag probes,
 live Google-service GCS checks, `linux-arm64` host runs, remote CI, and `archy` CLI checks remain
 separate, unrun, or unavailable; benchmarks remain stopped and main untouched.
+
+## D4: explicit uncertain import-job reconciliation
+
+[Explicit reconciliation](packages/d4-import-job-reconciliation.md) is locally qualified on
+`feat/developer-operator-tools-d4-import-job-reconciliation`. Project-pinned server keys can
+resolve `needs_reconciliation` jobs via `POST /api/v1/telemetry/import/jobs/{jobId:guid}/reconcile`
+using `"discard"`, `"confirm"`, or `"abort"`, preserving tenant isolation, AOT JSON bounds, and
+atomic manifest commits without changing disk manifest format or running background probes.
+Local Linux `x86_64` verification passes `24` native checks, `4,228` unit checks, `100.00%` line
+and branch Cobertura coverage across all 5 changed D4 files (`19,626/27,001` L, `6,592/8,554` B
+whole-engine Native+Unit), `100.00%` across `stryker-config.jobs.json` (`599/599`) and
+`stryker-config.http-import.json` (`499/499`), and `5/5` real ClickHouse `ImportJobIntegrationTests`.
+See the [D4 ledger](packages/d4-import-job-reconciliation-verification.md) and
+[import jobs guide](import-jobs.md). Terminal retention/deletion (`D5`), Kafka poison offset
+recovery (`D6`), and config validation (`D7`) remain separate bounded packages.
