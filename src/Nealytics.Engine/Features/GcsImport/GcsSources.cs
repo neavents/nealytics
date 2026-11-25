@@ -27,7 +27,8 @@ internal sealed class GcsSources : IDisposable
     {
         if (options.GcsSources is null
             || options.GcsSources.Count > 32
-            || (options.GcsSources.Count != 0 && (!options.EnableNdjsonImport || !options.EnableImportJobs)))
+            || (options.GcsSources.Count != 0
+                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport))))
         {
             throw new InvalidOperationException("GCS accepts at most 32 sources and requires NDJSON import jobs.");
         }
@@ -37,7 +38,7 @@ internal sealed class GcsSources : IDisposable
         {
             foreach (GcsSourceOptions declaration in options.GcsSources)
             {
-                GcsSource compiled = CompileSource(declaration, sources, projects, decodeKey);
+                GcsSource compiled = CompileSource(declaration, sources, projects, options, decodeKey);
                 sources.Add(compiled.Name, compiled);
             }
             _sources = sources.ToFrozenDictionary(StringComparer.Ordinal);
@@ -69,12 +70,14 @@ internal sealed class GcsSources : IDisposable
         GcsSourceOptions? declaration,
         Dictionary<string, GcsSource> existing,
         ProjectCatalog projects,
+        TelemetryEngineOptions options,
         Func<string?, byte[]> decodeKey)
     {
         if (declaration is null
             || !IsValidIdentifierToken(declaration.Name, 64)
             || existing.ContainsKey(declaration.Name)
-            || !IsValidProjectId(declaration.ProjectId, projects))
+            || !IsValidProjectId(declaration.ProjectId, projects)
+            || !IsSupportedFormat(declaration.Format, declaration.ProjectId, options))
         {
             throw InvalidDeclaration();
         }
@@ -93,6 +96,10 @@ internal sealed class GcsSources : IDisposable
 
         return new GcsSource(declaration, endpoint, decodeKey(declaration.IdentityKey));
     }
+
+    private static bool IsSupportedFormat(string? format, string projectId, TelemetryEngineOptions options) =>
+        (format == "ndjson" && options.EnableNdjsonImport)
+        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId));
 
     private static bool IsValidProjectId(string? projectId, ProjectCatalog projects) =>
         !string.IsNullOrWhiteSpace(projectId)

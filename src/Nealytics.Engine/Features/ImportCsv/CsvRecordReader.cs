@@ -19,11 +19,11 @@ internal static class CsvRecordReader
 
     public static async IAsyncEnumerable<CsvRecord> ReadAsync(
         PipeReader reader, int recordLimit, [EnumeratorCancellation] CancellationToken cancellationToken,
-        ArrayPool<byte>? pool = null)
+        ArrayPool<byte>? pool = null, bool allowBom = true)
     {
         using WalRecordBuffer record = new(recordLimit, pool);
-        CsvFramer framer = new(recordLimit);
-        bool first = true;
+        CsvFramer framer = new(recordLimit, allowBom);
+        bool first = allowBom;
         try
         {
             while (true)

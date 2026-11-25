@@ -7,7 +7,9 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using Nealytics.Engine.Features.ImportCsv;
 using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Infrastructure.Configuration;
@@ -77,17 +79,28 @@ public static class ImportJobsEndpoint
     }
 
     private static async Task<IResult> AppendAsync(Guid jobId, Guid chunkId, HttpContext context,
-        ApiKeyValidator keys, ImportJobCoordinator jobs, NdjsonImporter importer, IngestionRequestReader reader,
-        ImportJobLimits limits)
+        ApiKeyValidator keys, ImportJobCoordinator jobs, IngestionRequestReader reader,
+        ImportJobLimits limits, ImportJobContracts contracts)
     {
         IResult? rejected = Authenticate(context, keys, out IngestionKeyPolicy? policy);
         if (rejected is not null)
         {
             return rejected;
         }
-        if (!ImportNdjsonEndpoint.AcceptsContentType(context.Request.ContentType))
+        NdjsonImporter? ndjsonImporter = context.RequestServices.GetService<NdjsonImporter>();
+        CsvImporter? csvImporter = context.RequestServices.GetService<CsvImporter>();
+        bool isNdjson = ndjsonImporter is not null && ImportNdjsonEndpoint.AcceptsContentType(context.Request.ContentType);
+        bool isCsv = !isNdjson && csvImporter is not null && ImportCsvEndpoint.AcceptsContentType(context.Request.ContentType);
+        if (!isNdjson && !isCsv)
         {
             return Result(ImportJobResult.Reject(415, "unsupported_content_type"));
+        }
+        CsvProjectMapping? mapping = isCsv
+            ? context.RequestServices.GetRequiredService<CsvSourceMappings>().Find(policy!.PinnedProject!)
+            : null;
+        if (isCsv && mapping is null)
+        {
+            return Result(ImportJobResult.Reject(404, "csv_mapping_not_found"));
         }
         ImportJobRequest? request = ImportJobRequest.Parse(jobId, chunkId, context.Request);
         if (request is null)
@@ -102,8 +115,15 @@ public static class ImportJobsEndpoint
         try
         {
             DateTime receivedAt = DateTime.UtcNow;
-            ImportJobResult result = await jobs.AppendAsync(request, policy!.PinnedProject!, reader.Open(context),
-                source => importer.IngestAsync(source, policy, receivedAt, context.RequestAborted), context.RequestAborted);
+            ImportJobResult result = isNdjson
+                ? await jobs.AppendAsync(request, policy!.PinnedProject!, reader.Open(context),
+                    source => ndjsonImporter!.IngestAsync(source, policy, receivedAt, context.RequestAborted),
+                    context.RequestAborted)
+                : await jobs.AppendCsvAsync(request, policy!.PinnedProject!, contracts.FindCsv(policy.PinnedProject!)!,
+                    context.RequestServices.GetRequiredService<NdjsonImportLimits>().LineBytes, reader.Open(context),
+                    (source, header) => csvImporter!.IngestChunkAsync(
+                        source, mapping!, policy, header, receivedAt, context.RequestAborted),
+                    context.RequestAborted);
             return Result(result);
         }
         catch (BadHttpRequestException exception) when (exception.StatusCode == 413)

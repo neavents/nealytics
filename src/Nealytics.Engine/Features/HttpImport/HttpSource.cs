@@ -15,7 +15,7 @@ internal sealed class HttpSource : IDisposable
     private bool _disposed;
 
     public HttpSource(string name, string projectId, Uri url, FrozenDictionary<string, string> headers,
-        byte[] ownedKey, long maxObjectBytes, TimeSpan timeout)
+        byte[] ownedKey, long maxObjectBytes, TimeSpan timeout, string format = "ndjson")
     {
         Name = name;
         ProjectId = projectId;
@@ -23,6 +23,7 @@ internal sealed class HttpSource : IDisposable
         Headers = headers;
         MaxObjectBytes = maxObjectBytes;
         Timeout = timeout;
+        Format = format;
         _key = ownedKey;
         try
         {
@@ -40,6 +41,10 @@ internal sealed class HttpSource : IDisposable
                     writer.WriteString(header.Key, header.Value);
                 }
                 writer.WriteEndObject();
+                if (format != "ndjson")
+                {
+                    writer.WriteStringValue(format);
+                }
                 writer.WriteEndArray();
             }
             _configuration = Digest(buffer.WrittenMemory.Span);
@@ -57,6 +62,7 @@ internal sealed class HttpSource : IDisposable
     public FrozenDictionary<string, string> Headers { get; }
     public long MaxObjectBytes { get; }
     public TimeSpan Timeout { get; }
+    public string Format { get; }
 
     public string Identity(string tag, long bytes)
     {

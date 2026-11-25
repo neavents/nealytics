@@ -1,9 +1,10 @@
 namespace Nealytics.Engine.Features.ImportCsv;
 
+using System;
 using System.Buffers;
 using System.Collections.Generic;
 
-internal sealed class CsvFramer(int limit)
+internal sealed class CsvFramer(int limit, bool allowBom = true)
 {
     private enum State
     {
@@ -18,7 +19,7 @@ internal sealed class CsvFramer(int limit)
     internal const int MaxColumns = 256;
     private readonly List<int> _commas = [];
     private State _state;
-    private int _preamble;
+    private int _preamble = allowBom ? 0 : -1;
     private int _bytes;
 
     public IReadOnlyList<int> Commas => _commas;
@@ -45,6 +46,28 @@ internal sealed class CsvFramer(int limit)
             }
         }
         return reader.Consumed;
+    }
+
+    public int Scan(ReadOnlySpan<byte> buffer)
+    {
+        int index = 0;
+        while (index < buffer.Length)
+        {
+            if (++_bytes > limit)
+            {
+                Error = "record_too_large";
+            }
+            else
+            {
+                Advance(buffer[index]);
+            }
+            index++;
+            if (Complete || Error is not null)
+            {
+                break;
+            }
+        }
+        return index;
     }
 
     public void Reset()

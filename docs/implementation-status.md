@@ -1,5 +1,35 @@
 # Implementation evidence
 
+A9 per-tenant read quotas, ClickHouse read-pool scan budgets, and tenant-isolated result caching are
+locally qualified on Linux `x86_64` on `feat/correctness-and-safety-a9-query-quotas-and-cache`:
+Release `-warnaserror` build passes cleanly, `24` native checks pass, `4,296` unit checks pass
+(`100.00%` line & branch Cobertura coverage on `TenantQueryGate.cs`, `AnalyticsResultCache.cs`,
+`AnalyticsQueryGovernanceMiddleware.cs`, `ClickHouseQueryBudgetFault.cs`, `TelemetryEngineOptions.cs`,
+and `ConfigurationValidationRunner.cs`), and `99/99` real ClickHouse `25.3` integration checks
+(`QueryGovernanceIntegrationTests`, `ClickHouseWorkloadCapacityTests`, `NamedMetricIntegrationTests`)
+pass. See [A9 ledger](packages/a9-query-quotas-and-cache-verification.md) and
+[5-wave roadmap](v3-gap-closure-plan.md). Stryker runs are batched at Wave 1 completion; benchmarks
+remain stopped and `main` untouched.
+
+E10 object-store CSV import framing (`Format: "csv"` across S3, HTTP, and GCS sources) is locally
+qualified on Linux `x86_64` on `feat/integrations-e10-object-csv-import`: Release `-warnaserror`
+build passes cleanly, `24` native checks pass, `4,281` unit checks pass, `100.00%` line Cobertura
+coverage across all 18 changed files (`100.00%` branches on all E10 logic; `20,162/27,650` L,
+`6,865/8,828` B whole-engine Unit), and `28/28` real ClickHouse `25.3` + MinIO S3 + HTTP + GCS
+integration checks pass (including CSV-only hosts across restart). See
+[E10 ledger](packages/e10-object-csv-import-verification.md) and
+[work packages](work-packages.md). Stryker is deferred per owner instruction; `linux-arm64`, remote
+CI, live Google-service GCS, and `archy` CLI remain unrun/unavailable; measurements remain stopped
+and `main` untouched.
+
+E9 durable checkpointed CSV import jobs (`Content-Type: text/csv` on `/api/v1/telemetry/import/jobs`)
+are locally qualified on Linux `x86_64` on `feat/integrations-e9-csv-import-jobs`: `24` native checks,
+`4,275` unit checks, `100.00%` line/branch Cobertura coverage across all 11 changed maintained files
+(`20,151/27,551` L, `6,811/8,774` B whole-engine Native+Unit), and `8/8` real ClickHouse
+`ImportJobIntegrationTests` pass. See [E9 ledger](packages/e9-csv-import-jobs-verification.md) and
+[import jobs guide](import-jobs.md). Stryker is deferred per owner instruction; `linux-arm64`, remote
+CI, and `archy` CLI remain unrun/unavailable; measurements remain stopped and `main` untouched.
+
 D7 pre-deployment configuration validation (`--validate-config`) is locally qualified on Linux
 `x86_64` on `feat/developer-operator-tools-d7-config-validation-cli`: `24` native checks, `4,266`
 unit checks, and `100.00%` line/branch Cobertura coverage on `ConfigurationValidationResponse.cs`,

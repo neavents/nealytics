@@ -73,6 +73,7 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(Nealytics.Engine.Features.GcsImport.GcsObjectSnapshot))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.HttpImport.HttpObjectSnapshot))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.ImportCsv.CsvImportResponse))]
+[JsonSerializable(typeof(string[]))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.S3Import.S3ObjectRequest))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.S3Import.S3ObjectSnapshot))]
 [JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.SourceMappingOptions))]

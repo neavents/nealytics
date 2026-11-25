@@ -13,31 +13,44 @@ using Nealytics.Engine.Infrastructure.Serialization;
 internal sealed class ImportJobContracts
 {
     private readonly Dictionary<string, string> _projects = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _csvProjects = new(StringComparer.Ordinal);
     private readonly string _default;
 
     public ImportJobContracts(TelemetryEngineOptions options, ProjectCatalog projects, ImportJobLimits limits)
     {
-        _default = Fingerprint(projects.Default, null, options, limits);
+        _default = Fingerprint("import-contract-v1", projects.Default, null, options, limits);
         foreach (ProjectContext project in projects.Declared)
         {
-            _projects.Add(project.ProjectId!, Fingerprint(project, null, options, limits));
+            _projects.Add(project.ProjectId!, Fingerprint("import-contract-v1", project, null, options, limits));
         }
         foreach (KeyValuePair<string, SourceMappingOptions> mapping in options.NdjsonSourceMappings)
         {
-            _projects[mapping.Key] = Fingerprint(projects.Resolve(mapping.Key)!, mapping.Value, options, limits);
+            _projects[mapping.Key] = Fingerprint(
+                "import-contract-v1", projects.Resolve(mapping.Key)!, mapping.Value, options, limits);
+        }
+        foreach (KeyValuePair<string, SourceMappingOptions> mapping in options.CsvSourceMappings)
+        {
+            ProjectContext? resolved = projects.Resolve(mapping.Key);
+            if (resolved is not null)
+            {
+                _csvProjects[mapping.Key] = Fingerprint(
+                    "import-contract-csv-v1", resolved, mapping.Value, options, limits);
+            }
         }
     }
 
     public string Find(string project) => _projects.GetValueOrDefault(project, _default);
 
-    private static string Fingerprint(ProjectContext project, SourceMappingOptions? mapping,
+    public string? FindCsv(string project) => _csvProjects.GetValueOrDefault(project);
+
+    private static string Fingerprint(string kind, ProjectContext project, SourceMappingOptions? mapping,
         TelemetryEngineOptions options, ImportJobLimits limits)
     {
         ArrayBufferWriter<byte> buffer = new();
         using (Utf8JsonWriter writer = new(buffer))
         {
             writer.WriteStartArray();
-            writer.WriteStringValue("import-contract-v1");
+            writer.WriteStringValue(kind);
             writer.WriteStringValue(TelemetryDeliverySchema.Fingerprint(new(project.Dimensions, project.Measures)));
             writer.WriteStringValue(options.ServerEventTypes);
             writer.WriteStringValue(options.AliasEventType);

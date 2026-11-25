@@ -27,8 +27,24 @@ internal sealed class HttpImportCoordinator(
         }
     }
 
-    public async Task<ImportJobResult> AppendAsync(HttpSource source, HttpObjectSnapshot snapshot, Guid jobId,
-        Guid chunkId, long offset, Func<PipeReader, Task<NdjsonImportResponse>> ingest, CancellationToken cancellationToken)
+    public Task<ImportJobResult> AppendAsync(HttpSource source, HttpObjectSnapshot snapshot, Guid jobId,
+        Guid chunkId, long offset, Func<PipeReader, Task<NdjsonImportResponse>> ingest, CancellationToken cancellationToken) =>
+        AppendCoreAsync(source, snapshot, jobId, chunkId, offset,
+            (request, reader) => jobs.AppendAsync(request, source.ProjectId, reader, ingest, cancellationToken),
+            cancellationToken);
+
+    public Task<ImportJobResult> AppendCsvAsync(HttpSource source, HttpObjectSnapshot snapshot, Guid jobId,
+        Guid chunkId, long offset, string contract, int recordLimit,
+        Func<PipeReader, string?, Task<(NdjsonImportResponse Receipt, string? CsvHeader)>> ingest,
+        CancellationToken cancellationToken) =>
+        AppendCoreAsync(source, snapshot, jobId, chunkId, offset,
+            (request, reader) => jobs.AppendCsvAsync(
+                request, source.ProjectId, contract, recordLimit, reader, ingest, cancellationToken),
+            cancellationToken);
+
+    private async Task<ImportJobResult> AppendCoreAsync(HttpSource source, HttpObjectSnapshot snapshot, Guid jobId,
+        Guid chunkId, long offset, Func<ImportJobRequest, PipeReader, Task<ImportJobResult>> append,
+        CancellationToken cancellationToken)
     {
         if (jobId == Guid.Empty || chunkId == Guid.Empty || !snapshot.IsValid(source)
             || offset < 0 || offset > snapshot.Bytes)
@@ -46,8 +62,9 @@ internal sealed class HttpImportCoordinator(
                 return ImportJobResult.Reject(409, "contract_changed");
             }
             using ObjectSourceChunk chunk = await client.ReadChunkAsync(source, snapshot, offset, exactLength, cancellationToken);
-            return await jobs.AppendAsync(new(jobId, chunkId, snapshot.SourceId, snapshot.Bytes, offset),
-                source.ProjectId, PipeReader.Create(new ReadOnlySequence<byte>(chunk.Bytes)), ingest, cancellationToken);
+            return await append(
+                new(jobId, chunkId, snapshot.SourceId, snapshot.Bytes, offset),
+                PipeReader.Create(new ReadOnlySequence<byte>(chunk.Bytes)));
         }
         finally
         {

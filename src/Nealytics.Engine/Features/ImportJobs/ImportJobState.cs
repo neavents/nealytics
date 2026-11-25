@@ -1,8 +1,11 @@
 namespace Nealytics.Engine.Features.ImportJobs;
 
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Text.Json;
 using Nealytics.Engine.Features.ImportNdjson;
+using Nealytics.Engine.Infrastructure.Serialization;
 
 public sealed record ImportJobState(
     int Version, Guid Id, string ProjectId, string SourceId, long SourceBytes, string Contract,
@@ -16,11 +19,65 @@ public sealed record ImportJobState(
         ProjectId == project && ChunkId == chunkId && Receipt is not null && SourceId == sourceId
         && SourceBytes == sourceBytes && ChunkOffset == offset ? ChunkBytes : null;
 
+    public string Format { get; init; } = "ndjson";
+
+    public string? CsvHeader { get; init; }
+
     public void Validate()
     {
         ValidateIdentity();
+        ValidateFormat();
         ValidateBoundaries();
         ValidateReceipt();
+    }
+
+    private void ValidateFormat()
+    {
+        if (Format == "ndjson")
+        {
+            if (CsvHeader is not null)
+            {
+                throw new InvalidDataException("Import job identity or contract is invalid.");
+            }
+            return;
+        }
+        if (Format != "csv")
+        {
+            throw new InvalidDataException("Import job identity or contract is invalid.");
+        }
+        if (CsvHeader is null)
+        {
+            if (NextByteOffset > 0 && Status is "ready" or "complete")
+            {
+                throw new InvalidDataException("Import job receipt does not match its committed progress.");
+            }
+            return;
+        }
+        if (CsvHeader.Length > 4_096)
+        {
+            throw new InvalidDataException("Import job identity or contract is invalid.");
+        }
+        string[]? columns;
+        try
+        {
+            columns = JsonSerializer.Deserialize(CsvHeader, TelemetryAotContext.Default.StringArray);
+        }
+        catch (JsonException)
+        {
+            throw new InvalidDataException("Import job identity or contract is invalid.");
+        }
+        if (columns is null || columns.Length is < 1 or > 256)
+        {
+            throw new InvalidDataException("Import job identity or contract is invalid.");
+        }
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (string column in columns)
+        {
+            if (string.IsNullOrEmpty(column) || column.Length > 128 || !seen.Add(column))
+            {
+                throw new InvalidDataException("Import job identity or contract is invalid.");
+            }
+        }
     }
 
     private void ValidateIdentity()

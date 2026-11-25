@@ -126,11 +126,7 @@ Do not switch to a new job UUID to bypass uncertainty: that can duplicate aggreg
 | Remote operation lifetime | RequestTimeoutSeconds, default 30, allowed 1–120 |
 | Remote response headers | 16 KiB |
 
-Source bodies are uncompressed UTF-8 NDJSON. There is no automatic decompression, format detection
-or CSV/Parquet conversion. The adapter frames at LF and the NDJSON record cap. Final unterminated
-lines are supported; nonfinal records must fit inside a chunk including LF. A partial tail is
-refetched from the confirmed offset, not discarded. Empty objects are conditionally inspected and
-can produce an empty complete job.
+Source bodies are uncompressed UTF-8 NDJSON (default `Format: "ndjson"`) or headered CSV (`Format: "csv"`). There is no automatic decompression, format detection or Parquet conversion. NDJSON sources frame at LF and the NDJSON record cap; CSV sources require `EnableCsvImport = true` plus a matching `CsvSourceMappings[projectId]`, frame via `CsvChunkBoundary` with quoted-multiline records, persist the chunk-0 header through E9 CSV jobs (`allowBom: false` on resumed chunks), and support CSV-only hosts (`EnableNdjsonImport = false`). Final unterminated lines/records are supported; nonfinal records (plus header on chunk `0`) must fit inside a chunk. A partial tail is refetched from the confirmed offset, not discarded. Empty objects are conditionally inspected and can produce an empty complete job.
 
 The source buffer and D1's bounded copy are cleared on return. Response/request ownership ends
 on success, rejection, cancellation and failure. Existing global write/import admission also
