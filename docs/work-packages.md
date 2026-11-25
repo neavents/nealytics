@@ -439,4 +439,15 @@ Wave 2 diff-mode Stryker checks remain deferred to end of Wave 2 (`C11`).
 integration checks (`BehavioralCohortIntegrationTests`, `RichAnalyticsIntegrationTests`,
 `NamedMetricIntegrationTests`, `AnalyticsPlanningIntegrationTests`).
 See the [C10 verification ledger](packages/c10-behavioral-cohorts-verification.md).
-Wave 2 diff-mode Stryker checks run at the end of Wave 2 (`C11`).
+
+### C11: declarative reference lookup tables
+
+[Package C11](packages/c11-reference-tables.md) is locally qualified on Linux `x86_64`
+(`feat/analytics-customization-c11-reference-tables`) and merged into `feat/analytics-customization`,
+completing **Wave 2** (`C9` + `C10` + `C11`): `0` warnings / `0` errors Release build, `24/24` native
+checks, `4,374/4,374` unit checks (`76.53%` L / `79.24%` B whole-engine Cobertura; `100.00%` L across
+`UpsertReferenceTableEndpoint`, `ReferenceTablePayload`, `ReferenceLookupSql`, `QueryColumns`,
+`CohortClauseSql`, and `ActorCohortRegistry`), ClickHouse `25.3` integration suites (`12/12` broad,
+`5/5` post-hardening), and Wave 2 diff-mode Stryker (`stryker-config.wave2-analytics.json --since`
+`bd1ad71`: `629/985` killed + follow-on `CS0165` fix and paranoid boundary/HTTP hardening). See the
+[C11 verification ledger](packages/c11-reference-tables-verification.md).

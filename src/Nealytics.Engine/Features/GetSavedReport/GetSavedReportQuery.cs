@@ -23,8 +23,25 @@ public sealed class GetSavedReportQuery
 
     internal static (string Sql, IReadOnlyList<KeyValuePair<string, object?>> Parameters) BuildQuery(SavedReportRequest request)
     {
-        StringBuilder sql = new StringBuilder("SELECT ");
         List<KeyValuePair<string, object?>> parameters = ScopeClause.Parameters(request.Scope);
+        StringBuilder sql = new StringBuilder(512);
+        bool firstWith = true;
+        for (int index = 0; index < request.Definition.GroupReferenceJoinColumns.Count; index++)
+        {
+            if (request.Definition.GroupReferenceJoinColumns[index] is null)
+            {
+                continue;
+            }
+            ReferenceLookupSql.AddGroupParameter(parameters, request.Definition.GroupBy[index], index);
+            sql.Append(firstWith ? "WITH " : ", ");
+            sql.Append(ReferenceLookupSql.Prelude(request.Definition.GroupBy[index], request.Scope.TenantId, request.Scope.TenantSet, index));
+            firstWith = false;
+        }
+        if (!firstWith)
+        {
+            sql.Append(' ');
+        }
+        sql.Append("SELECT ");
         MetricProjection projection = new MetricProjection(request.Definition.Fields.Select(field => field.Definition));
         ReportShapeSql.AppendKeys(sql, request.Definition);
         MetricProjectionSql.Append(sql, projection.Components, parameters, conditional: true);

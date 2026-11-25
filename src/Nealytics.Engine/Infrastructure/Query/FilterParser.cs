@@ -71,6 +71,11 @@ public static class FilterParser
                     return error;
                 }
 
+                if (columns.TryResolveReference(column, out ReferenceColumnRef reference))
+                {
+                    parsedFilter = parsedFilter with { ReferenceJoinColumn = reference.Table.JoinColumn };
+                }
+
                 filters.Add(parsedFilter);
                 continue;
             }
@@ -104,7 +109,13 @@ public static class FilterParser
                         return Fail(Outcome.ValueTooLong, entry, leftName);
                     }
 
-                    filters.Add(QueryFilter.NotEquals(groupColumn, rightRaw));
+                    QueryFilter notEqual = QueryFilter.NotEquals(groupColumn, rightRaw);
+                    if (columns.TryResolveReference(groupColumn, out ReferenceColumnRef reference))
+                    {
+                        notEqual = notEqual with { ReferenceJoinColumn = reference.Table.JoinColumn };
+                    }
+
+                    filters.Add(notEqual);
                     continue;
                 }
 

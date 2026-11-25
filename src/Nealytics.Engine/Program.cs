@@ -28,6 +28,7 @@ using Nealytics.Engine.Features.GetFunnel;
 using Nealytics.Engine.Features.GetSchema;
 using Nealytics.Engine.Features.ValidateTelemetry;
 using Nealytics.Engine.Features.GetEventTimeSeries;
+using Nealytics.Engine.Features.UpsertReferenceTable;
 using Nealytics.Engine.Features.GetNamedMetric;
 using Nealytics.Engine.Features.GetSavedReport;
 using Nealytics.Engine.Features.GetAnalyticsPlan;
@@ -95,9 +96,11 @@ builder.Services.AddSingleton(tenantAttributeRegistry);
 
 ComputedDimensionRegistry computedDimensionRegistry = new(engineOpts, dimensionRegistry, measureRegistry);
 builder.Services.AddSingleton(computedDimensionRegistry);
-QueryColumns legacyColumns = new(dimensionRegistry, tenantAttributeRegistry);
+ReferenceTableRegistry referenceTableRegistry = new(engineOpts, dimensionRegistry);
+builder.Services.AddSingleton(referenceTableRegistry);
+QueryColumns legacyColumns = new(dimensionRegistry, tenantAttributeRegistry, null, referenceTableRegistry);
 builder.Services.AddSingleton(legacyColumns);
-QueryColumns queryColumns = new(dimensionRegistry, tenantAttributeRegistry, computedDimensionRegistry);
+QueryColumns queryColumns = new(dimensionRegistry, tenantAttributeRegistry, computedDimensionRegistry, referenceTableRegistry);
 builder.Services.AddSingleton(new AnalyticsColumns(queryColumns));
 
 NamedMetricRegistry namedMetricRegistry = new(engineOpts, measureRegistry, queryColumns);
@@ -117,7 +120,7 @@ builder.Services.AddSingleton(rollupRegistry);
 
 ProjectContext defaultProject = new(null, dimensionRegistry, measureRegistry, tenantAttributeRegistry,
     computedDimensionRegistry, legacyColumns, new AnalyticsColumns(queryColumns), namedMetricRegistry,
-    eventSegmentRegistry, savedReportRegistry, rollupRegistry, actorCohortRegistry);
+    eventSegmentRegistry, savedReportRegistry, rollupRegistry, actorCohortRegistry, referenceTableRegistry);
 ProjectCatalog projectCatalog = new(engineOpts, defaultProject);
 builder.Services.AddSingleton(projectCatalog);
 builder.Services.AddHttpContextAccessor();
@@ -137,6 +140,8 @@ if (liveProjectScope)
     builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.Rollups);
     builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.ActorCohorts
         ?? throw new InvalidOperationException("Project actor cohorts are not compiled."));
+    builder.Services.AddScoped(services => services.GetRequiredService<ProjectRequestContext>().Current.ReferenceTables
+        ?? throw new InvalidOperationException("Project reference tables are not compiled."));
 }
 
 
@@ -341,6 +346,7 @@ if (s3Sources.Count != 0)
 builder.Services.AddSingleton<TelemetryChannelBroker>();
 builder.Services.AddSingleton<ApiKeyValidator>();
 builder.Services.AddSingleton<ITenantAttributeWriter, ClickHouseTenantAttributeWriter>();
+builder.Services.AddSingleton<IReferenceAttributeWriter, ClickHouseReferenceAttributeWriter>();
 if (liveProjectScope)
 {
     builder.Services.AddScoped<IngestGate>();
@@ -363,7 +369,7 @@ if (projectCatalog.Enabled)
     builder.Services.AddHostedService(services => new ClickHouseSchemaMigrator(
         services.GetRequiredService<ClickHouseConnectionFactory>(), storage.Dimensions, storage.Measures, storage.Rollups,
         services.GetRequiredService<IOptions<TelemetryEngineOptions>>(), services.GetRequiredService<ILogger<ClickHouseSchemaMigrator>>(),
-        storage.TenantAttributes));
+        storage.TenantAttributes, storage.ReferenceTables));
     builder.Services.AddSingleton(services => new ClickHouseBatchWriter(
         services.GetRequiredService<ClickHouseConnectionFactory>(), storage.Dimensions, storage.Measures,
         services.GetRequiredService<IOptions<TelemetryEngineOptions>>(), services.GetRequiredService<ILogger<ClickHouseBatchWriter>>()));
@@ -552,6 +558,7 @@ app.MapGetPivot();
 app.MapGetDistribution();
 app.MapGetRetention();
 app.MapUpsertTenantAttributes();
+app.MapUpsertReferenceTable();
 app.MapValidateTelemetry();
 if (engineOpts.EnablePrometheusScrape)
 {

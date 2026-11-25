@@ -8,9 +8,9 @@
     "mutate": [
       "Features/KafkaIngestion/*.cs",
       "Infrastructure/Configuration/KafkaConnectorOptions.cs",
-      "Program.cs{17644..17707}",
+      "Program.cs{18251..18314}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7115..7168}",
-      "Program.cs{23134..23208}"
+      "Program.cs{23772..23846}"
     ],
     "mutation-level": "Complete",
     "concurrency": 2,

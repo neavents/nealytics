@@ -25,6 +25,7 @@ public readonly struct QueryFilter
     public IReadOnlyList<string>? Values { get; init; }
     public FilterComparison Comparison { get; init; }
     public bool IsMeasure { get; init; }
+    public string? ReferenceJoinColumn { get; init; }
 
     public static QueryFilter Equals(string column, string value) =>
         new() { Column = column, Value = value, Comparison = FilterComparison.Equal };

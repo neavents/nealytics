@@ -519,6 +519,79 @@ public sealed class BehavioralCohortParanoidTests
             Assert.True(handled);
             Assert.Equal(1, code);
             Assert.Contains("windowDays must be between 1 and 90", stderr.ToString());
+
+            // Exact max limits in ActorCohortRegistry and SQL bounds in CohortClauseSql.
+            TelemetryEngineOptions edgeOpts = new()
+            {
+                MaxActorCohorts = 1,
+                Measures = [new() { Name = "amt", Type = "Float64", Aggregations = "sum" }],
+                ActorCohorts =
+                [
+                    new()
+                    {
+                        Name = new string('c', 41),
+                        Include =
+                        [
+                            new() { EventType = "a", WindowDays = 1, Aggregation = "count", Threshold = 0, Filters = Enumerable.Range(0, 16).Select(i => $"country:v{i}").ToList() },
+                            new() { EventType = "b", WindowDays = 90, Aggregation = "sum", Measure = "amt", Threshold = 1 },
+                            new() { EventType = "c", WindowDays = 7, Aggregation = "distinct_days", Threshold = 2 },
+                            new() { EventType = "d", WindowDays = 7, Aggregation = "count", Threshold = 1 },
+                        ],
+                        Exclude =
+                        [
+                            new() { EventType = "e", WindowDays = 1, Aggregation = "count", Threshold = 1 },
+                            new() { EventType = "f", WindowDays = 1, Aggregation = "count", Threshold = 1 },
+                            new() { EventType = "g", WindowDays = 1, Aggregation = "count", Threshold = 1 },
+                            new() { EventType = "h", WindowDays = 1, Aggregation = "count", Threshold = 1 },
+                        ],
+                    },
+                ],
+            };
+            DimensionRegistry ed = new(edgeOpts);
+            MeasureRegistry em = new(edgeOpts, ed);
+            QueryColumns ec = new(ed);
+            ActorCohortRegistry okReg = new(edgeOpts, ec, em);
+            ActorCohort okCohort = Assert.Single(okReg.Declared);
+            Assert.Equal(new string('c', 41), okCohort.Name);
+
+            QueryScope cohortScope = new()
+            {
+                ProjectId = "p1",
+                TenantId = string.Empty,
+                TenantSet = new TenantSet { Attribute = "tier", Value = "ent" },
+                From = new DateTime(1900, 4, 1, 0, 0, 0, DateTimeKind.Utc),
+                To = new DateTime(1900, 4, 2, 0, 0, 0, DateTimeKind.Utc),
+                Filters = [],
+                Cohort = okCohort,
+                AliasEventType = "alias_ev",
+            };
+            List<KeyValuePair<string, object?>> sqlParams = [];
+            CohortClauseSql.AddParameters(sqlParams, in cohortScope);
+            Assert.NotEmpty(sqlParams);
+            StringBuilder cohortSql = new();
+            CohortClauseSql.AppendPredicates(cohortSql, in cohortScope);
+            string builtSql = cohortSql.ToString();
+            Assert.Contains("concat(toString(length(tenant_id)), ':', tenant_id, ':',", builtSql);
+            Assert.Contains("IN (", builtSql);
+            Assert.Contains("NOT IN (", builtSql);
+
+            Assert.True(CohortClauseSql.TryValidateRange(okCohort, new DateTime(1900, 4, 2, 0, 0, 0, DateTimeKind.Utc), out string? okErr));
+            Assert.Null(okErr);
+            Assert.False(CohortClauseSql.TryValidateRange(okCohort, new DateTime(1900, 1, 2, 0, 0, 0, DateTimeKind.Utc), out string? underErr));
+            Assert.NotNull(underErr);
+            Assert.False(CohortClauseSql.TryValidateRange(okCohort, new DateTime(2300, 1, 1, 0, 0, 0, DateTimeKind.Utc), out string? overErr));
+            Assert.NotNull(overErr);
+
+            edgeOpts.ActorCohorts[0].Include.Add(new() { EventType = "i", WindowDays = 1, Aggregation = "count", Threshold = 1 });
+            Assert.Throws<InvalidOperationException>(() => new ActorCohortRegistry(edgeOpts, ec, em));
+            edgeOpts.ActorCohorts[0].Include.RemoveAt(4);
+            edgeOpts.ActorCohorts[0].Include[0].Filters!.Add("country:extra");
+            Assert.Throws<InvalidOperationException>(() => new ActorCohortRegistry(edgeOpts, ec, em));
+            edgeOpts.ActorCohorts[0].Include[0].Filters = null!;
+            edgeOpts.ActorCohorts[0].Name = new string('c', 42);
+            Assert.Throws<InvalidOperationException>(() => new ActorCohortRegistry(edgeOpts, ec, em));
+            Assert.Throws<InvalidOperationException>(() => new ActorCohortRegistry(new TelemetryEngineOptions { MaxActorCohorts = 129 }, ec, em));
+            Assert.NotNull(new ActorCohortRegistry(new TelemetryEngineOptions { MaxActorCohorts = 128 }, ec, em));
         }
         finally
         {

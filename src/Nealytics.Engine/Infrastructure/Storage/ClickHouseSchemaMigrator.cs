@@ -71,6 +71,7 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
     private readonly List<EventTypeRetentionOptions> _eventTypeRetention;
     private readonly ILogger<ClickHouseSchemaMigrator> _logger;
     private readonly TenantAttributeRegistry? _tenantAttributes;
+    private readonly ReferenceTableRegistry? _referenceTables;
     private readonly string _onCluster;
     private readonly string _deliveryDirectory;
 
@@ -81,10 +82,12 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
         RollupRegistry rollups,
         Microsoft.Extensions.Options.IOptions<TelemetryEngineOptions> options,
         ILogger<ClickHouseSchemaMigrator> logger,
-        TenantAttributeRegistry? tenantAttributes = null)
+        TenantAttributeRegistry? tenantAttributes = null,
+        ReferenceTableRegistry? referenceTables = null)
     {
         _deliveryDirectory = Path.Combine(options.Value.WriteAheadLogDirectory, "delivery");
         _tenantAttributes = tenantAttributes;
+        _referenceTables = referenceTables;
         _onCluster = ClusterDdl.Clause(options.Value.ClusterName);
         _connectionFactory = connectionFactory;
         _registry = registry;
@@ -322,6 +325,12 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
         if (_tenantAttributes is { Enabled: true })
         {
             await ExecuteAsync(pooled, TenantAttributeRegistry.BuildTableDdl(_onCluster), cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (_referenceTables is { Enabled: true })
+        {
+            await ExecuteAsync(pooled, ReferenceTableRegistry.BuildTableDdl(_onCluster), cancellationToken)
                 .ConfigureAwait(false);
         }
 

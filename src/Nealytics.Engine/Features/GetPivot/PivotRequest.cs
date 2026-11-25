@@ -50,6 +50,7 @@ public readonly struct PivotRequest
     public bool Descending { get; init; }
     public bool Approximate { get; init; }
     public bool Exact { get; init; }
+    public string? GroupByReferenceJoinColumn { get; init; }
     public ActorCohort? Cohort { get; init; }
     public string? AliasEventType { get; init; }
 

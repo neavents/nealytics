@@ -43,6 +43,7 @@ public sealed partial class GetPivotQuery
         List<KeyValuePair<string, object?>> parameters = ScopeClause.Parameters(request.Scope, 24);
         parameters.Add(new KeyValuePair<string, object?>("limit", request.Limit));
         TenantGrouping.AddParameter(parameters, request.GroupByColumn, plan?.Rollup);
+        ReferenceLookupSql.AddGroupParameter(parameters, request.GroupByColumn);
 
         for (int i = 0; i < request.Metrics.Count; i++)
         {
@@ -84,11 +85,15 @@ public sealed partial class GetPivotQuery
         }
 
         StringBuilder sql = new(1024);
-        sql.Append(TenantGrouping.With(request.GroupByColumn, plan?.Rollup));
+        sql.Append(request.GroupByReferenceJoinColumn is not null
+            ? "WITH " + ReferenceLookupSql.Prelude(request.GroupByColumn, request.TenantId, request.TenantSet) + ", "
+            : TenantGrouping.With(request.GroupByColumn, plan?.Rollup));
         sql.Append("grouped AS (SELECT ");
         sql.Append(plan is PivotRollupPlan keyed
             ? TenantGrouping.RollupKey(request.GroupByColumn, keyed.Rollup)
-            : TenantGrouping.RawKey(request.GroupByColumn));
+            : request.GroupByReferenceJoinColumn is string refJoin
+                ? ReferenceLookupSql.MappedKey(refJoin)
+                : TenantGrouping.RawKey(request.GroupByColumn));
         sql.Append(" AS key, ").Append(aggregates).Append(" FROM ").Append(source).Append(where).Append(" GROUP BY key),");
         sql.Append(" totals AS (SELECT ").Append(aggregates).Append(" FROM ").Append(source).Append(where).Append(')');
         sql.Append(" SELECT key");

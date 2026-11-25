@@ -52,6 +52,7 @@ public readonly struct BreakdownRequest
     public BreakdownOrder Order { get; init; }
 
     public bool Approximate { get; init; }
+    public string? GroupByReferenceJoinColumn { get; init; }
     public ActorCohort? Cohort { get; init; }
     public string? AliasEventType { get; init; }
 
