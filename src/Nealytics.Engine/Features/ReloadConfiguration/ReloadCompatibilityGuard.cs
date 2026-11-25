@@ -125,6 +125,8 @@ internal static class ReloadCompatibilityGuard
         CheckInt(reasons, "topology:ProbeTimeoutSeconds", current.ProbeTimeoutSeconds, candidate.ProbeTimeoutSeconds);
         CheckInt(reasons, "topology:ConnectionMaxIdleSeconds", current.ConnectionMaxIdleSeconds, candidate.ConnectionMaxIdleSeconds);
         CheckBool(reasons, "topology:EnableCsvImport", current.EnableCsvImport, candidate.EnableCsvImport);
+        CheckBool(reasons, "topology:EnableParquetImport", current.EnableParquetImport, candidate.EnableParquetImport);
+        CheckInt(reasons, "topology:MaxParquetImportBytes", current.MaxParquetImportBytes, candidate.MaxParquetImportBytes);
         CheckBool(reasons, "topology:EnableNdjsonImport", current.EnableNdjsonImport, candidate.EnableNdjsonImport);
         CheckInt(reasons, "topology:ImportMaxConcurrency", current.ImportMaxConcurrency, candidate.ImportMaxConcurrency);
         CheckBool(reasons, "topology:EnableImportJobs", current.EnableImportJobs, candidate.EnableImportJobs);

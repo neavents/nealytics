@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using Nealytics.Engine.Features.ImportNdjson;
+using Nealytics.Engine.Features.ImportParquet;
 using Nealytics.Engine.Infrastructure.Serialization;
 
 public sealed record ImportJobState(
@@ -33,7 +34,7 @@ public sealed record ImportJobState(
 
     private void ValidateFormat()
     {
-        if (Format == "ndjson")
+        if (Format is "ndjson" or "parquet")
         {
             if (CsvHeader is not null)
             {
@@ -98,11 +99,13 @@ public sealed record ImportJobState(
 
     private void ValidateBoundaries()
     {
+        bool compressed = Format == "parquet";
+        int maxChunkBytes = compressed ? ParquetSourceMappings.MaxAllowedParquetBytes : 1_048_576;
         if (NextByteOffset < 0 || NextByteOffset > SourceBytes)
         {
             throw new InvalidDataException("Import job counters exceed their source boundaries.");
         }
-        if (AcceptedRecords < 0 || AcceptedRecords > NextByteOffset)
+        if (AcceptedRecords < 0 || (!compressed && AcceptedRecords > NextByteOffset))
         {
             throw new InvalidDataException("Import job counters exceed their source boundaries.");
         }
@@ -110,7 +113,7 @@ public sealed record ImportJobState(
         {
             throw new InvalidDataException("Import job counters exceed their source boundaries.");
         }
-        if (ChunkBytes is < 0 or > 1_048_576 || ChunkBytes > SourceBytes - ChunkOffset)
+        if (ChunkBytes < 0 || ChunkBytes > maxChunkBytes || ChunkBytes > SourceBytes - ChunkOffset)
         {
             throw new InvalidDataException("Import job counters exceed their source boundaries.");
         }
@@ -118,6 +121,7 @@ public sealed record ImportJobState(
 
     private void ValidateReceipt()
     {
+        bool compressed = Format == "parquet";
         if (Status == "processing")
         {
             if (Receipt is not null || NextByteOffset != ChunkOffset)
@@ -138,7 +142,7 @@ public sealed record ImportJobState(
             || Receipt.AcceptedRecords is < 0 or > 10_000
             || Receipt.NextByteOffset < 0
             || Receipt.NextByteOffset > ChunkBytes
-            || Receipt.AcceptedRecords > Receipt.NextByteOffset
+            || (!compressed && Receipt.AcceptedRecords > Receipt.NextByteOffset)
             || Receipt.AcceptedRecords > AcceptedRecords
             || NextByteOffset - ChunkOffset != Receipt.NextByteOffset)
         {

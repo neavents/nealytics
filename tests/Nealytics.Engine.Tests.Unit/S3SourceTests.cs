@@ -26,7 +26,7 @@ public sealed class S3SourceTests
     [InlineData("jobs")]
     public void StartupRejectsMissingPrerequisitesAndUnboundedDeclarations(string scenario)
     {
-        Assert.Equal("S3 accepts at most 32 sources and requires NDJSON import jobs.",
+        Assert.Equal("S3 accepts at most 32 sources and requires import jobs.",
             Assert.Throws<InvalidOperationException>(() => S3TestSupport.Catalog(configure: options =>
             {
                 switch (scenario)

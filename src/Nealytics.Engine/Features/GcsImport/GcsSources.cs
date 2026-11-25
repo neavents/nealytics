@@ -28,7 +28,7 @@ internal sealed class GcsSources : IDisposable
         if (options.GcsSources is null
             || options.GcsSources.Count > 32
             || (options.GcsSources.Count != 0
-                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport))))
+                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport && !options.EnableParquetImport))))
         {
             throw new InvalidOperationException("GCS accepts at most 32 sources and requires NDJSON import jobs.");
         }
@@ -99,7 +99,8 @@ internal sealed class GcsSources : IDisposable
 
     private static bool IsSupportedFormat(string? format, string projectId, TelemetryEngineOptions options) =>
         (format == "ndjson" && options.EnableNdjsonImport)
-        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId));
+        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId))
+        || (format == "parquet" && options.EnableParquetImport && options.ParquetSourceMappings.ContainsKey(projectId));
 
     private static bool IsValidProjectId(string? projectId, ProjectCatalog projects) =>
         !string.IsNullOrWhiteSpace(projectId)

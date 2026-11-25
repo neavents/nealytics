@@ -26,9 +26,9 @@ internal sealed class S3Sources
         if (options.S3Sources is null
             || options.S3Sources.Count > 32
             || (options.S3Sources.Count != 0
-                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport))))
+                && (!options.EnableImportJobs || (!options.EnableNdjsonImport && !options.EnableCsvImport && !options.EnableParquetImport))))
         {
-            throw new InvalidOperationException("S3 accepts at most 32 sources and requires NDJSON import jobs.");
+            throw new InvalidOperationException("S3 accepts at most 32 sources and requires import jobs.");
         }
 
         Dictionary<string, S3Source> sources = new(StringComparer.Ordinal);
@@ -102,7 +102,8 @@ internal sealed class S3Sources
 
     private static bool IsSupportedFormat(string? format, string projectId, TelemetryEngineOptions options) =>
         (format == "ndjson" && options.EnableNdjsonImport)
-        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId));
+        || (format == "csv" && options.EnableCsvImport && options.CsvSourceMappings.ContainsKey(projectId))
+        || (format == "parquet" && options.EnableParquetImport && options.ParquetSourceMappings.ContainsKey(projectId));
 
     private static bool IsValidProjectId(string? projectId, ProjectCatalog projects) =>
         !string.IsNullOrWhiteSpace(projectId)

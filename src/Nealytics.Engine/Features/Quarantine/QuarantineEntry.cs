@@ -44,7 +44,7 @@ public sealed record QuarantineEntry(
     {
         if (Id == Guid.Empty
             || string.IsNullOrWhiteSpace(ProjectId) || ProjectId.Length > 256
-            || SourceKind is not ("kafka" or "ndjson" or "csv")
+            || SourceKind is not ("kafka" or "ndjson" or "csv" or "parquet")
             || string.IsNullOrWhiteSpace(SourceName) || SourceName.Length > 512
             || Position < 0
             || string.IsNullOrWhiteSpace(Error) || Error.Length > 256

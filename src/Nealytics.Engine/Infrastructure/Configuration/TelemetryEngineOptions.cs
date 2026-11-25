@@ -208,6 +208,9 @@ public sealed class TelemetryEngineOptions
 
     public bool EnableCsvImport { get; set; }
     public Dictionary<string, SourceMappingOptions> CsvSourceMappings { get; set; } = [];
+    public bool EnableParquetImport { get; set; }
+    public int MaxParquetImportBytes { get; set; } = 67_108_864;
+    public Dictionary<string, SourceMappingOptions> ParquetSourceMappings { get; set; } = [];
     public bool EnableNdjsonImport { get; set; }
     public Dictionary<string, SourceMappingOptions> NdjsonSourceMappings { get; set; } = [];
     public int ImportMaxLineBytes { get; set; } = 65_536;

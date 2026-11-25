@@ -5,6 +5,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Features.ImportCsv;
+using Nealytics.Engine.Features.ImportNdjson;
+using Nealytics.Engine.Features.ImportParquet;
 using Nealytics.Engine.Features.SourceMapping;
 using Nealytics.Engine.Features.ValidateConfiguration;
 using Nealytics.Engine.Infrastructure.Configuration;
@@ -35,6 +37,7 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
     private readonly ILoggerFactory _loggerFactory;
     private readonly NdjsonSourceMappings? _ndjsonMappings;
     private readonly CsvSourceMappings? _csvMappings;
+    private readonly ParquetSourceMappings? _parquetMappings;
     private readonly JournaledTelemetryBatchWriter? _journaledWriter;
     private readonly Func<TelemetryEngineOptions> _optionsLoader;
     private readonly Func<TelemetryEngineOptions, StorageSchema, CancellationToken, Task> _schemaReconciler;
@@ -54,7 +57,8 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
         CsvSourceMappings? csvMappings = null,
         JournaledTelemetryBatchWriter? journaledWriter = null,
         Func<TelemetryEngineOptions>? optionsLoader = null,
-        Func<TelemetryEngineOptions, StorageSchema, CancellationToken, Task>? schemaReconciler = null)
+        Func<TelemetryEngineOptions, StorageSchema, CancellationToken, Task>? schemaReconciler = null,
+        ParquetSourceMappings? parquetMappings = null)
     {
         ArgumentNullException.ThrowIfNull(initialOptions);
         ArgumentException.ThrowIfNullOrEmpty(contentRootPath);
@@ -67,6 +71,7 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
         _loggerFactory = loggerFactory;
         _ndjsonMappings = ndjsonMappings;
         _csvMappings = csvMappings;
+        _parquetMappings = parquetMappings;
         _journaledWriter = journaledWriter;
         _optionsLoader = optionsLoader ?? (() => ConfigurationValidationRunner.LoadOptions(contentRootPath, null, []));
         _schemaReconciler = schemaReconciler ?? ReconcileClickHouseAsync;
@@ -105,6 +110,7 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
         ProjectCatalog nextCatalog;
         NdjsonSourceMappings? nextNdjson = null;
         CsvSourceMappings? nextCsv = null;
+        ParquetSourceMappings? nextParquet = null;
 
         try
         {
@@ -120,6 +126,10 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
             if (_csvMappings is not null && candidate.EnableCsvImport)
             {
                 nextCsv = new CsvSourceMappings(candidate, nextCatalog);
+            }
+            if (_parquetMappings is not null && candidate.EnableParquetImport)
+            {
+                nextParquet = new ParquetSourceMappings(candidate, nextCatalog);
             }
         }
         catch (Exception error)
@@ -196,6 +206,10 @@ internal sealed partial class ConfigurationReloadCoordinator : IDisposable
         if (nextCsv is not null)
         {
             _csvMappings!.ReplaceFrom(nextCsv);
+        }
+        if (nextParquet is not null)
+        {
+            _parquetMappings!.ReplaceFrom(nextParquet);
         }
         _keys.ReplaceFrom(nextKeys);
         long revision = _catalog.ReplaceFrom(nextCatalog);
