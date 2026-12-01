@@ -234,15 +234,6 @@ public static class ConfigurationValidationRunner
         using GcsSources gcsSources = new(options, projects);
         _ = new S3Sources(options, projects);
         using OutboundSinkRegistry outboundSinks = new(options, projects);
-        if (options.Kafka?.Enabled == true)
-        {
-            if (options.EnableAnalyticsRollupPlanning && options.AnalyticsRollupSourceIsAppendOnly)
-            {
-                throw new InvalidOperationException(
-                    "Kafka at-least-once ingestion cannot qualify the append-only analytics rollup assertion.");
-            }
-            _ = KafkaPoisonFence.Create(options.Kafka);
-            _ = KafkaConnectorSettings.Create(options.Kafka, keys, projects, options.EnableQuarantine);
-        }
+        KafkaSourceRegistry.ValidateAll(options, keys, projects);
     }
 }

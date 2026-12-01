@@ -156,6 +156,10 @@ internal static class ReloadCompatibilityGuard
         {
             reasons.Add("topology:Kafka");
         }
+        if (!KafkaSourceListEquals(current.KafkaSources, candidate.KafkaSources))
+        {
+            reasons.Add("topology:KafkaSources");
+        }
         if (!HttpSourceListEquals(current.HttpSources, candidate.HttpSources))
         {
             reasons.Add("topology:HttpSources");
@@ -338,6 +342,26 @@ internal static class ReloadCompatibilityGuard
         return true;
     }
 
+    private static bool KafkaSourceListEquals(
+        IReadOnlyList<NamedKafkaSourceOptions>? left,
+        IReadOnlyList<NamedKafkaSourceOptions>? right)
+    {
+        IReadOnlyList<NamedKafkaSourceOptions> a = left ?? [];
+        IReadOnlyList<NamedKafkaSourceOptions> b = right ?? [];
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Name != b[i].Name || !KafkaEquals(a[i].ToConnectorOptions(), b[i].ToConnectorOptions()))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static bool KafkaEquals(KafkaConnectorOptions? left, KafkaConnectorOptions? right)
     {
         bool leftActive = left is not null && left.Enabled;
@@ -428,7 +452,9 @@ internal static class ReloadCompatibilityGuard
                 || a[i].AccessKey != b[i].AccessKey || a[i].SecretKey != b[i].SecretKey
                 || a[i].IdentityKey != b[i].IdentityKey || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp
                 || a[i].MaxObjectBytes != b[i].MaxObjectBytes || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds
-                || a[i].Format != b[i].Format || a[i].Compression != b[i].Compression)
+                || a[i].Format != b[i].Format || a[i].Compression != b[i].Compression
+                || a[i].AutoSyncIntervalSeconds != b[i].AutoSyncIntervalSeconds
+                || a[i].AutoSyncMaxObjectsPerPoll != b[i].AutoSyncMaxObjectsPerPoll)
             {
                 return false;
             }
@@ -452,7 +478,9 @@ internal static class ReloadCompatibilityGuard
                 || a[i].SessionToken != b[i].SessionToken || a[i].PathStyle != b[i].PathStyle
                 || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp || a[i].MaxObjectBytes != b[i].MaxObjectBytes
                 || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds || a[i].Format != b[i].Format
-                || a[i].Compression != b[i].Compression)
+                || a[i].Compression != b[i].Compression
+                || a[i].AutoSyncIntervalSeconds != b[i].AutoSyncIntervalSeconds
+                || a[i].AutoSyncMaxObjectsPerPoll != b[i].AutoSyncMaxObjectsPerPoll)
             {
                 return false;
             }

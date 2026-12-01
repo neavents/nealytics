@@ -13,8 +13,8 @@
       "Infrastructure/Storage/WriteAheadLogger.Batch.cs",
       "Infrastructure/Storage/Wal/WalAdmission.cs",
       "Infrastructure/Storage/Wal/WalBatchAppendResult.cs",
-      "Program.cs{17568..17621}",
-      "Infrastructure/Configuration/TelemetryEngineOptions.cs{4210..4262}"
+      "Program.cs{18736..18789}",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs{4254..4306}"
     ],
     "mutation-level": "Complete",
     "concurrency": 2,

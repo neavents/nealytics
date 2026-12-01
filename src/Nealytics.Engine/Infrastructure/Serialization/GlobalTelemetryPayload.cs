@@ -19,6 +19,8 @@ using Nealytics.Engine.Features.GetRetention;
 using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Features.GetSchema;
 using Nealytics.Engine.Features.ReloadConfiguration;
+using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.PrefixSync;
 using Nealytics.Engine.Features.ValidateTelemetry;
 
 public sealed class GlobalTelemetryPayload
@@ -166,6 +168,13 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportPageResponse))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportErrorResponse))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundSuccessManifest))]
+[JsonSerializable(typeof(KafkaSourceListResponse))]
+[JsonSerializable(typeof(PrefixSyncWatermarkEntry))]
+[JsonSerializable(typeof(List<PrefixSyncWatermarkEntry>))]
+[JsonSerializable(typeof(PrefixSyncState))]
+[JsonSerializable(typeof(PrefixSyncEnvelope))]
+[JsonSerializable(typeof(PrefixSyncSourceStatus))]
+[JsonSerializable(typeof(PrefixSyncStatusListResponse))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Exporter;
 using System;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.RateLimiting;
@@ -19,6 +20,7 @@ using Microsoft.IdentityModel.Tokens;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Features.OutboundSinks;
+using Nealytics.Engine.Features.PrefixSync;
 using Nealytics.Engine.Features.Quarantine;
 using Nealytics.Engine.Features.ReloadConfiguration;
 using Nealytics.Engine.Features.GetActiveUsers;
@@ -352,6 +354,25 @@ if (s3Sources.Count != 0)
     builder.Services.AddSingleton<S3ObjectClient>();
     builder.Services.AddSingleton<S3ImportCoordinator>();
 }
+bool hasPrefixAutoSync = engineOpts.EnableImportJobs
+    && (s3Sources.All.Any(source => source.AutoSyncIntervalSeconds > 0)
+        || gcsSources.All.Any(source => source.AutoSyncIntervalSeconds > 0));
+if (hasPrefixAutoSync)
+{
+    builder.Services.AddSingleton(services => new PrefixSyncWatermarkStore(new PrefixSyncWatermarkJournal(
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value.WriteAheadLogDirectory)));
+    builder.Services.AddHostedService(services => services.GetRequiredService<PrefixSyncWatermarkStore>());
+    builder.Services.AddSingleton(services => new PrefixSyncCoordinator(
+        services,
+        services.GetRequiredService<PrefixSyncWatermarkStore>(),
+        services.GetRequiredService<ImportJobStore>(),
+        services.GetRequiredService<ImportJobContracts>(),
+        services.GetRequiredService<NdjsonImportLimits>(),
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>(),
+        services.GetService<S3Sources>(),
+        services.GetService<GcsSources>()));
+    builder.Services.AddHostedService<PrefixSyncHostedService>();
+}
 using OutboundSinkRegistry outboundSinks = new(engineOpts, projectCatalog);
 if (engineOpts.EnableOutboundSinks)
 {
@@ -536,7 +557,7 @@ if (engineOpts.EnableParquetImport)
 {
     app.MapParquetImport();
 }
-if (engineOpts.Kafka?.Enabled == true)
+if (engineOpts.Kafka?.Enabled == true || (engineOpts.KafkaSources?.Any(source => source is { Enabled: true }) ?? false))
 {
     app.MapKafkaSourceHealth();
 }
@@ -557,6 +578,7 @@ if (engineOpts.EnableNdjsonImport)
 if (engineOpts.EnableImportJobs)
 {
     app.MapImportJobs();
+    app.MapPrefixSync();
 }
 if (engineOpts.EnableQuarantine)
 {
