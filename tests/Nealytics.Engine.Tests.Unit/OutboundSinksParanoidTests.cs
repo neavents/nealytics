@@ -778,6 +778,109 @@ public sealed class OutboundSinksParanoidTests
         }
     }
 
+    [Fact]
+    public async Task OutboundSinksEndpointsEnforce413BodyLimit429Concurrency503StorageErrorAndDisabled404()
+    {
+        string dropDir = Path.Combine(Path.GetTempPath(), "nealytics-e14-edge-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dropDir);
+        try
+        {
+            // Disabled sinks do not expose export endpoints.
+            using (OutboundWebFactory disabledFactory = new(dropDir, new StubDataReader(new TabularTable([new("tenant_id", ParquetColumnKind.String, false)], [])), enabled: false))
+            using (HttpClient disabledClient = disabledFactory.CreateClient())
+            {
+                using HttpResponseMessage disabledResp = await disabledClient.SendAsync(
+                    new HttpRequestMessage(HttpMethod.Get, "/api/v1/telemetry/exports") { Headers = { { "X-Project-Key", "srv-a" } } });
+                Assert.Equal(HttpStatusCode.NotFound, disabledResp.StatusCode);
+            }
+
+            // 413 control_body_too_large and 503 export_storage_unavailable.
+            using (OutboundWebFactory ioErrFactory = new(dropDir, new ThrowingIoDataReader()))
+            using (HttpClient ioClient = ioErrFactory.CreateClient())
+            {
+                using HttpRequestMessage tooLarge = new(HttpMethod.Post, "/api/v1/telemetry/exports/fs-a")
+                {
+                    Headers = { { "X-Project-Key", "srv-a" } },
+                    Content = new StringContent("{\"padding\":\"" + new string('x', 20_000) + "\"}", Encoding.UTF8, "application/json"),
+                };
+                using HttpResponseMessage r413 = await ioClient.SendAsync(tooLarge);
+                Assert.Equal(HttpStatusCode.RequestEntityTooLarge, r413.StatusCode);
+                Assert.Contains("control_body_too_large", await r413.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+
+                using HttpResponseMessage r503 = await ioClient.SendAsync(
+                    Request("/api/v1/telemetry/exports/fs-a", "srv-a", new(Guid.NewGuid(), "t1", T0, T1, null, null)));
+                Assert.Equal(HttpStatusCode.ServiceUnavailable, r503.StatusCode);
+                Assert.Contains("export_storage_unavailable", await r503.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            }
+
+            // 429 export_busy when an active export holds the coordinator gate.
+            BlockingDataReader blockingReader = new();
+            using (OutboundWebFactory busyFactory = new(dropDir, blockingReader))
+            using (HttpClient busyClient = busyFactory.CreateClient())
+            {
+                Guid activeId = Guid.NewGuid();
+                Task<HttpResponseMessage> inflightTask = busyClient.SendAsync(
+                    Request("/api/v1/telemetry/exports/fs-a", "srv-a", new(activeId, "t1", T0, T1, null, null)));
+                await blockingReader.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+                using (HttpResponseMessage busyTrigger = await busyClient.SendAsync(
+                    Request("/api/v1/telemetry/exports/fs-a", "srv-a", new(Guid.NewGuid(), "t1", T0, T1, null, null))))
+                {
+                    Assert.Equal((HttpStatusCode)429, busyTrigger.StatusCode);
+                    Assert.Contains("export_busy", await busyTrigger.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+                }
+                using (HttpResponseMessage busyReconcile = await busyClient.SendAsync(
+                    new HttpRequestMessage(HttpMethod.Post, $"/api/v1/telemetry/exports/{activeId}/reconcile")
+                    {
+                        Headers = { { "X-Project-Key", "srv-a" } },
+                        Content = new StringContent("""{"action":"confirm"}""", Encoding.UTF8, "application/json"),
+                    }))
+                {
+                    Assert.Equal((HttpStatusCode)429, busyReconcile.StatusCode);
+                }
+                using (HttpResponseMessage busyDelete = await busyClient.SendAsync(
+                    new HttpRequestMessage(HttpMethod.Delete, $"/api/v1/telemetry/exports/{activeId}")
+                    {
+                        Headers = { { "X-Project-Key", "srv-a" } },
+                    }))
+                {
+                    Assert.Equal((HttpStatusCode)429, busyDelete.StatusCode);
+                }
+
+                blockingReader.Release.SetResult();
+                using HttpResponseMessage done = await inflightTask;
+                Assert.Equal(HttpStatusCode.Accepted, done.StatusCode);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(dropDir)) Directory.Delete(dropDir, true);
+        }
+    }
+
+    private sealed class ThrowingIoDataReader : IOutboundDataReader
+    {
+        public Task<TabularTable> ReadAsync(
+            string projectId, OutboundExportCreateRequest request, int maxRows, CancellationToken cancellationToken) =>
+            Task.FromException<TabularTable>(new IOException("storage_io_fault"));
+    }
+
+    private sealed class BlockingDataReader : IOutboundDataReader
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task<TabularTable> ReadAsync(
+            string projectId, OutboundExportCreateRequest request, int maxRows, CancellationToken cancellationToken)
+        {
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(cancellationToken);
+            return new TabularTable(
+                [new("tenant_id", ParquetColumnKind.String, false), new("event_type", ParquetColumnKind.String, false)],
+                [[ParquetCell.FromString("t1"), ParquetCell.FromString("ok")]]);
+        }
+    }
+
     private static HttpRequestMessage Request(string route, string apiKey, OutboundExportCreateRequest body)
     {
         HttpRequestMessage msg = new(HttpMethod.Post, route);
@@ -831,12 +934,13 @@ public sealed class OutboundSinksParanoidTests
             handler(request, cancellationToken);
     }
 
-    private sealed class OutboundWebFactory(string dropDir, IOutboundDataReader reader, int? maxPartBytes = null) : NoDatabaseWebFactory
+    private sealed class OutboundWebFactory(
+        string dropDir, IOutboundDataReader reader, int? maxPartBytes = null, bool enabled = true) : NoDatabaseWebFactory
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
-            builder.UseSetting("TelemetryEngine:EnableOutboundSinks", "true");
+            builder.UseSetting("TelemetryEngine:EnableOutboundSinks", enabled ? "true" : "false");
             if (maxPartBytes.HasValue)
             {
                 builder.UseSetting("TelemetryEngine:OutboundSinkMaxPartBytes", maxPartBytes.Value.ToString());
@@ -852,10 +956,13 @@ public sealed class OutboundSinksParanoidTests
             builder.UseSetting("TelemetryEngine:IngestionKeys:2:Key", "srv-b");
             builder.UseSetting("TelemetryEngine:IngestionKeys:2:Scope", "server");
             builder.UseSetting("TelemetryEngine:IngestionKeys:2:ProjectId", "proj-b");
-            builder.UseSetting("TelemetryEngine:OutboundSinks:0:Name", "fs-a");
-            builder.UseSetting("TelemetryEngine:OutboundSinks:0:ProjectId", "proj-a");
-            builder.UseSetting("TelemetryEngine:OutboundSinks:0:Provider", "filesystem");
-            builder.UseSetting("TelemetryEngine:OutboundSinks:0:DirectoryPath", dropDir);
+            if (enabled)
+            {
+                builder.UseSetting("TelemetryEngine:OutboundSinks:0:Name", "fs-a");
+                builder.UseSetting("TelemetryEngine:OutboundSinks:0:ProjectId", "proj-a");
+                builder.UseSetting("TelemetryEngine:OutboundSinks:0:Provider", "filesystem");
+                builder.UseSetting("TelemetryEngine:OutboundSinks:0:DirectoryPath", dropDir);
+            }
             builder.ConfigureServices(services => services.AddSingleton(reader));
         }
     }

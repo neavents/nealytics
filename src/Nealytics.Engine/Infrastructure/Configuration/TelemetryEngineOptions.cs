@@ -230,6 +230,8 @@ public sealed class TelemetryEngineOptions
     public int OutboundSinkMaxRows { get; set; } = 100_000;
     public int OutboundSinkMaxPartBytes { get; set; } = 16_777_216;
     public List<OutboundSinkOptions> OutboundSinks { get; set; } = [];
+    public bool EnablePostgresCdc { get; set; }
+    public List<PostgresCdcSourceOptions> PostgresCdcSources { get; set; } = [];
     public int MaxConcurrentQueriesPerProject { get; set; } = 64;
     public int MaxConcurrentQueriesPerTenant { get; set; } = 32;
     public int QueryMaxExecutionSeconds { get; set; }

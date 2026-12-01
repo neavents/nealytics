@@ -18,6 +18,7 @@ using Nealytics.Engine.Features.ImportParquet;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Features.OutboundSinks;
+using Nealytics.Engine.Features.PostgresCdc;
 using Nealytics.Engine.Features.Quarantine;
 using Nealytics.Engine.Features.S3Import;
 using Nealytics.Engine.Features.SourceMapping;
@@ -234,6 +235,7 @@ public static class ConfigurationValidationRunner
         using GcsSources gcsSources = new(options, projects);
         _ = new S3Sources(options, projects);
         using OutboundSinkRegistry outboundSinks = new(options, projects);
+        _ = new PostgresCdcSourceRegistry(options, keys, projects);
         KafkaSourceRegistry.ValidateAll(options, keys, projects);
     }
 }

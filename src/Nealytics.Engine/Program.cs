@@ -20,6 +20,7 @@ using Microsoft.IdentityModel.Tokens;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Features.OutboundSinks;
+using Nealytics.Engine.Features.PostgresCdc;
 using Nealytics.Engine.Features.PrefixSync;
 using Nealytics.Engine.Features.Quarantine;
 using Nealytics.Engine.Features.ReloadConfiguration;
@@ -315,7 +316,8 @@ if (engineOpts.EnableQuarantine)
         services.GetService<NdjsonSourceMappings>(),
         services.GetService<CsvSourceMappings>(),
         services.GetService<KafkaConnectorSettings>(),
-        services.GetService<ParquetSourceMappings>()));
+        services.GetService<ParquetSourceMappings>(),
+        services.GetService<PostgresCdcSourceRegistry>()));
 }
 
 builder.Services.AddSingleton<ClickHouseConnectionFactory>();
@@ -386,6 +388,32 @@ if (engineOpts.EnableOutboundSinks)
     builder.Services.AddSingleton<IOutboundDataReader, ClickHouseOutboundDataReader>();
     builder.Services.AddSingleton<IOutboundSinkTransport, OutboundSinkDispatcher>();
     builder.Services.AddSingleton<OutboundExportCoordinator>();
+}
+if (!engineOpts.EnablePostgresCdc && (engineOpts.PostgresCdcSources?.Count ?? 0) != 0)
+{
+    throw new InvalidOperationException("PostgresCdcSources requires EnablePostgresCdc to be enabled.");
+}
+if (engineOpts.EnablePostgresCdc)
+{
+    builder.Services.AddSingleton(services => new PostgresCdcSourceRegistry(
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value,
+        services.GetRequiredService<ApiKeyValidator>(),
+        projectCatalog));
+    builder.Services.AddSingleton(services => new PostgresCdcCheckpointStore(
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value.WriteAheadLogDirectory));
+    builder.Services.AddHostedService(services => services.GetRequiredService<PostgresCdcCheckpointStore>());
+    builder.Services.AddSingleton<IPostgresCdcSessionFactory, WirePostgresCdcSessionFactory>();
+    builder.Services.AddSingleton(services => new PostgresCdcCoordinator(
+        services.GetRequiredService<PostgresCdcSourceRegistry>(),
+        services.GetRequiredService<IPostgresCdcSessionFactory>(),
+        services.GetRequiredService<PostgresCdcCheckpointStore>(),
+        services.GetRequiredService<DurableIngestDispatcher>(),
+        services.GetRequiredService<IReferenceAttributeWriter>(),
+        services.GetRequiredService<AnalyticsResultCache>(),
+        services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value,
+        services.GetRequiredService<ILoggerFactory>(),
+        services.GetService<QuarantineStore>()));
+    builder.Services.AddHostedService(services => services.GetRequiredService<PostgresCdcCoordinator>());
 }
 builder.Services.AddSingleton<TelemetryChannelBroker>();
 builder.Services.AddSingleton<ApiKeyValidator>();
@@ -596,6 +624,11 @@ if (s3Sources.Count != 0)
 if (engineOpts.EnableOutboundSinks)
 {
     app.MapOutboundSinks();
+}
+if (engineOpts.EnablePostgresCdc)
+{
+    app.Services.GetRequiredService<PostgresCdcSourceRegistry>();
+    app.MapPostgresCdc();
 }
 app.MapGetProjectTimeline();
 app.MapGetSessionAnalytics();

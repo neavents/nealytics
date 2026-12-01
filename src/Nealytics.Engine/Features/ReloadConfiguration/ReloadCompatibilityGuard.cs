@@ -180,6 +180,11 @@ internal static class ReloadCompatibilityGuard
         {
             reasons.Add("topology:OutboundSinks");
         }
+        CheckBool(reasons, "topology:EnablePostgresCdc", current.EnablePostgresCdc, candidate.EnablePostgresCdc);
+        if (!PostgresCdcSourceListEquals(current.PostgresCdcSources, candidate.PostgresCdcSources))
+        {
+            reasons.Add("topology:PostgresCdcSources");
+        }
     }
 
     private static void CheckDimensions(DimensionRegistry current, DimensionRegistry candidate, List<string> reasons)
@@ -513,6 +518,60 @@ internal static class ReloadCompatibilityGuard
                 || a[i].DirectoryPath != b[i].DirectoryPath || a[i].PathStyle != b[i].PathStyle
                 || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds
                 || !DictionaryEquals(a[i].Headers, b[i].Headers))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool PostgresCdcSourceListEquals(
+        IReadOnlyList<PostgresCdcSourceOptions>? left,
+        IReadOnlyList<PostgresCdcSourceOptions>? right)
+    {
+        IReadOnlyList<PostgresCdcSourceOptions> a = left ?? [];
+        IReadOnlyList<PostgresCdcSourceOptions> b = right ?? [];
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Name != b[i].Name || a[i].Enabled != b[i].Enabled || a[i].ProjectId != b[i].ProjectId
+                || a[i].ProjectKey != b[i].ProjectKey || a[i].Host != b[i].Host || a[i].Port != b[i].Port
+                || a[i].Database != b[i].Database || a[i].Username != b[i].Username || a[i].Password != b[i].Password
+                || a[i].SslMode != b[i].SslMode || a[i].AllowInsecurePlaintext != b[i].AllowInsecurePlaintext
+                || a[i].SslCaLocation != b[i].SslCaLocation || a[i].SlotName != b[i].SlotName
+                || a[i].PublicationName != b[i].PublicationName || a[i].AutoCreateSlot != b[i].AutoCreateSlot
+                || a[i].SnapshotMode != b[i].SnapshotMode || a[i].SnapshotBatchSize != b[i].SnapshotBatchSize
+                || a[i].PollIdleMs != b[i].PollIdleMs || a[i].PoisonPolicy != b[i].PoisonPolicy
+                || !PostgresCdcTableListEquals(a[i].Tables, b[i].Tables))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool PostgresCdcTableListEquals(
+        IReadOnlyList<PostgresCdcTableBindingOptions>? left,
+        IReadOnlyList<PostgresCdcTableBindingOptions>? right)
+    {
+        IReadOnlyList<PostgresCdcTableBindingOptions> a = left ?? [];
+        IReadOnlyList<PostgresCdcTableBindingOptions> b = right ?? [];
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Schema != b[i].Schema || a[i].Table != b[i].Table || a[i].TargetKind != b[i].TargetKind
+                || a[i].IncludeDeletes != b[i].IncludeDeletes || a[i].ReferenceTable != b[i].ReferenceTable
+                || a[i].TenantIdColumn != b[i].TenantIdColumn || a[i].StaticTenantId != b[i].StaticTenantId
+                || a[i].KeyColumn != b[i].KeyColumn || a[i].DeleteMode != b[i].DeleteMode
+                || !System.Linq.Enumerable.SequenceEqual(a[i].KeyColumns ?? [], b[i].KeyColumns ?? [])
+                || !SourceMappingEquals(a[i].SourceMapping, b[i].SourceMapping)
+                || !DictionaryEquals(a[i].AttributeColumns, b[i].AttributeColumns))
             {
                 return false;
             }
