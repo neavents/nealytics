@@ -10,7 +10,8 @@ using Nealytics.Engine.Infrastructure.Configuration;
 internal sealed record S3Source(
     string Name, string ProjectId, Uri Endpoint, string Bucket, string Region, string Prefix,
     string AccessKey, string SecretKey, string SessionToken, bool PathStyle, long MaxObjectBytes,
-    TimeSpan Timeout, string Format = "ndjson", string Compression = "none");
+    TimeSpan Timeout, string Format = "ndjson", string Compression = "none",
+    int AutoSyncIntervalSeconds = 0, int AutoSyncMaxObjectsPerPoll = 100);
 
 internal sealed class S3Sources
 {
@@ -44,6 +45,8 @@ internal sealed class S3Sources
 
     public S3Source? Find(string name, string project) =>
         _sources.TryGetValue(name, out S3Source? source) && source.ProjectId == project ? source : null;
+
+    public IEnumerable<S3Source> All => _sources.Values;
 
     internal static bool Key(S3Source source, string? key) =>
         key is not null
@@ -80,7 +83,9 @@ internal sealed class S3Sources
             || !IsValidVisibleAscii(declaration.SecretKey, 256, allowEmpty: false)
             || !IsValidVisibleAscii(declaration.SessionToken, 4_096, allowEmpty: true)
             || declaration.MaxObjectBytes < 1
-            || declaration.RequestTimeoutSeconds is < 1 or > 120)
+            || declaration.RequestTimeoutSeconds is < 1 or > 120
+            || (declaration.AutoSyncIntervalSeconds != 0 && declaration.AutoSyncIntervalSeconds is < 5 or > 3_600)
+            || declaration.AutoSyncMaxObjectsPerPoll is < 1 or > 1_000)
         {
             throw InvalidDeclaration();
         }
@@ -99,7 +104,9 @@ internal sealed class S3Sources
             declaration.MaxObjectBytes,
             TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds),
             declaration.Format,
-            declaration.Compression);
+            declaration.Compression,
+            declaration.AutoSyncIntervalSeconds,
+            declaration.AutoSyncMaxObjectsPerPoll);
     }
 
     private static bool IsSupportedFormat(string? format, string projectId, TelemetryEngineOptions options) =>

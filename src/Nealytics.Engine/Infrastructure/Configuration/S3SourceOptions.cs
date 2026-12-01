@@ -17,4 +17,6 @@ public sealed class S3SourceOptions
     public int RequestTimeoutSeconds { get; set; } = 30;
     public string Format { get; set; } = "ndjson";
     public string Compression { get; set; } = "none";
+    public int AutoSyncIntervalSeconds { get; set; }
+    public int AutoSyncMaxObjectsPerPoll { get; set; } = 100;
 }

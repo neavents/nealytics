@@ -39,19 +39,26 @@ internal sealed class KafkaSourceHealth
     ];
 
     private readonly Lock _gate = new Lock();
+    private readonly string _name;
     private readonly Func<DateTime> _now;
     private int _phase = (int)Phase.Starting;
     private string? _issue;
     private IssueSeverity _severity;
     private DateTime _changedAt;
 
-    public KafkaSourceHealth() : this(() => DateTime.UtcNow)
+    public KafkaSourceHealth() : this("default", () => DateTime.UtcNow)
     {
     }
 
-    internal KafkaSourceHealth(Func<DateTime> now)
+    internal KafkaSourceHealth(Func<DateTime> now) : this("default", now)
     {
+    }
+
+    internal KafkaSourceHealth(string name, Func<DateTime> now)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentNullException.ThrowIfNull(now);
+        _name = name;
         _now = now;
         _changedAt = now();
     }
@@ -60,7 +67,7 @@ internal sealed class KafkaSourceHealth
     {
         lock (_gate)
         {
-            return new KafkaSourceHealthResponse("default", PhaseNames[_phase], _issue, _changedAt);
+            return new KafkaSourceHealthResponse(_name, PhaseNames[_phase], _issue, _changedAt);
         }
     }
 

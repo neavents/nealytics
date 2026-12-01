@@ -58,6 +58,8 @@ internal sealed class GcsSources : IDisposable
     public GcsSource? Find(string name, string project) =>
         _sources.TryGetValue(name, out GcsSource? source) && source.ProjectId == project ? source : null;
 
+    public IEnumerable<GcsSource> All => _sources.Values;
+
     internal static bool Key(GcsSource source, string? key) =>
         key is not null
         && key.Length != 0
@@ -90,7 +92,9 @@ internal sealed class GcsSources : IDisposable
             || !IsValidIdentifierToken(declaration.AccessKey, 128)
             || !IsValidSecretAscii(declaration.SecretKey)
             || declaration.MaxObjectBytes < 1
-            || declaration.RequestTimeoutSeconds is < 1 or > 120)
+            || declaration.RequestTimeoutSeconds is < 1 or > 120
+            || (declaration.AutoSyncIntervalSeconds != 0 && declaration.AutoSyncIntervalSeconds is < 5 or > 3_600)
+            || declaration.AutoSyncMaxObjectsPerPoll is < 1 or > 1_000)
         {
             throw InvalidDeclaration();
         }
