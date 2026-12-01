@@ -18,8 +18,8 @@
       "Features/GetNamedMetric/NamedMetricRequestFactory.cs",
       "Features/GetNamedMetric/GetNamedMetricEndpoint.cs",
       "Features/GetSavedReport/GetSavedReportEndpoint.cs",
-      "Program.cs{3972..4624}",
-      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6612..6745}",
+      "Program.cs{4035..4687}",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6656..6789}",
       "Features/GetSchema/SchemaResponse.cs{3818..4031}"
     ],
     "mutation-level": "Complete",

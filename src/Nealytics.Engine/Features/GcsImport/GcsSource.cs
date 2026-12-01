@@ -25,6 +25,8 @@ internal sealed class GcsSource : IDisposable
         Timeout = TimeSpan.FromSeconds(declaration.RequestTimeoutSeconds);
         Format = declaration.Format;
         Compression = declaration.Compression;
+        AutoSyncIntervalSeconds = declaration.AutoSyncIntervalSeconds;
+        AutoSyncMaxObjectsPerPoll = declaration.AutoSyncMaxObjectsPerPoll;
         _key = ownedKey;
         try
         {
@@ -68,6 +70,8 @@ internal sealed class GcsSource : IDisposable
     public TimeSpan Timeout { get; }
     public string Format { get; }
     public string Compression { get; }
+    public int AutoSyncIntervalSeconds { get; }
+    public int AutoSyncMaxObjectsPerPoll { get; }
 
     public string Identity(string key, long generation, long metageneration, string tag, long bytes)
     {

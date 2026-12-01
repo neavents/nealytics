@@ -205,6 +205,7 @@ public sealed class TelemetryEngineOptions
     public List<SavedReportOptions> SavedReports { get; set; } = [];
     public int MaxSavedReports { get; set; } = 128;
     public KafkaConnectorOptions? Kafka { get; set; }
+    public List<NamedKafkaSourceOptions> KafkaSources { get; set; } = [];
 
     public bool EnableCsvImport { get; set; }
     public Dictionary<string, SourceMappingOptions> CsvSourceMappings { get; set; } = [];

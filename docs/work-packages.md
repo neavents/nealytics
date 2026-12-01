@@ -503,3 +503,16 @@ real ClickHouse `25.3` integration checks (`OutboundSinksIntegrationTests` and
 `AnalyticsOutputFormatIntegrationTests`). See the
 [E14 verification ledger](packages/e14-outbound-sinks-verification.md). Wave 4 diff-mode
 Stryker runs at the end of Wave 4 (`E16`).
+
+### E15: multi-source Kafka & autonomous S3/GCS prefix poller
+
+[Package E15](packages/e15-multi-kafka-and-prefix-sync.md) is locally qualified on Linux `x86_64`
+(`feat/integrations-e15-multi-kafka-and-prefix-sync`) and merged into `feat/integrations`: `0` warnings /
+`0` errors Release build, `24/24` native checks, `4,489/4,489` unit checks (`78.08%` L / `77.06%` B
+whole-engine Cobertura), `2/2` real ClickHouse `25.3` integration checks
+(`MultiKafkaAndPrefixSyncIntegrationTests` and `OutboundSinksIntegrationTests`), and `93.35%`
+combined L coverage across E15 files (`100.00%` L across `GcsObjectAddress`, `S3ObjectAddress`,
+`PrefixSyncEndpoint`, `KafkaConnector`, `KafkaConnectorSettings`, `KafkaPoisonFence`,
+`KafkaRecordParser`, and `KafkaSourceHealth`; `92.3%` on `PrefixSyncCoordinator`). See the
+[E15 verification ledger](packages/e15-multi-kafka-and-prefix-sync-verification.md). Wave 4 diff-mode
+Stryker runs at the end of Wave 4 (`E16`).
