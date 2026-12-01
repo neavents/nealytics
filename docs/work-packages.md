@@ -527,3 +527,15 @@ Stryker runs at the end of Wave 4 (`E16`).
 `OutboundSinksIntegrationTests`), `90.55%` L `E16` / `91.45%` L Wave 4 combined Cobertura coverage,
 and Wave 4 diff-mode Stryker (`stryker-config.wave4-integrations.json --since:wave4-base`). See the
 [E16 verification ledger](packages/e16-postgres-cdc-verification.md).
+
+### D10: project-scoped OpenAPI 3.1 & SDK generator CLI
+
+[Package D10](packages/d10-openapi-and-sdk-codegen.md) is locally qualified on Linux `x86_64`
+(`feat/developer-operator-tools-d10-openapi-and-sdk-codegen`) and merged into
+`feat/developer-operator-tools`: `0` warnings / `0` errors Release build, `24/24` native checks,
+`4,529/4,529` unit checks (including in-memory Roslyn zero-diagnostic C# SDK compilation, `node --check`
+JS verification, secret/cross-project isolation, and `GET /api/v1/openapi.json` auth checks), `1/1`
+real ClickHouse `25.3` integration check (`OpenApiAndSdkIntegrationTests`), and `98.65%` combined L /
+`87.95%` B Cobertura coverage across `Features/OpenApiAndSdk/*.cs`. See the
+[D10 verification ledger](packages/d10-openapi-and-sdk-codegen-verification.md). Wave 5 diff-mode
+Stryker runs at the end of Wave 5 (`D12`).
