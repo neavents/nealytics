@@ -489,3 +489,17 @@ the end of Wave 3 (`E13`).
 (`stryker-config.wave3-formats.json --since` `487daae9`: `1,734` killed of `2,585` tested diff mutants
 prior to `CS0165` pre-init fix and paranoid test hardening). See the
 [E13 verification ledger](packages/e13-compressed-object-import-verification.md).
+
+### E14: bulletproof declarative outbound sinks
+
+[Package E14](packages/e14-outbound-sinks.md) is locally qualified on Linux `x86_64`
+(`feat/integrations-e14-outbound-sinks`) and merged into `feat/integrations`: `0` warnings /
+`0` errors Release build, `24/24` native checks, `4,470/4,470` unit checks (`77.79%` L / `77.56%` B
+whole-engine Cobertura; `100.00%` L across `AzureBlobOutboundTransport`,
+`S3AndGcsOutboundTransports`, `WebhookOutboundTransport`, `OutboundSinkModels`,
+`IOutboundSinkTransport`, `OutboundSinkOptions`, `AwsV4RequestSigner`, and `AzureSharedKeySigner`;
+`97.00%` L on `ClickHouseOutboundDataReader`; `92.63%` combined L across E14 files), and `2/2`
+real ClickHouse `25.3` integration checks (`OutboundSinksIntegrationTests` and
+`AnalyticsOutputFormatIntegrationTests`). See the
+[E14 verification ledger](packages/e14-outbound-sinks-verification.md). Wave 4 diff-mode
+Stryker runs at the end of Wave 4 (`E16`).

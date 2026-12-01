@@ -224,6 +224,11 @@ public sealed class TelemetryEngineOptions
     public List<GcsSourceOptions> GcsSources { get; set; } = [];
     public List<HttpSourceOptions> HttpSources { get; set; } = [];
     public List<S3SourceOptions> S3Sources { get; set; } = [];
+    public bool EnableOutboundSinks { get; set; }
+    public int OutboundSinkMaxJobs { get; set; } = 256;
+    public int OutboundSinkMaxRows { get; set; } = 100_000;
+    public int OutboundSinkMaxPartBytes { get; set; } = 16_777_216;
+    public List<OutboundSinkOptions> OutboundSinks { get; set; } = [];
     public int MaxConcurrentQueriesPerProject { get; set; } = 64;
     public int MaxConcurrentQueriesPerTenant { get; set; } = 32;
     public int QueryMaxExecutionSeconds { get; set; }
