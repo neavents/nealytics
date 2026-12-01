@@ -20,6 +20,7 @@ using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Features.GetSchema;
 using Nealytics.Engine.Features.ReloadConfiguration;
 using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.OpenApiAndSdk;
 using Nealytics.Engine.Features.PostgresCdc;
 using Nealytics.Engine.Features.PrefixSync;
 using Nealytics.Engine.Features.ValidateTelemetry;
@@ -184,6 +185,8 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(PostgresCdcCheckpointEnvelope))]
 [JsonSerializable(typeof(PostgresCdcSourceHealthResponse))]
 [JsonSerializable(typeof(PostgresCdcSourceListResponse))]
+[JsonSerializable(typeof(OpenApiDocumentResponse))]
+[JsonSerializable(typeof(DeveloperCliErrorResponse))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }
