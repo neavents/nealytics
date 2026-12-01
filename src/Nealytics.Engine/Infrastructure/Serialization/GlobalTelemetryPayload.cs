@@ -19,6 +19,9 @@ using Nealytics.Engine.Features.GetRetention;
 using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Features.GetSchema;
 using Nealytics.Engine.Features.ReloadConfiguration;
+using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.PostgresCdc;
+using Nealytics.Engine.Features.PrefixSync;
 using Nealytics.Engine.Features.ValidateTelemetry;
 
 public sealed class GlobalTelemetryPayload
@@ -159,6 +162,28 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(Nealytics.Engine.Features.UpsertReferenceTable.ReferenceTableRowInput))]
 [JsonSerializable(typeof(List<Nealytics.Engine.Features.UpsertReferenceTable.ReferenceTableRowInput>))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.UpsertReferenceTable.ReferenceTableUpsertResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportCreateRequest))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportReconcileRequest))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportState))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportPageResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportErrorResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundSuccessManifest))]
+[JsonSerializable(typeof(KafkaSourceListResponse))]
+[JsonSerializable(typeof(PrefixSyncWatermarkEntry))]
+[JsonSerializable(typeof(List<PrefixSyncWatermarkEntry>))]
+[JsonSerializable(typeof(PrefixSyncState))]
+[JsonSerializable(typeof(PrefixSyncEnvelope))]
+[JsonSerializable(typeof(PrefixSyncSourceStatus))]
+[JsonSerializable(typeof(PrefixSyncStatusListResponse))]
+[JsonSerializable(typeof(PostgresCdcTableProgress))]
+[JsonSerializable(typeof(List<PostgresCdcTableProgress>))]
+[JsonSerializable(typeof(PostgresCdcSourceCheckpoint))]
+[JsonSerializable(typeof(List<PostgresCdcSourceCheckpoint>))]
+[JsonSerializable(typeof(PostgresCdcCheckpointState))]
+[JsonSerializable(typeof(PostgresCdcCheckpointEnvelope))]
+[JsonSerializable(typeof(PostgresCdcSourceHealthResponse))]
+[JsonSerializable(typeof(PostgresCdcSourceListResponse))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }

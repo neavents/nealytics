@@ -69,6 +69,35 @@ internal sealed class GcsObjectClient : IDisposable
         }, cancellationToken);
     }
 
+    public Task<ListedObjectsPage> ListObjectsAsync(
+        GcsSource source,
+        string? continuationToken,
+        string? startAfter,
+        CancellationToken cancellationToken)
+    {
+        HttpRequestMessage request = new(
+            HttpMethod.Get,
+            GcsObjectAddress.CreateList(source, source.AutoSyncMaxObjectsPerPoll, continuationToken, startAfter));
+        request.Headers.AcceptEncoding.ParseAdd("identity");
+        return FetchAsync(source, request, async (response, token) =>
+        {
+            RequireStatus(response, HttpStatusCode.OK);
+            if (!ObjectSourceTransport.SupportsIdentityEncoding(response.Content.Headers))
+            {
+                throw new GcsImportException(415, "source_encoding_unsupported");
+            }
+            try
+            {
+                Stream body = await response.Content.ReadAsStreamAsync(token);
+                return await ListObjectsXmlParser.ParseAsync(body, token);
+            }
+            catch (InvalidDataException)
+            {
+                throw new GcsImportException(502, "source_protocol_error");
+            }
+        }, cancellationToken);
+    }
+
     public async Task<ObjectSourceChunk> ReadChunkAsync(GcsSource source, GcsObjectSnapshot snapshot, long offset,
         int? exactLength, CancellationToken cancellationToken)
     {

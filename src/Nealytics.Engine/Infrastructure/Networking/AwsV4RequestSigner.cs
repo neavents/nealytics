@@ -14,16 +14,23 @@ internal static class AwsV4RequestSigner
     private const string EmptyHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 
     public static void Sign(HttpRequestMessage request, string accessKey, string secretKey, string region,
-        string sessionToken, DateTimeOffset timestamp, ArrayPool<byte>? pool = null)
+        string sessionToken, DateTimeOffset timestamp, ArrayPool<byte>? pool = null) =>
+        SignPayload(request, EmptyHash, accessKey, secretKey, region, sessionToken, timestamp, pool);
+
+    public static void SignPayload(HttpRequestMessage request, string payloadSha256Lower, string accessKey,
+        string secretKey, string region, string sessionToken, DateTimeOffset timestamp, ArrayPool<byte>? pool = null)
     {
         string date = timestamp.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture);
         string instant = timestamp.UtcDateTime.ToString("yyyyMMdd'T'HHmmss'Z'", CultureInfo.InvariantCulture);
         Uri address = request.RequestUri!;
         request.Headers.Host = address.Authority;
-        request.Headers.Add("x-amz-content-sha256", EmptyHash);
+        request.Headers.Remove("x-amz-content-sha256");
+        request.Headers.Add("x-amz-content-sha256", payloadSha256Lower);
+        request.Headers.Remove("x-amz-date");
         request.Headers.Add("x-amz-date", instant);
         if (sessionToken.Length != 0)
         {
+            request.Headers.Remove("x-amz-security-token");
             request.Headers.Add("x-amz-security-token", sessionToken);
         }
         SortedDictionary<string, string> headers = new(StringComparer.Ordinal);
@@ -31,9 +38,20 @@ internal static class AwsV4RequestSigner
         {
             headers.Add(header.Key.ToLowerInvariant(), string.Join(',', header.Value));
         }
+        if (request.Content is not null)
+        {
+            foreach (KeyValuePair<string, IEnumerable<string>> header in request.Content.Headers)
+            {
+                string key = header.Key.ToLowerInvariant();
+                if (key is "content-type" or "content-length" or "content-md5")
+                {
+                    headers[key] = string.Join(',', header.Value);
+                }
+            }
+        }
         string names = string.Join(';', headers.Keys);
         string canonical = request.Method.Method + "\n" + address.AbsolutePath + "\n" + address.Query.TrimStart('?') + "\n"
-            + string.Concat(headers.Select(header => header.Key + ":" + header.Value + "\n")) + "\n" + names + "\n" + EmptyHash;
+            + string.Concat(headers.Select(header => header.Key + ":" + header.Value + "\n")) + "\n" + names + "\n" + payloadSha256Lower;
         string scope = date + "/" + region + "/s3/aws4_request";
         string toSign = "AWS4-HMAC-SHA256\n" + instant + "\n" + scope + "\n" + Hex(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
         string signature = Signature(secretKey, date, region, toSign, pool ?? ArrayPool<byte>.Shared);
