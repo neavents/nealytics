@@ -70,6 +70,31 @@ internal sealed class S3ObjectClient : IDisposable
         }, cancellationToken);
     }
 
+    public Task<ListedObjectsPage> ListObjectsAsync(
+        S3Source source,
+        string? continuationToken,
+        string? startAfter,
+        CancellationToken cancellationToken)
+    {
+        HttpRequestMessage request = new(
+            HttpMethod.Get,
+            S3ObjectAddress.CreateList(source, source.AutoSyncMaxObjectsPerPoll, continuationToken, startAfter));
+        return FetchAsync(source, request, async (response, token) =>
+        {
+            RequireStatus(response, HttpStatusCode.OK);
+            RequireEncoding(response);
+            try
+            {
+                Stream body = await response.Content.ReadAsStreamAsync(token);
+                return await ListObjectsXmlParser.ParseAsync(body, token);
+            }
+            catch (InvalidDataException)
+            {
+                throw new S3ImportException(502, "source_protocol_error");
+            }
+        }, cancellationToken);
+    }
+
     public async Task<ObjectSourceChunk> ReadChunkAsync(S3Source source, S3ObjectSnapshot snapshot, long offset,
         int? exactLength, CancellationToken cancellationToken)
     {

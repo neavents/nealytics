@@ -156,6 +156,10 @@ internal static class ReloadCompatibilityGuard
         {
             reasons.Add("topology:Kafka");
         }
+        if (!KafkaSourceListEquals(current.KafkaSources, candidate.KafkaSources))
+        {
+            reasons.Add("topology:KafkaSources");
+        }
         if (!HttpSourceListEquals(current.HttpSources, candidate.HttpSources))
         {
             reasons.Add("topology:HttpSources");
@@ -164,9 +168,22 @@ internal static class ReloadCompatibilityGuard
         {
             reasons.Add("topology:GcsSources");
         }
+        CheckBool(reasons, "topology:EnableOutboundSinks", current.EnableOutboundSinks, candidate.EnableOutboundSinks);
+        CheckInt(reasons, "topology:OutboundSinkMaxJobs", current.OutboundSinkMaxJobs, candidate.OutboundSinkMaxJobs);
+        CheckInt(reasons, "topology:OutboundSinkMaxRows", current.OutboundSinkMaxRows, candidate.OutboundSinkMaxRows);
+        CheckInt(reasons, "topology:OutboundSinkMaxPartBytes", current.OutboundSinkMaxPartBytes, candidate.OutboundSinkMaxPartBytes);
         if (!S3SourceListEquals(current.S3Sources, candidate.S3Sources))
         {
             reasons.Add("topology:S3Sources");
+        }
+        if (!OutboundSinkListEquals(current.OutboundSinks, candidate.OutboundSinks))
+        {
+            reasons.Add("topology:OutboundSinks");
+        }
+        CheckBool(reasons, "topology:EnablePostgresCdc", current.EnablePostgresCdc, candidate.EnablePostgresCdc);
+        if (!PostgresCdcSourceListEquals(current.PostgresCdcSources, candidate.PostgresCdcSources))
+        {
+            reasons.Add("topology:PostgresCdcSources");
         }
     }
 
@@ -330,6 +347,26 @@ internal static class ReloadCompatibilityGuard
         return true;
     }
 
+    private static bool KafkaSourceListEquals(
+        IReadOnlyList<NamedKafkaSourceOptions>? left,
+        IReadOnlyList<NamedKafkaSourceOptions>? right)
+    {
+        IReadOnlyList<NamedKafkaSourceOptions> a = left ?? [];
+        IReadOnlyList<NamedKafkaSourceOptions> b = right ?? [];
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Name != b[i].Name || !KafkaEquals(a[i].ToConnectorOptions(), b[i].ToConnectorOptions()))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static bool KafkaEquals(KafkaConnectorOptions? left, KafkaConnectorOptions? right)
     {
         bool leftActive = left is not null && left.Enabled;
@@ -420,7 +457,9 @@ internal static class ReloadCompatibilityGuard
                 || a[i].AccessKey != b[i].AccessKey || a[i].SecretKey != b[i].SecretKey
                 || a[i].IdentityKey != b[i].IdentityKey || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp
                 || a[i].MaxObjectBytes != b[i].MaxObjectBytes || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds
-                || a[i].Format != b[i].Format || a[i].Compression != b[i].Compression)
+                || a[i].Format != b[i].Format || a[i].Compression != b[i].Compression
+                || a[i].AutoSyncIntervalSeconds != b[i].AutoSyncIntervalSeconds
+                || a[i].AutoSyncMaxObjectsPerPoll != b[i].AutoSyncMaxObjectsPerPoll)
             {
                 return false;
             }
@@ -444,7 +483,95 @@ internal static class ReloadCompatibilityGuard
                 || a[i].SessionToken != b[i].SessionToken || a[i].PathStyle != b[i].PathStyle
                 || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp || a[i].MaxObjectBytes != b[i].MaxObjectBytes
                 || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds || a[i].Format != b[i].Format
-                || a[i].Compression != b[i].Compression)
+                || a[i].Compression != b[i].Compression
+                || a[i].AutoSyncIntervalSeconds != b[i].AutoSyncIntervalSeconds
+                || a[i].AutoSyncMaxObjectsPerPoll != b[i].AutoSyncMaxObjectsPerPoll)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool OutboundSinkListEquals(
+        IReadOnlyList<OutboundSinkOptions>? left,
+        IReadOnlyList<OutboundSinkOptions>? right)
+    {
+        IReadOnlyList<OutboundSinkOptions> a = left ?? [];
+        IReadOnlyList<OutboundSinkOptions> b = right ?? [];
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Name != b[i].Name || a[i].ProjectId != b[i].ProjectId || a[i].Provider != b[i].Provider
+                || a[i].Format != b[i].Format || a[i].Compression != b[i].Compression
+                || a[i].Endpoint != b[i].Endpoint || a[i].Bucket != b[i].Bucket || a[i].Container != b[i].Container
+                || a[i].Region != b[i].Region || a[i].Prefix != b[i].Prefix
+                || a[i].AccessKey != b[i].AccessKey || a[i].SecretKey != b[i].SecretKey || a[i].SessionToken != b[i].SessionToken
+                || a[i].AccountName != b[i].AccountName || a[i].AccountKey != b[i].AccountKey
+                || a[i].BootstrapServers != b[i].BootstrapServers || a[i].Topic != b[i].Topic
+                || a[i].SecurityProtocol != b[i].SecurityProtocol || a[i].SaslMechanism != b[i].SaslMechanism
+                || a[i].SaslUsername != b[i].SaslUsername || a[i].SaslPassword != b[i].SaslPassword
+                || a[i].SslCaPem != b[i].SslCaPem || a[i].SigningSecret != b[i].SigningSecret
+                || a[i].DirectoryPath != b[i].DirectoryPath || a[i].PathStyle != b[i].PathStyle
+                || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds
+                || !DictionaryEquals(a[i].Headers, b[i].Headers))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool PostgresCdcSourceListEquals(
+        IReadOnlyList<PostgresCdcSourceOptions>? left,
+        IReadOnlyList<PostgresCdcSourceOptions>? right)
+    {
+        IReadOnlyList<PostgresCdcSourceOptions> a = left ?? [];
+        IReadOnlyList<PostgresCdcSourceOptions> b = right ?? [];
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Name != b[i].Name || a[i].Enabled != b[i].Enabled || a[i].ProjectId != b[i].ProjectId
+                || a[i].ProjectKey != b[i].ProjectKey || a[i].Host != b[i].Host || a[i].Port != b[i].Port
+                || a[i].Database != b[i].Database || a[i].Username != b[i].Username || a[i].Password != b[i].Password
+                || a[i].SslMode != b[i].SslMode || a[i].AllowInsecurePlaintext != b[i].AllowInsecurePlaintext
+                || a[i].SslCaLocation != b[i].SslCaLocation || a[i].SlotName != b[i].SlotName
+                || a[i].PublicationName != b[i].PublicationName || a[i].AutoCreateSlot != b[i].AutoCreateSlot
+                || a[i].SnapshotMode != b[i].SnapshotMode || a[i].SnapshotBatchSize != b[i].SnapshotBatchSize
+                || a[i].PollIdleMs != b[i].PollIdleMs || a[i].PoisonPolicy != b[i].PoisonPolicy
+                || !PostgresCdcTableListEquals(a[i].Tables, b[i].Tables))
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool PostgresCdcTableListEquals(
+        IReadOnlyList<PostgresCdcTableBindingOptions>? left,
+        IReadOnlyList<PostgresCdcTableBindingOptions>? right)
+    {
+        IReadOnlyList<PostgresCdcTableBindingOptions> a = left ?? [];
+        IReadOnlyList<PostgresCdcTableBindingOptions> b = right ?? [];
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Schema != b[i].Schema || a[i].Table != b[i].Table || a[i].TargetKind != b[i].TargetKind
+                || a[i].IncludeDeletes != b[i].IncludeDeletes || a[i].ReferenceTable != b[i].ReferenceTable
+                || a[i].TenantIdColumn != b[i].TenantIdColumn || a[i].StaticTenantId != b[i].StaticTenantId
+                || a[i].KeyColumn != b[i].KeyColumn || a[i].DeleteMode != b[i].DeleteMode
+                || !System.Linq.Enumerable.SequenceEqual(a[i].KeyColumns ?? [], b[i].KeyColumns ?? [])
+                || !SourceMappingEquals(a[i].SourceMapping, b[i].SourceMapping)
+                || !DictionaryEquals(a[i].AttributeColumns, b[i].AttributeColumns))
             {
                 return false;
             }

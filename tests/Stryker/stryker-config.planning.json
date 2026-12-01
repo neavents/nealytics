@@ -38,10 +38,10 @@
       "Features/GetNamedMetric/NamedMetricRequest.cs{1007..1059}",
       "Features/GetSavedReport/SavedReportRequest.cs{322..374}",
       "Features/GetSavedReport/SavedReportRequest.cs{1871..1923}",
-      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6483..6542}",
-      "Program.cs{18958..19005}",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6572..6631}",
+      "Program.cs{22761..22808}",
       "Program.cs{0..0}",
-      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6543..6606}"
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6632..6695}"
     ]
   }
 }

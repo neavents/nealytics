@@ -59,7 +59,7 @@ public static class QuarantineEndpoint
         {
             sourceKind = null;
         }
-        else if (sourceKind is not ("kafka" or "ndjson" or "csv" or "parquet"))
+        else if (sourceKind is not ("kafka" or "ndjson" or "csv" or "parquet" or "postgres_cdc"))
         {
             return Error(400, "invalid_quarantine_list_request");
         }

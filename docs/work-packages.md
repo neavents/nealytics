@@ -489,3 +489,41 @@ the end of Wave 3 (`E13`).
 (`stryker-config.wave3-formats.json --since` `487daae9`: `1,734` killed of `2,585` tested diff mutants
 prior to `CS0165` pre-init fix and paranoid test hardening). See the
 [E13 verification ledger](packages/e13-compressed-object-import-verification.md).
+
+### E14: bulletproof declarative outbound sinks
+
+[Package E14](packages/e14-outbound-sinks.md) is locally qualified on Linux `x86_64`
+(`feat/integrations-e14-outbound-sinks`) and merged into `feat/integrations`: `0` warnings /
+`0` errors Release build, `24/24` native checks, `4,470/4,470` unit checks (`77.79%` L / `77.56%` B
+whole-engine Cobertura; `100.00%` L across `AzureBlobOutboundTransport`,
+`S3AndGcsOutboundTransports`, `WebhookOutboundTransport`, `OutboundSinkModels`,
+`IOutboundSinkTransport`, `OutboundSinkOptions`, `AwsV4RequestSigner`, and `AzureSharedKeySigner`;
+`97.00%` L on `ClickHouseOutboundDataReader`; `92.63%` combined L across E14 files), and `2/2`
+real ClickHouse `25.3` integration checks (`OutboundSinksIntegrationTests` and
+`AnalyticsOutputFormatIntegrationTests`). See the
+[E14 verification ledger](packages/e14-outbound-sinks-verification.md). Wave 4 diff-mode
+Stryker runs at the end of Wave 4 (`E16`).
+
+### E15: multi-source Kafka & autonomous S3/GCS prefix poller
+
+[Package E15](packages/e15-multi-kafka-and-prefix-sync.md) is locally qualified on Linux `x86_64`
+(`feat/integrations-e15-multi-kafka-and-prefix-sync`) and merged into `feat/integrations`: `0` warnings /
+`0` errors Release build, `24/24` native checks, `4,489/4,489` unit checks (`78.08%` L / `77.06%` B
+whole-engine Cobertura), `2/2` real ClickHouse `25.3` integration checks
+(`MultiKafkaAndPrefixSyncIntegrationTests` and `OutboundSinksIntegrationTests`), and `93.35%`
+combined L coverage across E15 files (`100.00%` L across `GcsObjectAddress`, `S3ObjectAddress`,
+`PrefixSyncEndpoint`, `KafkaConnector`, `KafkaConnectorSettings`, `KafkaPoisonFence`,
+`KafkaRecordParser`, and `KafkaSourceHealth`; `92.3%` on `PrefixSyncCoordinator`). See the
+[E15 verification ledger](packages/e15-multi-kafka-and-prefix-sync-verification.md). Wave 4 diff-mode
+Stryker runs at the end of Wave 4 (`E16`).
+
+### E16: self-contained PostgreSQL snapshot & logical replication (CDC)
+
+[Package E16](packages/e16-postgres-cdc.md) is locally qualified on Linux `x86_64`
+(`feat/integrations-e16-postgres-cdc`) and merged into `feat/integrations`, completing **Wave 4**
+(`E14` + `E15` + `E16`): `0` warnings / `0` errors Release build, `24/24` native checks,
+`4,516/4,516` unit checks, `3/3` real ClickHouse `25.3` + `postgres:17-alpine` integration checks
+(`PostgresCdcIntegrationTests`, `MultiKafkaAndPrefixSyncIntegrationTests`,
+`OutboundSinksIntegrationTests`), `90.55%` L `E16` / `91.45%` L Wave 4 combined Cobertura coverage,
+and Wave 4 diff-mode Stryker (`stryker-config.wave4-integrations.json --since:wave4-base`). See the
+[E16 verification ledger](packages/e16-postgres-cdc-verification.md).
