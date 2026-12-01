@@ -51,7 +51,7 @@ internal sealed class PrefixSyncWatermarkJournal : IDisposable
             return [];
         }
         byte[] raw = File.ReadAllBytes(_statePath);
-        PrefixSyncEnvelope? envelope;
+        PrefixSyncEnvelope? envelope = null;
         try
         {
             envelope = JsonSerializer.Deserialize(raw, TelemetryAotContext.Default.PrefixSyncEnvelope);

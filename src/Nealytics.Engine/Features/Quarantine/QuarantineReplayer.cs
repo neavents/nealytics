@@ -16,6 +16,7 @@ using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Features.ImportParquet;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.PostgresCdc;
 using Nealytics.Engine.Features.SourceMapping;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Security;
@@ -31,7 +32,8 @@ internal sealed class QuarantineReplayer(
     NdjsonSourceMappings? ndjsonMappings = null,
     CsvSourceMappings? csvMappings = null,
     KafkaConnectorSettings? kafkaSettings = null,
-    ParquetSourceMappings? parquetMappings = null)
+    ParquetSourceMappings? parquetMappings = null,
+    PostgresCdcSourceRegistry? postgresCdcRegistry = null)
 {
     public async Task<ReplayResult> ReplayAsync(
         Guid quarantineId, IngestionKeyPolicy policy, CancellationToken cancellationToken)
@@ -67,6 +69,16 @@ internal sealed class QuarantineReplayer(
                 return ReplayResult.Fail(404, "parquet_mapping_not_found");
             }
             (payload, parseError) = ParseJsonRecord(rawBytes, pqMapping);
+        }
+        else if (entry.SourceKind == "postgres_cdc")
+        {
+            SourceRecordMapping? pgMapping = postgresCdcRegistry?.FindEventMappingForQuarantine(
+                policy.PinnedProject!, entry.SourceName);
+            if (pgMapping is null)
+            {
+                return ReplayResult.Fail(404, "postgres_cdc_mapping_not_found");
+            }
+            (payload, parseError) = ParseJsonRecord(rawBytes, pgMapping);
         }
         else
         {

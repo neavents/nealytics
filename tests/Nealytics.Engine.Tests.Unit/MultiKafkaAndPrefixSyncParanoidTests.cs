@@ -14,6 +14,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using Nealytics.Engine.Features.GcsImport;
 using Nealytics.Engine.Features.ImportJobs;
+using Nealytics.Engine.Features.ImportNdjson;
 using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Features.PrefixSync;
 using Nealytics.Engine.Features.ReloadConfiguration;
@@ -310,6 +311,12 @@ public sealed class MultiKafkaAndPrefixSyncParanoidTests
             await Assert.ThrowsAsync<InvalidDataException>(() =>
                 ListObjectsXmlParser.ParseAsync(new MemoryStream(Encoding.UTF8.GetBytes(badXml)), CancellationToken.None));
         }
+        byte[] exactMaxXml = new byte[ListObjectsXmlParser.MaxXmlResponseBytes];
+        Array.Fill(exactMaxXml, (byte)' ');
+        Encoding.UTF8.GetBytes("<ListBucketResult/>").CopyTo(exactMaxXml, 0);
+        ListedObjectsPage exactPage = await ListObjectsXmlParser.ParseAsync(new MemoryStream(exactMaxXml), CancellationToken.None);
+        Assert.Empty(exactPage.Items);
+
         byte[] tooBigXml = new byte[ListObjectsXmlParser.MaxXmlResponseBytes + 1];
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             ListObjectsXmlParser.ParseAsync(new MemoryStream(tooBigXml), CancellationToken.None));
@@ -350,6 +357,23 @@ public sealed class MultiKafkaAndPrefixSyncParanoidTests
             Assert.NotEqual(File.ReadAllBytes(wmPath), tampered);
             File.WriteAllBytes(wmPath, tampered);
             Assert.Throws<InvalidDataException>(() => new PrefixSyncWatermarkStore(new PrefixSyncWatermarkJournal(walDir)));
+
+            File.WriteAllText(wmPath, "{bad json");
+            using (PrefixSyncWatermarkJournal badJ1 = new(walDir))
+            {
+                Assert.Throws<InvalidDataException>(() => badJ1.Load());
+            }
+            File.WriteAllText(wmPath, "{\"version\":2,\"checksum\":\"x\",\"state\":{\"version\":1,\"entries\":[]}}");
+            using (PrefixSyncWatermarkJournal badJ2 = new(walDir))
+            {
+                Assert.Throws<InvalidDataException>(() => badJ2.Load());
+            }
+
+            ListedObjectsPage emptyPage = await ListObjectsXmlParser.ParseAsync(
+                new MemoryStream(Encoding.UTF8.GetBytes("<ListBucketResult/>")),
+                CancellationToken.None);
+            Assert.False(emptyPage.IsTruncated);
+            Assert.Empty(emptyPage.Items);
         }
         finally
         {
@@ -470,6 +494,28 @@ public sealed class MultiKafkaAndPrefixSyncParanoidTests
                 Assert.Equal("gcs-b", onlyB.SourceName);
                 Assert.Equal(1, onlyB.ImportedObjects);
                 Assert.Null(onlyB.LastError);
+            }
+
+            // Exercise PrefixSyncHostedService loop + graceful cancellation explicitly.
+            using (PrefixSyncHostedService hosted = new(syncCoord))
+            {
+                await hosted.StartAsync(CancellationToken.None);
+                await Task.Delay(80);
+                await hosted.StopAsync(CancellationToken.None);
+            }
+
+            // Empty hosted service returns immediately when no active sources exist.
+            using PrefixSyncCoordinator emptyCoord = new(
+                syncFactory.Services,
+                syncFactory.Services.GetRequiredService<PrefixSyncWatermarkStore>(),
+                syncFactory.Services.GetRequiredService<ImportJobStore>(),
+                syncFactory.Services.GetRequiredService<ImportJobContracts>(),
+                syncFactory.Services.GetRequiredService<NdjsonImportLimits>(),
+                Options.Create(baseOpts));
+            using (PrefixSyncHostedService inactiveHosted = new(emptyCoord))
+            {
+                await inactiveHosted.StartAsync(CancellationToken.None);
+                await inactiveHosted.StopAsync(CancellationToken.None);
             }
         }
         finally

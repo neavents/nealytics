@@ -516,3 +516,14 @@ combined L coverage across E15 files (`100.00%` L across `GcsObjectAddress`, `S3
 `KafkaRecordParser`, and `KafkaSourceHealth`; `92.3%` on `PrefixSyncCoordinator`). See the
 [E15 verification ledger](packages/e15-multi-kafka-and-prefix-sync-verification.md). Wave 4 diff-mode
 Stryker runs at the end of Wave 4 (`E16`).
+
+### E16: self-contained PostgreSQL snapshot & logical replication (CDC)
+
+[Package E16](packages/e16-postgres-cdc.md) is locally qualified on Linux `x86_64`
+(`feat/integrations-e16-postgres-cdc`) and merged into `feat/integrations`, completing **Wave 4**
+(`E14` + `E15` + `E16`): `0` warnings / `0` errors Release build, `24/24` native checks,
+`4,516/4,516` unit checks, `3/3` real ClickHouse `25.3` + `postgres:17-alpine` integration checks
+(`PostgresCdcIntegrationTests`, `MultiKafkaAndPrefixSyncIntegrationTests`,
+`OutboundSinksIntegrationTests`), `90.55%` L `E16` / `91.45%` L Wave 4 combined Cobertura coverage,
+and Wave 4 diff-mode Stryker (`stryker-config.wave4-integrations.json --since:wave4-base`). See the
+[E16 verification ledger](packages/e16-postgres-cdc-verification.md).
