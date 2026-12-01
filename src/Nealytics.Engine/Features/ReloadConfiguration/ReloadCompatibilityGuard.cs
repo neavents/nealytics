@@ -164,9 +164,17 @@ internal static class ReloadCompatibilityGuard
         {
             reasons.Add("topology:GcsSources");
         }
+        CheckBool(reasons, "topology:EnableOutboundSinks", current.EnableOutboundSinks, candidate.EnableOutboundSinks);
+        CheckInt(reasons, "topology:OutboundSinkMaxJobs", current.OutboundSinkMaxJobs, candidate.OutboundSinkMaxJobs);
+        CheckInt(reasons, "topology:OutboundSinkMaxRows", current.OutboundSinkMaxRows, candidate.OutboundSinkMaxRows);
+        CheckInt(reasons, "topology:OutboundSinkMaxPartBytes", current.OutboundSinkMaxPartBytes, candidate.OutboundSinkMaxPartBytes);
         if (!S3SourceListEquals(current.S3Sources, candidate.S3Sources))
         {
             reasons.Add("topology:S3Sources");
+        }
+        if (!OutboundSinkListEquals(current.OutboundSinks, candidate.OutboundSinks))
+        {
+            reasons.Add("topology:OutboundSinks");
         }
     }
 
@@ -445,6 +453,38 @@ internal static class ReloadCompatibilityGuard
                 || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp || a[i].MaxObjectBytes != b[i].MaxObjectBytes
                 || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds || a[i].Format != b[i].Format
                 || a[i].Compression != b[i].Compression)
+            {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static bool OutboundSinkListEquals(
+        IReadOnlyList<OutboundSinkOptions>? left,
+        IReadOnlyList<OutboundSinkOptions>? right)
+    {
+        IReadOnlyList<OutboundSinkOptions> a = left ?? [];
+        IReadOnlyList<OutboundSinkOptions> b = right ?? [];
+        if (a.Count != b.Count)
+        {
+            return false;
+        }
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i].Name != b[i].Name || a[i].ProjectId != b[i].ProjectId || a[i].Provider != b[i].Provider
+                || a[i].Format != b[i].Format || a[i].Compression != b[i].Compression
+                || a[i].Endpoint != b[i].Endpoint || a[i].Bucket != b[i].Bucket || a[i].Container != b[i].Container
+                || a[i].Region != b[i].Region || a[i].Prefix != b[i].Prefix
+                || a[i].AccessKey != b[i].AccessKey || a[i].SecretKey != b[i].SecretKey || a[i].SessionToken != b[i].SessionToken
+                || a[i].AccountName != b[i].AccountName || a[i].AccountKey != b[i].AccountKey
+                || a[i].BootstrapServers != b[i].BootstrapServers || a[i].Topic != b[i].Topic
+                || a[i].SecurityProtocol != b[i].SecurityProtocol || a[i].SaslMechanism != b[i].SaslMechanism
+                || a[i].SaslUsername != b[i].SaslUsername || a[i].SaslPassword != b[i].SaslPassword
+                || a[i].SslCaPem != b[i].SslCaPem || a[i].SigningSecret != b[i].SigningSecret
+                || a[i].DirectoryPath != b[i].DirectoryPath || a[i].PathStyle != b[i].PathStyle
+                || a[i].AllowInsecureHttp != b[i].AllowInsecureHttp || a[i].RequestTimeoutSeconds != b[i].RequestTimeoutSeconds
+                || !DictionaryEquals(a[i].Headers, b[i].Headers))
             {
                 return false;
             }

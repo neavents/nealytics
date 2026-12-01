@@ -159,6 +159,13 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(Nealytics.Engine.Features.UpsertReferenceTable.ReferenceTableRowInput))]
 [JsonSerializable(typeof(List<Nealytics.Engine.Features.UpsertReferenceTable.ReferenceTableRowInput>))]
 [JsonSerializable(typeof(Nealytics.Engine.Features.UpsertReferenceTable.ReferenceTableUpsertResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportCreateRequest))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportReconcileRequest))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportState))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportPageResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundExportErrorResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Features.OutboundSinks.OutboundSuccessManifest))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }

@@ -5,6 +5,7 @@ using Nealytics.Engine.Tests.Shared.Base;
 
 namespace Nealytics.Engine.Tests.Unit;
 
+[Collection("Recovery accounting")]
 public class TelemetryDiagnosticsTests : UnitTestBase
 {
     [Fact]

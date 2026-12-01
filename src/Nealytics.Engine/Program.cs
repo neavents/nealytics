@@ -18,6 +18,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.OutboundSinks;
 using Nealytics.Engine.Features.Quarantine;
 using Nealytics.Engine.Features.ReloadConfiguration;
 using Nealytics.Engine.Features.GetActiveUsers;
@@ -351,6 +352,20 @@ if (s3Sources.Count != 0)
     builder.Services.AddSingleton<S3ObjectClient>();
     builder.Services.AddSingleton<S3ImportCoordinator>();
 }
+using OutboundSinkRegistry outboundSinks = new(engineOpts, projectCatalog);
+if (engineOpts.EnableOutboundSinks)
+{
+    OutboundSinkLimits outboundLimits = OutboundSinkLimits.Create(engineOpts);
+    builder.Services.AddSingleton(outboundLimits);
+    builder.Services.AddSingleton(outboundSinks);
+    builder.Services.AddSingleton(services => new OutboundExportStore(
+        new OutboundExportJournal(services.GetRequiredService<IOptions<TelemetryEngineOptions>>().Value.WriteAheadLogDirectory),
+        outboundLimits.MaxJobs));
+    builder.Services.AddHostedService(services => services.GetRequiredService<OutboundExportStore>());
+    builder.Services.AddSingleton<IOutboundDataReader, ClickHouseOutboundDataReader>();
+    builder.Services.AddSingleton<IOutboundSinkTransport, OutboundSinkDispatcher>();
+    builder.Services.AddSingleton<OutboundExportCoordinator>();
+}
 builder.Services.AddSingleton<TelemetryChannelBroker>();
 builder.Services.AddSingleton<ApiKeyValidator>();
 builder.Services.AddSingleton<ITenantAttributeWriter, ClickHouseTenantAttributeWriter>();
@@ -555,6 +570,10 @@ if (!string.IsNullOrEmpty(engineOpts.AdminReloadKey))
 if (s3Sources.Count != 0)
 {
     app.MapS3Import();
+}
+if (engineOpts.EnableOutboundSinks)
+{
+    app.MapOutboundSinks();
 }
 app.MapGetProjectTimeline();
 app.MapGetSessionAnalytics();
