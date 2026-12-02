@@ -207,12 +207,20 @@ public sealed class ClickHouseConnectionStringBuilder
 
     private static ClickHouseEndpoint ParseEndpoint(string entry, int defaultPort)
     {
-        if (entry.StartsWith('[') && entry.Contains(']', StringComparison.Ordinal))
+        if (entry.StartsWith('['))
         {
             int closeBracket = entry.IndexOf(']');
-            string ipv6Host = entry.Substring(1, closeBracket - 1);
-            if (closeBracket + 1 < entry.Length && entry[closeBracket + 1] == ':')
+            if (closeBracket <= 1)
             {
+                throw new FormatException($"Invalid IPv6 ClickHouse host entry '{entry}'.");
+            }
+            string ipv6Host = entry.Substring(1, closeBracket - 1);
+            if (closeBracket + 1 < entry.Length)
+            {
+                if (entry[closeBracket + 1] != ':')
+                {
+                    throw new FormatException($"Invalid ClickHouse host entry '{entry}'.");
+                }
                 int explicitPort = ParsePort(entry.AsSpan(closeBracket + 2), entry);
                 return new ClickHouseEndpoint(ipv6Host, explicitPort);
             }
@@ -336,6 +344,10 @@ public sealed class ClickHouseConnectionStringBuilder
                 {
                     AllowInvalidServerCertificate = allowInvalid;
                 }
+                else
+                {
+                    throw new FormatException($"Invalid ClickHouse AllowInvalidServerCertificate flag '{value}'.");
+                }
                 break;
             case "connecttimeout":
             case "connect timeout":
@@ -428,6 +440,18 @@ public sealed class ClickHouseConnectionStringBuilder
         if (_tlsCaFile is not null)
         {
             sb.Append(";TlsCaFile=").Append(_tlsCaFile);
+        }
+        if (_allowInvalidServerCertificate)
+        {
+            sb.Append(";AllowInvalidServerCertificate=true");
+        }
+        if (_readWriteTimeout != TimeSpan.FromSeconds(30))
+        {
+            sb.Append(";ReadWriteTimeout=").Append(((int)_readWriteTimeout.TotalSeconds).ToString(CultureInfo.InvariantCulture));
+        }
+        if (_zstdCompressionLevel != 1)
+        {
+            sb.Append(";ZstdCompressionLevel=").Append(_zstdCompressionLevel.ToString(CultureInfo.InvariantCulture));
         }
         return sb.ToString();
     }
