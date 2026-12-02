@@ -9,11 +9,16 @@
     <PublishSingleFile>true</PublishSingleFile>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
+    <PublishTrimmed>true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
     <RootNamespace>Nealytics.Engine</RootNamespace>
     <ServerGarbageCollection>true</ServerGarbageCollection>
+    <GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
     <TieredPGO>true</TieredPGO>
   </PropertyGroup>
@@ -33,6 +38,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <TrimmerRootAssembly Include="Nealytics.Engine" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Nealytics.Engine.Tests.Unit" />
     <InternalsVisibleTo Include="Nealytics.Engine.Tests.Integration" />
     <InternalsVisibleTo Include="Nealytics.Engine.Tests.Native" />
@@ -47,5 +56,14 @@
     <EmbeddedResource Include="../../licenses/Kafka.LICENSES.txt" LogicalName="Kafka.LICENSES.txt" />
     <EmbeddedResource Include="../../licenses/ZstdSharp.LICENSES.txt" LogicalName="ZstdSharp.LICENSES.txt" />
   </ItemGroup>
+
+  <Target Name="ExcludeRedundantLibrdkafkaNativeAssets"
+          BeforeTargets="_ComputeFilesToBundle;GenerateSingleFileBundle;CopyFilesToPublishDirectory"
+          Condition="'$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Filename)' == 'alpine-librdkafka' or '%(Filename)' == 'centos8-librdkafka'" />
+    </ItemGroup>
+  </Target>
 
 </Project>

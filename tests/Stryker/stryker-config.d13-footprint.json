@@ -1,0 +1,28 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~FootprintAndHealthCheckParanoidTests|FullyQualifiedName~AnalyticsPlanHttpTests|FullyQualifiedName~NamedMetricHttpTests|FullyQualifiedName~SavedReport|FullyQualifiedName~RichAnalyticsParanoidTests|FullyQualifiedName~McpServerParanoidTests",
+    "mutation-level": "Standard",
+    "coverage-analysis": "perTest",
+    "concurrency": 2,
+    "reporters": [
+      "dots",
+      "json"
+    ],
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 0
+    },
+    "mutate": [
+      "Features/HealthCheckCli/*.cs",
+      "Features/GetAnalyticsPlan/GetAnalyticsPlanEndpoint.cs",
+      "Features/GetNamedMetric/GetNamedMetricEndpoint.cs",
+      "Features/GetSavedReport/GetSavedReportEndpoint.cs",
+      "Features/McpServer/McpToolDispatcher.cs{2172..2528}"
+    ]
+  }
+}

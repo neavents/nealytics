@@ -58,7 +58,8 @@ public static class McpToolDispatcher
         ArgumentNullException.ThrowIfNull(request);
         return request.Headers.ContainsKey("X-Project-Key")
             || request.Query.ContainsKey("k")
-            || request.Headers.ContainsKey("X-Admin-Reload-Key");
+            || request.Headers.ContainsKey("X-Admin-Reload-Key")
+            || request.Headers.ContainsKey("X-Admin-Key");
     }
 
     public static bool IsJsonContentType(string? rawContentType)
