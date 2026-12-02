@@ -88,19 +88,19 @@ internal static class ClickHouseBlockEncoder
             ArraySegment<string?> seg => ClickHouseColumnSources.NullableString(name, seg),
             string?[] arr => ClickHouseColumnSources.NullableString(name, arr),
             ArraySegment<uint> seg => ClickHouseColumnSources.UInt32(name, seg),
-            uint[] arr => ClickHouseColumnSources.UInt32(name, arr),
+            uint[] arr when arr.GetType() == typeof(uint[]) => ClickHouseColumnSources.UInt32(name, arr),
             ArraySegment<int> seg => ClickHouseColumnSources.Int32(name, seg),
-            int[] arr => ClickHouseColumnSources.Int32(name, arr),
+            int[] arr when arr.GetType() == typeof(int[]) => ClickHouseColumnSources.Int32(name, arr),
             ArraySegment<long> seg => ClickHouseColumnSources.Int64(name, seg),
-            long[] arr => ClickHouseColumnSources.Int64(name, arr),
+            long[] arr when arr.GetType() == typeof(long[]) => ClickHouseColumnSources.Int64(name, arr),
             ArraySegment<ulong> seg => ClickHouseColumnSources.UInt64(name, seg),
-            ulong[] arr => ClickHouseColumnSources.UInt64(name, arr),
+            ulong[] arr when arr.GetType() == typeof(ulong[]) => ClickHouseColumnSources.UInt64(name, arr),
             ArraySegment<double> seg => ClickHouseColumnSources.Float64(name, seg),
             double[] arr => ClickHouseColumnSources.Float64(name, arr),
             ArraySegment<float> seg => ClickHouseColumnSources.Float32(name, seg),
             float[] arr => ClickHouseColumnSources.Float32(name, arr),
             ArraySegment<byte> seg => ClickHouseColumnSources.UInt8(name, seg),
-            byte[] arr => ClickHouseColumnSources.UInt8(name, arr),
+            byte[] arr when arr.GetType() == typeof(byte[]) => ClickHouseColumnSources.UInt8(name, arr),
             ArraySegment<byte?> seg => ClickHouseColumnSources.NullableUInt8(name, seg),
             byte?[] arr => ClickHouseColumnSources.NullableUInt8(name, arr),
             ArraySegment<ushort?> seg => ClickHouseColumnSources.NullableUInt16(name, seg),
@@ -279,15 +279,7 @@ internal sealed class StringColumnSource(string name, ReadOnlyMemory<string> val
 
         if (targetType.Kind == ClickHouseTypeKind.FixedString)
         {
-            int fixedWidth = targetType.SizeOrPrecision;
-            Span<byte> scratch = fixedWidth <= 256 ? stackalloc byte[fixedWidth] : new byte[fixedWidth];
-            for (int i = 0; i < rowCount; i++)
-            {
-                scratch.Clear();
-                string s = span[i] ?? string.Empty;
-                int bytes = System.Text.Encoding.UTF8.GetBytes(s.AsSpan(0, Math.Min(s.Length, fixedWidth)), scratch);
-                writer.WriteBytes(scratch);
-            }
+            WriteFixedStrings(writer, Name, targetType.SizeOrPrecision, span, rowCount);
             return;
         }
 
@@ -300,6 +292,55 @@ internal sealed class StringColumnSource(string name, ReadOnlyMemory<string> val
         {
             writer.WriteString(span[i]);
         }
+    }
+
+    internal static void WriteFixedStrings(
+        ClickHouseWireWriter writer,
+        string columnName,
+        int fixedWidth,
+        ReadOnlySpan<string> values,
+        int rowCount)
+    {
+        Span<byte> scratch = fixedWidth <= 256 ? stackalloc byte[fixedWidth] : new byte[fixedWidth];
+        for (int i = 0; i < rowCount; i++)
+        {
+            WriteFixedStringValue(writer, columnName, values[i], scratch);
+        }
+    }
+
+    internal static void WriteNullableFixedStrings(
+        ClickHouseWireWriter writer,
+        string columnName,
+        int fixedWidth,
+        ReadOnlySpan<string?> values,
+        int rowCount)
+    {
+        Span<byte> scratch = fixedWidth <= 256 ? stackalloc byte[fixedWidth] : new byte[fixedWidth];
+        for (int i = 0; i < rowCount; i++)
+        {
+            WriteFixedStringValue(writer, columnName, values[i], scratch);
+        }
+    }
+
+    private static void WriteFixedStringValue(
+        ClickHouseWireWriter writer,
+        string columnName,
+        string? value,
+        Span<byte> scratch)
+    {
+        scratch.Clear();
+        if (!string.IsNullOrEmpty(value))
+        {
+            int byteCount = System.Text.Encoding.UTF8.GetByteCount(value);
+            if (byteCount > scratch.Length)
+            {
+                throw new ClickHouseException(
+                    ClickHouseErrorCodes.InvalidValue,
+                    $"Value for FixedString({scratch.Length}) column '{columnName}' is {byteCount} UTF-8 bytes, exceeding {scratch.Length}.");
+            }
+            System.Text.Encoding.UTF8.GetBytes(value, scratch);
+        }
+        writer.WriteBytes(scratch);
     }
 }
 
@@ -330,6 +371,17 @@ internal sealed class NullableStringColumnSource(string name, ReadOnlyMemory<str
                 }
                 return;
             }
+            if (inner.Kind == ClickHouseTypeKind.FixedString)
+            {
+                StringColumnSource.WriteNullableFixedStrings(writer, Name, inner.SizeOrPrecision, span, rowCount);
+                return;
+            }
+        }
+
+        if (targetType.Kind == ClickHouseTypeKind.FixedString)
+        {
+            StringColumnSource.WriteNullableFixedStrings(writer, Name, targetType.SizeOrPrecision, span, rowCount);
+            return;
         }
 
         if (targetType.Kind == ClickHouseTypeKind.String)

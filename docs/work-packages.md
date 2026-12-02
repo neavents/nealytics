@@ -650,3 +650,20 @@ integration checks across `23.8-alpine` / `25.3` / `26.11-alpine`, `./scripts/sm
 `50% CPUQuota / 128 MiB` no-swap cgroup OTLP+MCP check (`50.02 MiB` cold / `51.68 MiB` warm
 `VmRSS`, `29.46 MiB` cgroup `memory.peak`; Stryker skipped per explicit owner instruction). See the
 [D15 verification ledger](packages/d15-native-aot-engine-verification.md).
+
+### B9: `Nealytics.ClickHouse` paranoid test suite, wire hardening & `v2` vs `v3` comparison reference
+
+[Package B9](packages/b9-clickhouse-paranoid-tests.md) is locally qualified on Linux `x86_64`
+(`feat/ingestion-performance-b9-clickhouse-paranoid-tests`): guards `ClickHouseBlockEncoder.WrapRawValue`
+against CLR array covariance across signed/unsigned arrays (`int[]`/`uint[]`, `long[]`/`ulong[]`,
+`byte[]`/`sbyte[]`), adds UTF-8 byte-length checks and `NullableStringColumnSource` `FixedString`
+support, extends `ClickHouseTimeMath` to full `DateTime64(0..9)` nanosecond/10ns units, hardens
+`ClickHouseTypeDescriptor`, `ClickHouseConnectionStringBuilder`, and `ClickHouseColumnReader`
+bounds validation, adds six comprehensive paranoid test suites (`325/325` tests passing in `495 ms`;
+**`95.84%` L / `91.51%` B** Cobertura coverage across `src/Nealytics.ClickHouse/` with `14` files
+at `100.0%`), and saves the unified [v2 vs v3 engineering comparison](v2-vs-v3-engineering-comparison.md)
+across architecture, ELF/container/cgroup RAM, `Octonica` vs `Nealytics.ClickHouse` benchmarks,
+and test progression. Verified with `0` build/PublishAOT warnings, `880/880` style/multi-version unit
+checks, and `15/15` live ClickHouse `25.3` integration sanity checks (Stryker skipped per explicit
+owner instruction). See the
+[B9 verification ledger](packages/b9-clickhouse-paranoid-tests-verification.md).
