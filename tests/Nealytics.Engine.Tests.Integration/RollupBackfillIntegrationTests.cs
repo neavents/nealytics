@@ -5,7 +5,7 @@ using Nealytics.Engine.Features.GetPivot;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 namespace Nealytics.Engine.Tests.Integration;
 

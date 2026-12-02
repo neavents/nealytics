@@ -1,7 +1,7 @@
 using System.Reflection;
 using System.Threading.Channels;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 namespace Nealytics.Engine.Tests.Unit;
 

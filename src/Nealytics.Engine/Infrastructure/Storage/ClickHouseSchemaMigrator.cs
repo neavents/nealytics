@@ -14,8 +14,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Storage.Rollups;
-using Octonica.ClickHouseClient;
-using Octonica.ClickHouseClient.Exceptions;
+using Nealytics.ClickHouse;
+using Nealytics.ClickHouse.Exceptions;
 
 public sealed partial class ClickHouseSchemaMigrator : IHostedService
 {
@@ -232,7 +232,14 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
 
         foreach (string statement in CoreStatementsFor(_onCluster))
         {
-            await ExecuteAsync(pooled, statement, cancellationToken).ConfigureAwait(false);
+            if (statement.Contains("MODIFY SETTING non_replicated_deduplication_window", StringComparison.Ordinal))
+            {
+                await ExecuteClusterSafeSettingAsync(pooled, statement, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await ExecuteAsync(pooled, statement, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         Dictionary<string, string> live =
@@ -428,7 +435,7 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
                 LogRollupIncomplete(_logger, rollup.Name, _rollups.UnroutableReason(rollup));
                 return;
             }
-            await ExecuteAsync(pooled, RollupRegistry.BuildTableDdl(rollup, _onCluster), cancellationToken);
+            await ExecuteClusterSafeRollupCreateAsync(pooled, RollupRegistry.BuildTableDdl(rollup, _onCluster), cancellationToken);
             bool created = await TryCreateViewAsync(pooled, RollupRegistry.BuildViewDdl(rollup, _onCluster), cancellationToken);
             if (created)
             {
@@ -454,10 +461,44 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
         }
         else
         {
-            await ExecuteAsync(pooled,
+            await ExecuteClusterSafeSettingAsync(pooled,
                 $"ALTER TABLE {Database}.{rollup.TableName}{_onCluster} MODIFY SETTING non_replicated_deduplication_window = 100000",
                 cancellationToken);
             await VerifyRollupCompletionAsync(readiness, rollup, cancellationToken);
+        }
+    }
+
+    internal static bool IsUnsupportedNonReplicatedSetting(ClickHouseServerException ex) =>
+        ex.ServerErrorCode is 115 or 452 or 48;
+
+    private static async Task ExecuteClusterSafeSettingAsync(
+        PooledClickHouseConnection pooled, string statement, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ExecuteAsync(pooled, statement, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ClickHouseServerException ex) when (IsUnsupportedNonReplicatedSetting(ex))
+        {
+        }
+    }
+
+    private static async Task ExecuteClusterSafeRollupCreateAsync(
+        PooledClickHouseConnection pooled, string statement, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ExecuteAsync(pooled, statement, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ClickHouseServerException ex) when (IsUnsupportedNonReplicatedSetting(ex))
+        {
+            const string suffix = " SETTINGS non_replicated_deduplication_window = 100000";
+            if (!statement.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                throw;
+            }
+
+            await ExecuteAsync(pooled, statement[..^suffix.Length], cancellationToken).ConfigureAwait(false);
         }
     }
 
