@@ -53,6 +53,10 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
         @"TTL\s+toDateTime\(timestamp\)\s*\+\s*(?:toInterval[Dd]ay\((\d+)\)|INTERVAL\s+(\d+)\s+DAY)",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex RetentionClausePattern = new(
+        @"\bTTL\s+(?<body>.+?)(?:\s+\bSETTINGS\b|$)",
+        RegexOptions.Compiled | RegexOptions.Singleline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static readonly Regex RetentionRulePattern = new(
         @"toDateTime\(timestamp\)\s*\+\s*(?:toInterval[Dd]ay\((?<d1>\d+)\)|INTERVAL\s+(?<d2>\d+)\s+DAY)"
         + @"(?:\s+DELETE)?(?:\s+WHERE\s+event_type\s*=\s*'(?<event>[^']*)')?",
@@ -705,20 +709,13 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
             return null;
         }
 
-        int ttlAt = createTableQuery.IndexOf("\nTTL ", StringComparison.Ordinal);
-        if (ttlAt < 0)
-        {
-            ttlAt = createTableQuery.IndexOf(" TTL ", StringComparison.Ordinal);
-        }
-
-        if (ttlAt < 0)
+        Match clause = RetentionClausePattern.Match(createTableQuery);
+        if (!clause.Success)
         {
             return null;
         }
 
-        int end = createTableQuery.IndexOf("\nSETTINGS", ttlAt, StringComparison.Ordinal);
-        string ttlText = end < 0 ? createTableQuery[ttlAt..] : createTableQuery[ttlAt..end];
-
+        string ttlText = clause.Groups["body"].Value;
         List<(int, string?)> rules = [];
 
         foreach (Match match in RetentionRulePattern.Matches(ttlText))

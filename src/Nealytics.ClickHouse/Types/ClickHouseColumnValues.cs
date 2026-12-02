@@ -564,3 +564,432 @@ internal sealed class ClickHouseTupleColumn : IClickHouseColumn
         }
     }
 }
+
+internal sealed class ClickHouseSparseColumn : IClickHouseColumn
+{
+    private readonly ClickHouseTypeDescriptor _type;
+    private int[] _nonDefaultRows;
+    private readonly int _nonDefaultCount;
+    private readonly IClickHouseColumn? _values;
+    private readonly int _rowCount;
+    private int _cursor;
+
+    public ClickHouseSparseColumn(
+        ClickHouseTypeDescriptor type,
+        int[] rentedNonDefaultRows,
+        int nonDefaultCount,
+        IClickHouseColumn? values,
+        int rowCount)
+    {
+        _type = type;
+        _nonDefaultRows = rentedNonDefaultRows;
+        _nonDefaultCount = nonDefaultCount;
+        _values = values;
+        _rowCount = rowCount;
+        _cursor = 0;
+    }
+
+    public int RowCount => _rowCount;
+
+    private int FindValueIndex(int row)
+    {
+        if ((uint)row >= (uint)_rowCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(row));
+        }
+
+        if (_nonDefaultCount == 0)
+        {
+            return -1;
+        }
+
+        int cursor = _cursor;
+        if ((uint)cursor < (uint)_nonDefaultCount)
+        {
+            int current = _nonDefaultRows[cursor];
+            if (row == current)
+            {
+                return cursor;
+            }
+            if (row < current && (cursor == 0 || row > _nonDefaultRows[cursor - 1]))
+            {
+                return -1;
+            }
+            if (row > current)
+            {
+                int nextIndex = cursor + 1;
+                if (nextIndex >= _nonDefaultCount)
+                {
+                    return -1;
+                }
+                int nextRow = _nonDefaultRows[nextIndex];
+                if (row == nextRow)
+                {
+                    _cursor = nextIndex;
+                    return nextIndex;
+                }
+                if (row < nextRow)
+                {
+                    return -1;
+                }
+            }
+        }
+
+        int idx = Array.BinarySearch(_nonDefaultRows, 0, _nonDefaultCount, row);
+        if (idx >= 0)
+        {
+            _cursor = idx;
+            return idx;
+        }
+
+        int insertion = ~idx;
+        _cursor = Math.Min(_nonDefaultCount - 1, insertion);
+        return -1;
+    }
+
+    private ClickHouseTypeDescriptor EffectiveType()
+    {
+        ClickHouseTypeDescriptor current = _type;
+        if (current.Kind == ClickHouseTypeKind.LowCardinality)
+        {
+            current = current.Children[0];
+        }
+        if (current.Kind == ClickHouseTypeKind.Nullable)
+        {
+            current = current.Children[0];
+        }
+        return current;
+    }
+
+    public bool IsNull(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.IsNull(idx);
+        }
+
+        return _type.Kind == ClickHouseTypeKind.Nullable
+            || (_type.Kind == ClickHouseTypeKind.LowCardinality && _type.Children[0].Kind == ClickHouseTypeKind.Nullable);
+    }
+
+    public object GetValue(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetValue(idx);
+        }
+
+        return IsNull(row) ? DBNull.Value : DefaultBoxedValue(_type);
+    }
+
+    public string GetString(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetString(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind is ClickHouseTypeKind.String or ClickHouseTypeKind.FixedString)
+        {
+            return string.Empty;
+        }
+        if (effective.Kind is ClickHouseTypeKind.Enum8 or ClickHouseTypeKind.Enum16)
+        {
+            long key = DefaultEnumKey(effective);
+            if (effective.EnumValues is not null && effective.EnumValues.TryGetValue(key, out string? label))
+            {
+                return label;
+            }
+            return key.ToString();
+        }
+        if (effective.Kind == ClickHouseTypeKind.Tuple)
+        {
+            object[] items = (object[])DefaultBoxedValue(effective);
+            return $"({string.Join(", ", items)})";
+        }
+        return DefaultBoxedValue(effective).ToString() ?? string.Empty;
+    }
+
+    public ReadOnlySpan<byte> GetUtf8Span(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetUtf8Span(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind is ClickHouseTypeKind.String or ClickHouseTypeKind.FixedString)
+        {
+            return ReadOnlySpan<byte>.Empty;
+        }
+        throw new InvalidCastException($"Cannot read raw UTF-8 span from '{_type.FullTypeName}'.");
+    }
+
+    public long GetInt64(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetInt64(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind is ClickHouseTypeKind.Enum8 or ClickHouseTypeKind.Enum16)
+        {
+            return DefaultEnumKey(effective);
+        }
+        if (effective.Kind is ClickHouseTypeKind.String or ClickHouseTypeKind.FixedString)
+        {
+            return long.Parse(string.Empty);
+        }
+        if (IsNumericOrBool(effective.Kind))
+        {
+            return 0L;
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as Int64.");
+    }
+
+    public ulong GetUInt64(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetUInt64(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind is ClickHouseTypeKind.Bool
+            or ClickHouseTypeKind.UInt8 or ClickHouseTypeKind.Int8
+            or ClickHouseTypeKind.UInt16 or ClickHouseTypeKind.Int16
+            or ClickHouseTypeKind.UInt32 or ClickHouseTypeKind.Int32
+            or ClickHouseTypeKind.UInt64 or ClickHouseTypeKind.Int64)
+        {
+            return 0UL;
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as UInt64.");
+    }
+
+    public double GetDouble(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetDouble(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (IsNumericOnly(effective.Kind) || IsDecimal(effective.Kind))
+        {
+            return 0d;
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as Double.");
+    }
+
+    public decimal GetDecimal(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetDecimal(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (IsDecimal(effective.Kind) || IsNumericOrBool(effective.Kind) || effective.Kind is ClickHouseTypeKind.Enum8 or ClickHouseTypeKind.Enum16)
+        {
+            return 0m;
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as Decimal.");
+    }
+
+    public Guid GetGuid(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetGuid(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind == ClickHouseTypeKind.Uuid)
+        {
+            return Guid.Empty;
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as Guid.");
+    }
+
+    public DateTime GetDateTime(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetDateTime(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind is ClickHouseTypeKind.Date
+            or ClickHouseTypeKind.Date32
+            or ClickHouseTypeKind.DateTime
+            or ClickHouseTypeKind.DateTime64)
+        {
+            return ClickHouseTimeMath.UnixEpochUtc;
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as DateTime.");
+    }
+
+    public DateTimeOffset GetDateTimeOffset(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetDateTimeOffset(idx);
+        }
+
+        return new DateTimeOffset(GetDateTime(row), TimeSpan.Zero);
+    }
+
+    public bool GetBoolean(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetBoolean(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind is ClickHouseTypeKind.Bool
+            or ClickHouseTypeKind.UInt8 or ClickHouseTypeKind.Int8
+            or ClickHouseTypeKind.UInt16 or ClickHouseTypeKind.Int16
+            or ClickHouseTypeKind.UInt32 or ClickHouseTypeKind.Int32
+            or ClickHouseTypeKind.UInt64 or ClickHouseTypeKind.Int64)
+        {
+            return false;
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as Boolean.");
+    }
+
+    private static bool IsNumericOrBool(ClickHouseTypeKind kind) =>
+        kind == ClickHouseTypeKind.Bool || IsNumericOnly(kind);
+
+    private static bool IsNumericOnly(ClickHouseTypeKind kind) => kind is
+        ClickHouseTypeKind.UInt8 or ClickHouseTypeKind.Int8
+        or ClickHouseTypeKind.UInt16 or ClickHouseTypeKind.Int16
+        or ClickHouseTypeKind.UInt32 or ClickHouseTypeKind.Int32
+        or ClickHouseTypeKind.UInt64 or ClickHouseTypeKind.Int64
+        or ClickHouseTypeKind.Float32 or ClickHouseTypeKind.Float64;
+
+    private static bool IsDecimal(ClickHouseTypeKind kind) => kind is
+        ClickHouseTypeKind.Decimal32 or ClickHouseTypeKind.Decimal64 or ClickHouseTypeKind.Decimal128;
+
+    private static long DefaultEnumKey(ClickHouseTypeDescriptor descriptor)
+    {
+        if (descriptor.EnumValues is null || descriptor.EnumValues.Count == 0 || descriptor.EnumValues.ContainsKey(0L))
+        {
+            return 0L;
+        }
+
+        foreach (KeyValuePair<long, string> entry in descriptor.EnumValues)
+        {
+            return entry.Key;
+        }
+
+        return 0L;
+    }
+
+    private static object DefaultBoxedValue(ClickHouseTypeDescriptor descriptor)
+    {
+        switch (descriptor.Kind)
+        {
+            case ClickHouseTypeKind.Bool:
+                return false;
+            case ClickHouseTypeKind.UInt8:
+                return (byte)0;
+            case ClickHouseTypeKind.Int8:
+                return (sbyte)0;
+            case ClickHouseTypeKind.UInt16:
+                return (ushort)0;
+            case ClickHouseTypeKind.Int16:
+                return (short)0;
+            case ClickHouseTypeKind.UInt32:
+                return 0u;
+            case ClickHouseTypeKind.Int32:
+                return 0;
+            case ClickHouseTypeKind.UInt64:
+                return 0UL;
+            case ClickHouseTypeKind.Int64:
+                return 0L;
+            case ClickHouseTypeKind.Float32:
+                return 0f;
+            case ClickHouseTypeKind.Float64:
+                return 0d;
+            case ClickHouseTypeKind.Decimal32:
+            case ClickHouseTypeKind.Decimal64:
+            case ClickHouseTypeKind.Decimal128:
+                return 0m;
+            case ClickHouseTypeKind.Uuid:
+                return Guid.Empty;
+            case ClickHouseTypeKind.Date:
+            case ClickHouseTypeKind.Date32:
+            case ClickHouseTypeKind.DateTime:
+            case ClickHouseTypeKind.DateTime64:
+                return ClickHouseTimeMath.UnixEpochUtc;
+            case ClickHouseTypeKind.String:
+            case ClickHouseTypeKind.FixedString:
+                return string.Empty;
+            case ClickHouseTypeKind.Enum8:
+            case ClickHouseTypeKind.Enum16:
+            {
+                long key = DefaultEnumKey(descriptor);
+                if (descriptor.EnumValues is not null && descriptor.EnumValues.TryGetValue(key, out string? label))
+                {
+                    return label;
+                }
+                return key.ToString();
+            }
+            case ClickHouseTypeKind.Nullable:
+                return DBNull.Value;
+            case ClickHouseTypeKind.LowCardinality:
+                return DefaultBoxedValue(descriptor.Children[0]);
+            case ClickHouseTypeKind.Array:
+                return descriptor.Children[0].Kind switch
+                {
+                    ClickHouseTypeKind.Float64 => Array.Empty<double>(),
+                    ClickHouseTypeKind.Float32 => Array.Empty<float>(),
+                    ClickHouseTypeKind.Int64 => Array.Empty<long>(),
+                    ClickHouseTypeKind.UInt64 => Array.Empty<ulong>(),
+                    ClickHouseTypeKind.Int32 => Array.Empty<int>(),
+                    ClickHouseTypeKind.UInt32 => Array.Empty<uint>(),
+                    ClickHouseTypeKind.String => Array.Empty<string>(),
+                    _ => Array.Empty<object>(),
+                };
+            case ClickHouseTypeKind.Map:
+                return Array.Empty<object>();
+            case ClickHouseTypeKind.Tuple:
+            {
+                object[] values = new object[descriptor.Children.Count];
+                for (int i = 0; i < descriptor.Children.Count; i++)
+                {
+                    values[i] = DefaultBoxedValue(descriptor.Children[i]);
+                }
+                return values;
+            }
+            default:
+                return string.Empty;
+        }
+    }
+
+    public void Dispose()
+    {
+        _values?.Dispose();
+        int[]? rows = _nonDefaultRows;
+        if (rows is not null && rows.Length > 0)
+        {
+            _nonDefaultRows = Array.Empty<int>();
+            ArrayPool<int>.Shared.Return(rows);
+        }
+    }
+}

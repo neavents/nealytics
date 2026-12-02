@@ -2,7 +2,7 @@ namespace Nealytics.ClickHouse.Protocol;
 
 internal static class ClickHouseProtocolRevision
 {
-    public const ulong ClientRevision = 54_459;
+    public const ulong ClientRevision = 54_465;
 
     public const ulong WithClientVersionPatch = 54_401;
     public const ulong WithSettingsSerializedAsStrings = 54_429;
@@ -15,10 +15,13 @@ internal static class ClickHouseProtocolRevision
     public const ulong WithCustomSerialization = 54_454;
     public const ulong WithAddendum = 54_458;
     public const ulong WithParameters = 54_459;
+    public const ulong WithServerQueryTimeInProgress = 54_460;
     public const ulong WithServerDisplayName = 54_372;
     public const ulong WithServerTimezone = 54_058;
     public const ulong WithPasswordComplexityRules = 54_461;
     public const ulong WithNonce = 54_462;
+    public const ulong WithTotalBytesInProgress = 54_463;
+    public const ulong WithSparseSerialization = 54_465;
 }
 
 internal static class ClickHouseClientPacket

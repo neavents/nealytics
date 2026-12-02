@@ -45,6 +45,8 @@ public sealed class ClickHouseConnection : DbConnection
         ? string.Empty
         : $"{_session.ServerInfo.MajorVersion}.{_session.ServerInfo.MinorVersion}.{_session.ServerInfo.PatchVersion}";
 
+    public ulong NegotiatedRevision => _session?.EffectiveRevision ?? 0UL;
+
     public override ConnectionState State =>
         _session is { IsBroken: true } ? ConnectionState.Broken : _state;
 
