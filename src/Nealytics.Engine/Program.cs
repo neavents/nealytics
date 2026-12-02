@@ -18,6 +18,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Nealytics.Engine.Features.BatchProcessor;
+using Nealytics.Engine.Features.ConfigDiffAndFixtures;
 using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Features.OpenApiAndSdk;
 using Nealytics.Engine.Features.OutboundSinks;
@@ -79,6 +80,13 @@ if (OpenApiAndSdkCliRunner.TryRun(
     args, Console.Out, Console.Error, out int openApiCliExitCode))
 {
     Environment.ExitCode = openApiCliExitCode;
+    return;
+}
+
+if (ConfigDiffAndFixturesCliRunner.TryRun(
+    args, Console.Out, Console.Error, out int diffFixturesExitCode))
+{
+    Environment.ExitCode = diffFixturesExitCode;
     return;
 }
 

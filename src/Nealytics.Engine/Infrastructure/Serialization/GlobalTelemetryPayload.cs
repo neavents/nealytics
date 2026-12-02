@@ -19,6 +19,7 @@ using Nealytics.Engine.Features.GetRetention;
 using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Features.GetSchema;
 using Nealytics.Engine.Features.ReloadConfiguration;
+using Nealytics.Engine.Features.ConfigDiffAndFixtures;
 using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Features.OpenApiAndSdk;
 using Nealytics.Engine.Features.PostgresCdc;
@@ -187,6 +188,11 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(PostgresCdcSourceListResponse))]
 [JsonSerializable(typeof(OpenApiDocumentResponse))]
 [JsonSerializable(typeof(DeveloperCliErrorResponse))]
+[JsonSerializable(typeof(ConfigDiffResponse))]
+[JsonSerializable(typeof(FixtureSuiteDocument))]
+[JsonSerializable(typeof(FixtureRunResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.SavedReport))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.EventSegment))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }

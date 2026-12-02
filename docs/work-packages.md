@@ -539,3 +539,16 @@ real ClickHouse `25.3` integration check (`OpenApiAndSdkIntegrationTests`), and 
 `87.95%` B Cobertura coverage across `Features/OpenApiAndSdk/*.cs`. See the
 [D10 verification ledger](packages/d10-openapi-and-sdk-codegen-verification.md). Wave 5 diff-mode
 Stryker runs at the end of Wave 5 (`D12`).
+
+### D11: declarative fixture runner & config diff CLI
+
+[Package D11](packages/d11-fixture-runner-and-diff.md) is locally qualified on Linux `x86_64`
+(`feat/developer-operator-tools-d11-fixture-runner-and-diff`) and merged into
+`feat/developer-operator-tools`: `0` warnings / `0` errors Release build, `24/24` native checks,
+`4,541/4,541` unit checks (`87.97%` L / `82.66%` B whole-engine source-only unit Cobertura), `1/1`
+real ClickHouse `25.3` integration check (`ConfigDiffAndFixturesIntegrationTests` verifying all 7
+declarative fixture modes, identity stitching, reference joins, rollup planning, and back-to-back
+isolated execution), and `86.89%` combined L / `68.72%` B Cobertura coverage across
+`Features/ConfigDiffAndFixtures/*.cs`. See the
+[D11 verification ledger](packages/d11-fixture-runner-and-diff-verification.md). Wave 5 diff-mode
+Stryker runs at the end of Wave 5 (`D12`).

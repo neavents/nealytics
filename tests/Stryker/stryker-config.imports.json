@@ -20,9 +20,9 @@
     },
     "mutate": [
       "Features/ImportNdjson/*.cs",
-      "Program.cs{12676..13148}",
-      "Program.cs{13150..13327}",
-      "Program.cs{28874..28939}",
+      "Program.cs{12909..13381}",
+      "Program.cs{13383..13560}",
+      "Program.cs{29107..29172}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7394..7705}"
     ]
   }

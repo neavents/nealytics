@@ -13,7 +13,7 @@
       "Infrastructure/Storage/WriteAheadLogger.Batch.cs",
       "Infrastructure/Storage/Wal/WalAdmission.cs",
       "Infrastructure/Storage/Wal/WalBatchAppendResult.cs",
-      "Program.cs{20880..20933}",
+      "Program.cs{21113..21166}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{4299..4351}"
     ],
     "mutation-level": "Complete",
