@@ -667,3 +667,21 @@ and test progression. Verified with `0` build/PublishAOT warnings, `880/880` sty
 checks, and `15/15` live ClickHouse `25.3` integration sanity checks (Stryker skipped per explicit
 owner instruction). See the
 [B9 verification ledger](packages/b9-clickhouse-paranoid-tests-verification.md).
+
+### B10: public OSS full type parity & 3,263-test torture, fuzz, chaos & differential oracle suite
+
+[Package B10](packages/b10-oss-types-and-torture-suite.md) is locally qualified on Linux `x86_64`
+(`feat/ingestion-performance-b10-oss-types-and-torture-suite`): extends `Nealytics.ClickHouse` to full
+public OSS type parity (`IPv4`, `IPv6`, `Int128`, `UInt128`, `Date`/`Date32`, `Bool`/`bool?`,
+`Int8`/`sbyte?`, `UInt16`, `Int16`, `Decimal`, `Nullable(Guid)`, `Nullable(DateTime)`, string-label
+and integer-key `Enum8`/`Enum16`, and zero-reflection `Array`/`Map`/`Tuple` composite writers) while
+fixing `Map(LowCardinality(...), LowCardinality(...))` prefix deserialization in `ClickHouseColumnReader`,
+expanding CLR array covariance guards across all signed/unsigned/128-bit primitive arrays, and
+delivering a Tier-4 `3,263`-test unit/torture suite (`95.43%` L / `90.47%` B Cobertura coverage,
+`14` files at `100.0%` line coverage) spanning exhaustive `0..N-1` byte-cut sweeps, `CityHash128`
+re-signed inner codec/wire fuzzers, a `1,221`-case Cartesian schema×compression×rows×chunking matrix,
+and loopback TCP `FIN`/`RST`/timeout + `50`-turn persistent session reuse tests, plus a live ClickHouse
+`25.3` HTTP `8123` `JSONEachRow` + `groupBitXor(cityHash64(...))` differential oracle suite (`20/20`
+integration tests passing, `0` build/`PublishAot=true` warnings, `884/884` style/multi-version checks;
+Stryker skipped per explicit owner instruction). See the
+[B10 verification ledger](packages/b10-oss-types-and-torture-suite-verification.md).
