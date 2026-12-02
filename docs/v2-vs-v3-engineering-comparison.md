@@ -1,16 +1,16 @@
-# Nealytics `v2` vs. `v3` (`Wave 7 + B9`) — Engineering Architecture, Footprint & Verification Comparison
+# Nealytics `v2` vs. `v3` (`Wave 7 + B10`) — Engineering Architecture, Footprint & Verification Comparison
 
-Purpose: A consolidated, citation-ready engineering reference comparing `v2` (`main` at `334bf98`), the `v3` feature-complete Compressed-JIT baseline (pre-`D13`), `D13` (`ff7a1ed`), `D14` / `B7` (`0bea960`), and `v3` **Wave 7 + `B9`** (`PublishAot=true` Full NativeAOT + `Nealytics.ClickHouse` Multi-Version/Sparse + Paranoid Suite). All figures below come strictly from direct repository inspection, build/test outputs, and recorded verification ledgers; throughput sweeps remain halted under the owner's 2026-10-30 freeze (`AGENTS.md`) and are cited only from recorded historical runs (`B7`).
+Purpose: A consolidated, citation-ready engineering reference comparing `v2` (`main` at `334bf98`), the `v3` feature-complete Compressed-JIT baseline (pre-`D13`), `D13` (`ff7a1ed`), `D14` / `B7` (`0bea960`), and `v3` **Wave 7 + `B10`** (`PublishAot=true` Full NativeAOT + `Nealytics.ClickHouse` Multi-Version/Sparse + Public OSS Full Type Parity + `3,263`-Test Torture, Fuzz, Chaos & Differential Oracle Suite). All figures below come strictly from direct repository inspection, build/test outputs, and recorded verification ledgers; throughput sweeps remain halted under the owner's 2026-10-30 freeze (`AGENTS.md`) and are cited only from recorded historical runs (`B7`).
 
 ---
 
 ## 1. Executive Architectural Comparison (`v2` vs. `v3`)
 
-| Dimension | `v2` (`main` @ `334bf98`) | `v3` (`Wave 7 + B9`, Post-`D15` & `B9`) | Engineering Shift |
+| Dimension | `v2` (`main` @ `334bf98`) | `v3` (`Wave 7 + B10`, Post-`D15` & `B10`) | Engineering Shift |
 | --- | --- | --- | --- |
 | **Compilation & Runtime** | CoreCLR JIT (`<PublishAot>false</PublishAot>`), single-file compressed bundle (`<EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>` -> `memfd` decompression) | **Full NativeAOT (`PublishAot=true`, `StripSymbols=true`, `KnownILCompilerPack 10.0.15`)**, zero JIT, zero IL, atomic `SHA256[..16]` on-demand native asset extraction (`EmbeddedNativeAssetExtractor`) | Eliminates JIT warmup, reflection metadata, `RssShmem` bundle decompression, and external `.so` files |
 | **Web Host & Hosting Stack** | `WebApplication.CreateBuilder`, `Serilog.AspNetCore 10.0.0`, `Serilog.Formatting.Compact`, unconstrained Kestrel buffers | `WebApplication.CreateSlimBuilder` (+ explicit `GuidRouteConstraint`), `Serilog.Extensions.Hosting` + `Serilog.Sinks.Console`, OpenTelemetry `1.17.0`, `resource-brackets.yaml` cgroup v2/v1 auto-sizing (`nano..large`) | Cuts base framework footprint and adapts pool/WAL/channel/Kestrel limits to host limits |
-| **ClickHouse TCP Wire Client** | `Octonica.ClickHouseClient 4.1.3` (reflection/expression trees blocking NativeAOT; `None`/`Lz4` only) | In-house zero-reflection **`Nealytics.ClickHouse`** (`None`/`Lz4`/`Zstd`, protocol `54_465` auto-negotiation, recursive `SPARSE` `ClickHouseSerializationNode` wire trees, `DateTime64(0..9)`, `__np_` setting-collision aliasing, multi-host failover + TLS CA pinning) | Unblocks full `PublishAot=true`, adds `Zstd`, cuts insert allocations up to `-95.0%` |
+| **ClickHouse TCP Wire Client** | `Octonica.ClickHouseClient 4.1.3` (reflection/expression trees blocking NativeAOT; `None`/`Lz4` only) | In-house zero-reflection **`Nealytics.ClickHouse`** (`None`/`Lz4`/`Zstd`, protocol `54_465` auto-negotiation, recursive `SPARSE` `ClickHouseSerializationNode` wire trees, full public OSS type parity `IPv4`/`IPv6`/`Int128`/`UInt128`/`Date`/`Date32`/`Bool`/`Int8`/`UInt16`/`Int16`/`Decimal`/`DateTime64(0..9)`/`Enum8`/`Enum16`/`Array`/`Map`/`Tuple`, `__np_` setting-collision aliasing, multi-host failover + TLS CA pinning) | Unblocks full `PublishAot=true`, adds `Zstd`, cuts insert allocations up to `-95.0%` |
 | **ClickHouse Multi-Version Compatibility** | Fixed server assumptions | Runtime capability probe (`ClickHouseServerCapabilities`: `system.settings` & `system.merge_tree_settings`), `nealytics_core.delivery_ledger` fallback when atomic MV/token deduplication is absent, `ReplicatedReplacingMergeTree` / `SharedReplacingMergeTree` + Cloud setting reconciliation, AST-tolerant TTL reader | Single engine artifact portable across ClickHouse `22.8–26.11+` and ClickHouse Cloud |
 | **Write-Ahead Log (WAL) & Ingestion** | Managed file I/O | Pluggable WAL boundary (`io_uring` static `liburing.a` `libnealytics_wal.so` + managed fallback), custom ingestion path, bounded microbatches, replay-safe delivery journal | Zero external `liburing.so` dependency; verified in seccomp-confined & `io_uring` containers |
 | **Declarative Analytics (`C1–C11`)** | Fixed metrics & basic reads | Named metrics (`C1`), event segments (`C2`), saved scalar/grouped/timeseries reports (`C3–C5`), formulas (`C4`), computed dimensions (`C6`), multi-project schemas (`C7`), hybrid rollup planning (`C8`), compound AST segments/`uniqCombined64`/t-digest/period compare (`C9`), behavioral actor cohorts (`C10`), `ReplacingMergeTree` reference tables (`C11`) | Domain-agnostic declarative schema model with zero custom SQL |
@@ -67,16 +67,16 @@ Captured in [b7-clickhouse-wire-client-verification.md](packages/b7-clickhouse-w
 
 ---
 
-## 4. Codebase Scale, Test Rigor & Coverage Evolution (`v2` -> `v3 Wave 7 + B9`)
+## 4. Codebase Scale, Test Rigor & Coverage Evolution (`v2` -> `v3 Wave 7 + B10`)
 
-| Metric | `v2` (`main` @ `334bf98`) | `v3` (`D13` / `D14`) | **`v3` (`Wave 7 + B9`)** |
+| Metric | `v2` (`main` @ `334bf98`) | `v3` (`D13` / `D14`) | **`v3` (`Wave 7 + B10`)** |
 | --- | ---: | ---: | ---: |
-| **Production C# files (`src/**/*.cs`)** | `94` | `~395` | **`400`** |
-| **Test C# files (`tests/**/*.cs`)** | `88` | `~265` | **`276`** |
-| **`[Fact]` / `[Theory]` declarations** | `712` | `~2,090` | **`2,184`** |
-| **`Nealytics.Engine.Tests.Unit` executed** | — | `4,593` -> `4,685` | **`4,719 / 4,719`** (`76.29%` L / `64.99%` B overall) |
-| **`Nealytics.ClickHouse.Tests` executed** | — | `29` (`B7`) -> `48` (`B8`) | **`325 / 325`** |
-| **`Nealytics.ClickHouse` Cobertura Line / Branch** | — | `59.87%` L / `49.41%` B (`B8`) | **`95.84%` L (`3,251/3,392`) / `91.51%` B (`2,147/2,346`)** (`14` files at `100.0%`) |
+| **Production C# files (`src/**/*.cs`)** | `94` | `~395` | **`402`** |
+| **Test C# files (`tests/**/*.cs`)** | `88` | `~265` | **`281`** |
+| **`[Fact]` / `[Theory]` declarations** | `712` | `~2,090` | **`2,207`** |
+| **`Nealytics.Engine.Tests.Unit` executed** | — | `4,593` -> `4,685` | **`4,719 / 4,719`** (`76.29%` L / `64.99%` B overall) + **`884/884`** post-`B10` style/multi-version check |
+| **`Nealytics.ClickHouse.Tests` executed** | — | `29` (`B7`) -> `48` (`B8`) -> `325` (`B9`) | **`3,263 / 3,263`** (`3 s`; exhaustive `0..N-1` byte-cut & CityHash128 re-signed fuzzers, `1,221`-case Cartesian matrix, `72`-case FIN/RST socket chaos, `50`-turn persistent session) |
+| **`Nealytics.ClickHouse` Cobertura Line / Branch** | — | `59.87%` L / `49.41%` B (`B8`) | **`95.43%` L (`3,985/4,176`) / `90.47%` B (`2,773/3,065`)** (`14` files at `100.0%`) |
 | **`Nealytics.Engine.Tests.Native` (`io_uring`)** | — | `24 / 24` | **`24 / 24`** (static `liburing.a`) |
-| **Live ClickHouse Multi-Version Integration** | Single pinned server | `25.3` only | **`57 / 57` across `23.8-alpine`, `25.3`, `26.11-alpine`** (`15/15` post-`B9` sanity pass on `25.3`) |
+| **Live ClickHouse Multi-Version & Differential Oracle** | Single pinned server | `25.3` only | **`57 / 57` across `23.8-alpine`, `25.3`, `26.11-alpine`** + **`20 / 20` post-`B10` differential HTTP `JSONEachRow` / `groupBitXor(cityHash64)` oracle & `Sparse` OSS suite on `25.3`** |
 | **Compiler / AOT / Style Gates** | Standard build | Trim + AOT analyzers | **`0` warnings/errors under `PublishAot=true`, `TreatWarningsAsErrors=true`, zero comments & zero `var` in `src/**`** |

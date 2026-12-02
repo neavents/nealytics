@@ -4,6 +4,8 @@ using System;
 using System.Buffers;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Globalization;
+using System.Net;
 using System.Text;
 using Nealytics.ClickHouse.Exceptions;
 
@@ -16,16 +18,24 @@ internal interface IClickHouseColumn : IDisposable
     ReadOnlySpan<byte> GetUtf8Span(int row);
     long GetInt64(int row);
     ulong GetUInt64(int row);
+    Int128 GetInt128(int row);
+    UInt128 GetUInt128(int row);
     double GetDouble(int row);
     Guid GetGuid(int row);
     DateTime GetDateTime(int row);
     DateTimeOffset GetDateTimeOffset(int row);
+    DateOnly GetDateOnly(int row);
+    IPAddress GetIpAddress(int row);
     decimal GetDecimal(int row);
     bool GetBoolean(int row);
 }
 
 internal static class ClickHouseTimeMath
 {
+    public const int EpochDayNumber = 719_162;
+    public const int MinDate32Days = -25_567;
+    public const int MaxDate32Days = 120_529;
+    public const int MaxDateDays = 65_535;
     public static readonly DateTime UnixEpochUtc = new(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc);
     private static readonly long[] ScaleDivisors =
     [
@@ -38,6 +48,12 @@ internal static class ClickHouseTimeMath
         10L,
         1L,
     ];
+
+    public static DateOnly DaysToDateOnly(int daysSinceEpoch) =>
+        DateOnly.FromDayNumber(checked(EpochDayNumber + daysSinceEpoch));
+
+    public static int DateOnlyToDays(DateOnly date) =>
+        date.DayNumber - EpochDayNumber;
 
     public static long ScaleTicksPerUnit(int precision)
     {
@@ -130,6 +146,8 @@ internal sealed class ClickHouseFixedColumn : IClickHouseColumn
         ClickHouseTypeKind.Int64 => BinaryPrimitives.ReadInt64LittleEndian(Slice(row)),
         ClickHouseTypeKind.Enum8 => (sbyte)_data[row],
         ClickHouseTypeKind.Enum16 => BinaryPrimitives.ReadInt16LittleEndian(Slice(row)),
+        ClickHouseTypeKind.Int128 => checked((long)BinaryPrimitives.ReadInt128LittleEndian(Slice(row))),
+        ClickHouseTypeKind.UInt128 => checked((long)BinaryPrimitives.ReadUInt128LittleEndian(Slice(row))),
         ClickHouseTypeKind.Float32 => (long)BinaryPrimitives.ReadSingleLittleEndian(Slice(row)),
         ClickHouseTypeKind.Float64 => (long)BinaryPrimitives.ReadDoubleLittleEndian(Slice(row)),
         _ => throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as Int64."),
@@ -145,7 +163,34 @@ internal sealed class ClickHouseFixedColumn : IClickHouseColumn
         ClickHouseTypeKind.Int32 => checked((ulong)BinaryPrimitives.ReadInt32LittleEndian(Slice(row))),
         ClickHouseTypeKind.UInt64 => BinaryPrimitives.ReadUInt64LittleEndian(Slice(row)),
         ClickHouseTypeKind.Int64 => checked((ulong)BinaryPrimitives.ReadInt64LittleEndian(Slice(row))),
+        ClickHouseTypeKind.Int128 => checked((ulong)BinaryPrimitives.ReadInt128LittleEndian(Slice(row))),
+        ClickHouseTypeKind.UInt128 => checked((ulong)BinaryPrimitives.ReadUInt128LittleEndian(Slice(row))),
         _ => throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as UInt64."),
+    };
+
+    public Int128 GetInt128(int row) => _type.Kind switch
+    {
+        ClickHouseTypeKind.Int128 => BinaryPrimitives.ReadInt128LittleEndian(Slice(row)),
+        ClickHouseTypeKind.UInt128 => checked((Int128)BinaryPrimitives.ReadUInt128LittleEndian(Slice(row))),
+        ClickHouseTypeKind.UInt64 => BinaryPrimitives.ReadUInt64LittleEndian(Slice(row)),
+        ClickHouseTypeKind.Bool or ClickHouseTypeKind.UInt8
+            or ClickHouseTypeKind.Int8 or ClickHouseTypeKind.UInt16
+            or ClickHouseTypeKind.Int16 or ClickHouseTypeKind.UInt32
+            or ClickHouseTypeKind.Int32 or ClickHouseTypeKind.Int64
+            or ClickHouseTypeKind.Enum8 or ClickHouseTypeKind.Enum16 => GetInt64(row),
+        _ => throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as Int128."),
+    };
+
+    public UInt128 GetUInt128(int row) => _type.Kind switch
+    {
+        ClickHouseTypeKind.UInt128 => BinaryPrimitives.ReadUInt128LittleEndian(Slice(row)),
+        ClickHouseTypeKind.Int128 => checked((UInt128)BinaryPrimitives.ReadInt128LittleEndian(Slice(row))),
+        ClickHouseTypeKind.Bool or ClickHouseTypeKind.UInt8
+            or ClickHouseTypeKind.Int8 or ClickHouseTypeKind.UInt16
+            or ClickHouseTypeKind.Int16 or ClickHouseTypeKind.UInt32
+            or ClickHouseTypeKind.Int32 or ClickHouseTypeKind.UInt64
+            or ClickHouseTypeKind.Int64 => GetUInt64(row),
+        _ => throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as UInt128."),
     };
 
     public double GetDouble(int row) => _type.Kind switch
@@ -160,6 +205,8 @@ internal sealed class ClickHouseFixedColumn : IClickHouseColumn
         ClickHouseTypeKind.Int16 => BinaryPrimitives.ReadInt16LittleEndian(Slice(row)),
         ClickHouseTypeKind.UInt8 => _data[row],
         ClickHouseTypeKind.Int8 => (sbyte)_data[row],
+        ClickHouseTypeKind.Int128 => (double)BinaryPrimitives.ReadInt128LittleEndian(Slice(row)),
+        ClickHouseTypeKind.UInt128 => (double)BinaryPrimitives.ReadUInt128LittleEndian(Slice(row)),
         _ => (double)GetDecimal(row),
     };
 
@@ -171,6 +218,8 @@ internal sealed class ClickHouseFixedColumn : IClickHouseColumn
             ClickHouseTypeKind.Decimal32 => BinaryPrimitives.ReadInt32LittleEndian(Slice(row)) / Pow10Decimal(scale),
             ClickHouseTypeKind.Decimal64 => BinaryPrimitives.ReadInt64LittleEndian(Slice(row)) / Pow10Decimal(scale),
             ClickHouseTypeKind.Decimal128 => Int128ToDecimal(BinaryPrimitives.ReadInt128LittleEndian(Slice(row)), (byte)scale),
+            ClickHouseTypeKind.Int128 => (decimal)BinaryPrimitives.ReadInt128LittleEndian(Slice(row)),
+            ClickHouseTypeKind.UInt128 => (decimal)BinaryPrimitives.ReadUInt128LittleEndian(Slice(row)),
             ClickHouseTypeKind.Float64 => (decimal)BinaryPrimitives.ReadDoubleLittleEndian(Slice(row)),
             ClickHouseTypeKind.Float32 => (decimal)BinaryPrimitives.ReadSingleLittleEndian(Slice(row)),
             _ => GetInt64(row),
@@ -203,6 +252,32 @@ internal sealed class ClickHouseFixedColumn : IClickHouseColumn
     };
 
     public DateTimeOffset GetDateTimeOffset(int row) => new(GetDateTime(row), TimeSpan.Zero);
+
+    public DateOnly GetDateOnly(int row) => _type.Kind switch
+    {
+        ClickHouseTypeKind.Date => ClickHouseTimeMath.DaysToDateOnly(BinaryPrimitives.ReadUInt16LittleEndian(Slice(row))),
+        ClickHouseTypeKind.Date32 => ClickHouseTimeMath.DaysToDateOnly(BinaryPrimitives.ReadInt32LittleEndian(Slice(row))),
+        ClickHouseTypeKind.DateTime or ClickHouseTypeKind.DateTime64 => DateOnly.FromDateTime(GetDateTime(row)),
+        _ => throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as DateOnly."),
+    };
+
+    public IPAddress GetIpAddress(int row)
+    {
+        if (_type.Kind == ClickHouseTypeKind.IPv4)
+        {
+            uint hostOrder = BinaryPrimitives.ReadUInt32LittleEndian(Slice(row));
+            Span<byte> ipv4Bytes = stackalloc byte[4];
+            BinaryPrimitives.WriteUInt32BigEndian(ipv4Bytes, hostOrder);
+            return new IPAddress(ipv4Bytes);
+        }
+
+        if (_type.Kind == ClickHouseTypeKind.IPv6)
+        {
+            return new IPAddress(Slice(row));
+        }
+
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as IPAddress.");
+    }
 
     public string GetString(int row)
     {
@@ -256,9 +331,12 @@ internal sealed class ClickHouseFixedColumn : IClickHouseColumn
         ClickHouseTypeKind.Int32 => BinaryPrimitives.ReadInt32LittleEndian(Slice(row)),
         ClickHouseTypeKind.UInt64 => BinaryPrimitives.ReadUInt64LittleEndian(Slice(row)),
         ClickHouseTypeKind.Int64 => BinaryPrimitives.ReadInt64LittleEndian(Slice(row)),
+        ClickHouseTypeKind.Int128 => BinaryPrimitives.ReadInt128LittleEndian(Slice(row)),
+        ClickHouseTypeKind.UInt128 => BinaryPrimitives.ReadUInt128LittleEndian(Slice(row)),
         ClickHouseTypeKind.Float32 => BinaryPrimitives.ReadSingleLittleEndian(Slice(row)),
         ClickHouseTypeKind.Float64 => BinaryPrimitives.ReadDoubleLittleEndian(Slice(row)),
         ClickHouseTypeKind.Uuid => GetGuid(row),
+        ClickHouseTypeKind.IPv4 or ClickHouseTypeKind.IPv6 => GetIpAddress(row),
         ClickHouseTypeKind.Date or ClickHouseTypeKind.Date32 or ClickHouseTypeKind.DateTime or ClickHouseTypeKind.DateTime64 => GetDateTime(row),
         ClickHouseTypeKind.Decimal32 or ClickHouseTypeKind.Decimal64 or ClickHouseTypeKind.Decimal128 => GetDecimal(row),
         _ => GetString(row),
@@ -328,10 +406,14 @@ internal sealed class ClickHouseStringColumn : IClickHouseColumn
     public object GetValue(int row) => GetString(row);
     public long GetInt64(int row) => long.Parse(GetString(row));
     public ulong GetUInt64(int row) => ulong.Parse(GetString(row));
+    public Int128 GetInt128(int row) => Int128.Parse(GetString(row), CultureInfo.InvariantCulture);
+    public UInt128 GetUInt128(int row) => UInt128.Parse(GetString(row), CultureInfo.InvariantCulture);
     public double GetDouble(int row) => double.Parse(GetString(row));
     public Guid GetGuid(int row) => Guid.Parse(GetString(row));
     public DateTime GetDateTime(int row) => DateTime.Parse(GetString(row));
     public DateTimeOffset GetDateTimeOffset(int row) => DateTimeOffset.Parse(GetString(row));
+    public DateOnly GetDateOnly(int row) => DateOnly.Parse(GetString(row), CultureInfo.InvariantCulture);
+    public IPAddress GetIpAddress(int row) => IPAddress.Parse(GetString(row));
     public decimal GetDecimal(int row) => decimal.Parse(GetString(row));
     public bool GetBoolean(int row) => bool.Parse(GetString(row));
 
@@ -372,10 +454,14 @@ internal sealed class ClickHouseNullableColumn : IClickHouseColumn
     public ReadOnlySpan<byte> GetUtf8Span(int row) => _inner.GetUtf8Span(row);
     public long GetInt64(int row) => _inner.GetInt64(row);
     public ulong GetUInt64(int row) => _inner.GetUInt64(row);
+    public Int128 GetInt128(int row) => _inner.GetInt128(row);
+    public UInt128 GetUInt128(int row) => _inner.GetUInt128(row);
     public double GetDouble(int row) => _inner.GetDouble(row);
     public Guid GetGuid(int row) => _inner.GetGuid(row);
     public DateTime GetDateTime(int row) => _inner.GetDateTime(row);
     public DateTimeOffset GetDateTimeOffset(int row) => _inner.GetDateTimeOffset(row);
+    public DateOnly GetDateOnly(int row) => _inner.GetDateOnly(row);
+    public IPAddress GetIpAddress(int row) => _inner.GetIpAddress(row);
     public decimal GetDecimal(int row) => _inner.GetDecimal(row);
     public bool GetBoolean(int row) => _inner.GetBoolean(row);
 
@@ -433,10 +519,14 @@ internal sealed class ClickHouseLowCardinalityColumn : IClickHouseColumn
     public object GetValue(int row) => IsNull(row) ? DBNull.Value : _stringCache is not null ? _stringCache[_indices[row]]! : _dictionary.GetValue(_indices[row]);
     public long GetInt64(int row) => _dictionary.GetInt64(_indices[row]);
     public ulong GetUInt64(int row) => _dictionary.GetUInt64(_indices[row]);
+    public Int128 GetInt128(int row) => _dictionary.GetInt128(_indices[row]);
+    public UInt128 GetUInt128(int row) => _dictionary.GetUInt128(_indices[row]);
     public double GetDouble(int row) => _dictionary.GetDouble(_indices[row]);
     public Guid GetGuid(int row) => _dictionary.GetGuid(_indices[row]);
     public DateTime GetDateTime(int row) => _dictionary.GetDateTime(_indices[row]);
     public DateTimeOffset GetDateTimeOffset(int row) => _dictionary.GetDateTimeOffset(_indices[row]);
+    public DateOnly GetDateOnly(int row) => _dictionary.GetDateOnly(_indices[row]);
+    public IPAddress GetIpAddress(int row) => _dictionary.GetIpAddress(_indices[row]);
     public decimal GetDecimal(int row) => _dictionary.GetDecimal(_indices[row]);
     public bool GetBoolean(int row) => _dictionary.GetBoolean(_indices[row]);
 
@@ -520,6 +610,61 @@ internal sealed class ClickHouseArrayColumn : IClickHouseColumn
                 for (int i = 0; i < len; i++) arr[i] = _elements.GetString(start + i);
                 return arr;
             }
+            case ClickHouseTypeKind.Bool:
+            {
+                bool[] arr = new bool[len];
+                for (int i = 0; i < len; i++) arr[i] = _elements.GetBoolean(start + i);
+                return arr;
+            }
+            case ClickHouseTypeKind.UInt8:
+            {
+                byte[] arr = new byte[len];
+                for (int i = 0; i < len; i++) arr[i] = checked((byte)_elements.GetUInt64(start + i));
+                return arr;
+            }
+            case ClickHouseTypeKind.Int8:
+            {
+                sbyte[] arr = new sbyte[len];
+                for (int i = 0; i < len; i++) arr[i] = checked((sbyte)_elements.GetInt64(start + i));
+                return arr;
+            }
+            case ClickHouseTypeKind.UInt16:
+            {
+                ushort[] arr = new ushort[len];
+                for (int i = 0; i < len; i++) arr[i] = checked((ushort)_elements.GetUInt64(start + i));
+                return arr;
+            }
+            case ClickHouseTypeKind.Int16:
+            {
+                short[] arr = new short[len];
+                for (int i = 0; i < len; i++) arr[i] = checked((short)_elements.GetInt64(start + i));
+                return arr;
+            }
+            case ClickHouseTypeKind.Uuid:
+            {
+                Guid[] arr = new Guid[len];
+                for (int i = 0; i < len; i++) arr[i] = _elements.GetGuid(start + i);
+                return arr;
+            }
+            case ClickHouseTypeKind.IPv4:
+            case ClickHouseTypeKind.IPv6:
+            {
+                IPAddress[] arr = new IPAddress[len];
+                for (int i = 0; i < len; i++) arr[i] = _elements.GetIpAddress(start + i);
+                return arr;
+            }
+            case ClickHouseTypeKind.Int128:
+            {
+                Int128[] arr = new Int128[len];
+                for (int i = 0; i < len; i++) arr[i] = _elements.GetInt128(start + i);
+                return arr;
+            }
+            case ClickHouseTypeKind.UInt128:
+            {
+                UInt128[] arr = new UInt128[len];
+                for (int i = 0; i < len; i++) arr[i] = _elements.GetUInt128(start + i);
+                return arr;
+            }
             default:
             {
                 object[] arr = new object[len];
@@ -533,10 +678,14 @@ internal sealed class ClickHouseArrayColumn : IClickHouseColumn
     public ReadOnlySpan<byte> GetUtf8Span(int row) => throw new InvalidCastException();
     public long GetInt64(int row) => throw new InvalidCastException();
     public ulong GetUInt64(int row) => throw new InvalidCastException();
+    public Int128 GetInt128(int row) => throw new InvalidCastException();
+    public UInt128 GetUInt128(int row) => throw new InvalidCastException();
     public double GetDouble(int row) => throw new InvalidCastException();
     public Guid GetGuid(int row) => throw new InvalidCastException();
     public DateTime GetDateTime(int row) => throw new InvalidCastException();
     public DateTimeOffset GetDateTimeOffset(int row) => throw new InvalidCastException();
+    public DateOnly GetDateOnly(int row) => throw new InvalidCastException();
+    public IPAddress GetIpAddress(int row) => throw new InvalidCastException();
     public decimal GetDecimal(int row) => throw new InvalidCastException();
     public bool GetBoolean(int row) => throw new InvalidCastException();
 
@@ -580,10 +729,14 @@ internal sealed class ClickHouseTupleColumn : IClickHouseColumn
     public ReadOnlySpan<byte> GetUtf8Span(int row) => throw new InvalidCastException();
     public long GetInt64(int row) => throw new InvalidCastException();
     public ulong GetUInt64(int row) => throw new InvalidCastException();
+    public Int128 GetInt128(int row) => throw new InvalidCastException();
+    public UInt128 GetUInt128(int row) => throw new InvalidCastException();
     public double GetDouble(int row) => throw new InvalidCastException();
     public Guid GetGuid(int row) => throw new InvalidCastException();
     public DateTime GetDateTime(int row) => throw new InvalidCastException();
     public DateTimeOffset GetDateTimeOffset(int row) => throw new InvalidCastException();
+    public DateOnly GetDateOnly(int row) => throw new InvalidCastException();
+    public IPAddress GetIpAddress(int row) => throw new InvalidCastException();
     public decimal GetDecimal(int row) => throw new InvalidCastException();
     public bool GetBoolean(int row) => throw new InvalidCastException();
 
@@ -798,11 +951,58 @@ internal sealed class ClickHouseSparseColumn : IClickHouseColumn
             or ClickHouseTypeKind.UInt8 or ClickHouseTypeKind.Int8
             or ClickHouseTypeKind.UInt16 or ClickHouseTypeKind.Int16
             or ClickHouseTypeKind.UInt32 or ClickHouseTypeKind.Int32
-            or ClickHouseTypeKind.UInt64 or ClickHouseTypeKind.Int64)
+            or ClickHouseTypeKind.UInt64 or ClickHouseTypeKind.Int64
+            or ClickHouseTypeKind.Int128 or ClickHouseTypeKind.UInt128)
         {
             return 0UL;
         }
         throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as UInt64.");
+    }
+
+    public Int128 GetInt128(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetInt128(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind is ClickHouseTypeKind.Enum8 or ClickHouseTypeKind.Enum16)
+        {
+            return DefaultEnumKey(effective);
+        }
+        if (effective.Kind is ClickHouseTypeKind.Int128 or ClickHouseTypeKind.UInt128
+            || effective.Kind is ClickHouseTypeKind.Bool
+            or ClickHouseTypeKind.UInt8 or ClickHouseTypeKind.Int8
+            or ClickHouseTypeKind.UInt16 or ClickHouseTypeKind.Int16
+            or ClickHouseTypeKind.UInt32 or ClickHouseTypeKind.Int32
+            or ClickHouseTypeKind.UInt64 or ClickHouseTypeKind.Int64)
+        {
+            return 0;
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as Int128.");
+    }
+
+    public UInt128 GetUInt128(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetUInt128(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind is ClickHouseTypeKind.Bool
+            or ClickHouseTypeKind.UInt8 or ClickHouseTypeKind.Int8
+            or ClickHouseTypeKind.UInt16 or ClickHouseTypeKind.Int16
+            or ClickHouseTypeKind.UInt32 or ClickHouseTypeKind.Int32
+            or ClickHouseTypeKind.UInt64 or ClickHouseTypeKind.Int64
+            or ClickHouseTypeKind.Int128 or ClickHouseTypeKind.UInt128)
+        {
+            return UInt128.Zero;
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as UInt128.");
     }
 
     public double GetDouble(int row)
@@ -883,6 +1083,45 @@ internal sealed class ClickHouseSparseColumn : IClickHouseColumn
         return new DateTimeOffset(GetDateTime(row), TimeSpan.Zero);
     }
 
+    public DateOnly GetDateOnly(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetDateOnly(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind is ClickHouseTypeKind.Date
+            or ClickHouseTypeKind.Date32
+            or ClickHouseTypeKind.DateTime
+            or ClickHouseTypeKind.DateTime64)
+        {
+            return new DateOnly(1970, 1, 1);
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as DateOnly.");
+    }
+
+    public IPAddress GetIpAddress(int row)
+    {
+        int idx = FindValueIndex(row);
+        if (idx >= 0)
+        {
+            return _values!.GetIpAddress(idx);
+        }
+
+        ClickHouseTypeDescriptor effective = EffectiveType();
+        if (effective.Kind == ClickHouseTypeKind.IPv4)
+        {
+            return IPAddress.Any;
+        }
+        if (effective.Kind == ClickHouseTypeKind.IPv6)
+        {
+            return IPAddress.IPv6Any;
+        }
+        throw new InvalidCastException($"Cannot read ClickHouse column '{_type.FullTypeName}' as IPAddress.");
+    }
+
     public bool GetBoolean(int row)
     {
         int idx = FindValueIndex(row);
@@ -911,6 +1150,7 @@ internal sealed class ClickHouseSparseColumn : IClickHouseColumn
         or ClickHouseTypeKind.UInt16 or ClickHouseTypeKind.Int16
         or ClickHouseTypeKind.UInt32 or ClickHouseTypeKind.Int32
         or ClickHouseTypeKind.UInt64 or ClickHouseTypeKind.Int64
+        or ClickHouseTypeKind.Int128 or ClickHouseTypeKind.UInt128
         or ClickHouseTypeKind.Float32 or ClickHouseTypeKind.Float64;
 
     private static bool IsDecimal(ClickHouseTypeKind kind) => kind is
@@ -953,6 +1193,10 @@ internal sealed class ClickHouseSparseColumn : IClickHouseColumn
                 return 0UL;
             case ClickHouseTypeKind.Int64:
                 return 0L;
+            case ClickHouseTypeKind.Int128:
+                return (Int128)0;
+            case ClickHouseTypeKind.UInt128:
+                return UInt128.Zero;
             case ClickHouseTypeKind.Float32:
                 return 0f;
             case ClickHouseTypeKind.Float64:
@@ -963,6 +1207,10 @@ internal sealed class ClickHouseSparseColumn : IClickHouseColumn
                 return 0m;
             case ClickHouseTypeKind.Uuid:
                 return Guid.Empty;
+            case ClickHouseTypeKind.IPv4:
+                return IPAddress.Any;
+            case ClickHouseTypeKind.IPv6:
+                return IPAddress.IPv6Any;
             case ClickHouseTypeKind.Date:
             case ClickHouseTypeKind.Date32:
             case ClickHouseTypeKind.DateTime:
@@ -994,6 +1242,16 @@ internal sealed class ClickHouseSparseColumn : IClickHouseColumn
                     ClickHouseTypeKind.UInt64 => Array.Empty<ulong>(),
                     ClickHouseTypeKind.Int32 => Array.Empty<int>(),
                     ClickHouseTypeKind.UInt32 => Array.Empty<uint>(),
+                    ClickHouseTypeKind.Bool => Array.Empty<bool>(),
+                    ClickHouseTypeKind.UInt8 => Array.Empty<byte>(),
+                    ClickHouseTypeKind.Int8 => Array.Empty<sbyte>(),
+                    ClickHouseTypeKind.UInt16 => Array.Empty<ushort>(),
+                    ClickHouseTypeKind.Int16 => Array.Empty<short>(),
+                    ClickHouseTypeKind.Uuid => Array.Empty<Guid>(),
+                    ClickHouseTypeKind.IPv4 => Array.Empty<IPAddress>(),
+                    ClickHouseTypeKind.IPv6 => Array.Empty<IPAddress>(),
+                    ClickHouseTypeKind.Int128 => Array.Empty<Int128>(),
+                    ClickHouseTypeKind.UInt128 => Array.Empty<UInt128>(),
                     ClickHouseTypeKind.String => Array.Empty<string>(),
                     _ => Array.Empty<object>(),
                 };

@@ -696,7 +696,7 @@ public sealed class SparseColumnWireTests
         block.Columns[5].GetValue(0).Should().BeOfType<long[]>().Which.Should().BeEmpty();
         block.Columns[6].GetValue(0).Should().BeOfType<int[]>().Which.Should().BeEmpty();
         block.Columns[7].GetValue(0).Should().BeOfType<uint[]>().Which.Should().BeEmpty();
-        block.Columns[8].GetValue(0).Should().BeOfType<object[]>().Which.Should().BeEmpty();
+        block.Columns[8].GetValue(0).Should().BeOfType<Guid[]>().Which.Should().BeEmpty();
     }
 
     [Theory]
