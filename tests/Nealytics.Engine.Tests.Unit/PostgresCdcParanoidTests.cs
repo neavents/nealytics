@@ -1064,7 +1064,7 @@ public sealed class PostgresCdcParanoidTests
         req.CertificateExtensions.Add(san.Build());
         byte[] serial = RandomNumberGenerator.GetBytes(8);
         serial[0] &= 0x7F;
-        using X509Certificate2 pub = req.Create(issuer, DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(30), serial);
+        using X509Certificate2 pub = req.Create(issuer, DateTimeOffset.UtcNow.AddHours(-12), DateTimeOffset.UtcNow.AddDays(29), serial);
         using X509Certificate2 withKey = pub.CopyWithPrivateKey(rsa);
         return X509CertificateLoader.LoadPkcs12(withKey.Export(X509ContentType.Pfx), null);
     }

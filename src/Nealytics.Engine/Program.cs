@@ -18,7 +18,10 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Nealytics.Engine.Features.BatchProcessor;
+using Nealytics.Engine.Features.ConfigDiffAndFixtures;
 using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.McpServer;
+using Nealytics.Engine.Features.OpenApiAndSdk;
 using Nealytics.Engine.Features.OutboundSinks;
 using Nealytics.Engine.Features.PostgresCdc;
 using Nealytics.Engine.Features.PrefixSync;
@@ -71,6 +74,20 @@ if (Nealytics.Engine.Features.ValidateConfiguration.ConfigurationValidationRunne
     args, Console.Out, Console.Error, out int validationExitCode))
 {
     Environment.ExitCode = validationExitCode;
+    return;
+}
+
+if (OpenApiAndSdkCliRunner.TryRun(
+    args, Console.Out, Console.Error, out int openApiCliExitCode))
+{
+    Environment.ExitCode = openApiCliExitCode;
+    return;
+}
+
+if (ConfigDiffAndFixturesCliRunner.TryRun(
+    args, Console.Out, Console.Error, out int diffFixturesExitCode))
+{
+    Environment.ExitCode = diffFixturesExitCode;
     return;
 }
 
@@ -640,6 +657,12 @@ app.MapGetActiveUsers();
 app.MapGetTopEvents();
 app.MapGetBreakdown();
 app.MapGetSchema();
+app.MapOpenApiSpec();
+if (engineOpts.EnableMcpServer)
+{
+    McpToolDispatcher.ValidateOptions(engineOpts);
+    app.MapMcpServer();
+}
 app.MapGetFunnel();
 app.MapGetPivot();
 app.MapGetDistribution();

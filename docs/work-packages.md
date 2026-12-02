@@ -527,3 +527,40 @@ Stryker runs at the end of Wave 4 (`E16`).
 `OutboundSinksIntegrationTests`), `90.55%` L `E16` / `91.45%` L Wave 4 combined Cobertura coverage,
 and Wave 4 diff-mode Stryker (`stryker-config.wave4-integrations.json --since:wave4-base`). See the
 [E16 verification ledger](packages/e16-postgres-cdc-verification.md).
+
+### D10: project-scoped OpenAPI 3.1 & SDK generator CLI
+
+[Package D10](packages/d10-openapi-and-sdk-codegen.md) is locally qualified on Linux `x86_64`
+(`feat/developer-operator-tools-d10-openapi-and-sdk-codegen`) and merged into
+`feat/developer-operator-tools`: `0` warnings / `0` errors Release build, `24/24` native checks,
+`4,529/4,529` unit checks (including in-memory Roslyn zero-diagnostic C# SDK compilation, `node --check`
+JS verification, secret/cross-project isolation, and `GET /api/v1/openapi.json` auth checks), `1/1`
+real ClickHouse `25.3` integration check (`OpenApiAndSdkIntegrationTests`), and `98.65%` combined L /
+`87.95%` B Cobertura coverage across `Features/OpenApiAndSdk/*.cs`. See the
+[D10 verification ledger](packages/d10-openapi-and-sdk-codegen-verification.md). Wave 5 diff-mode
+Stryker runs at the end of Wave 5 (`D12`).
+
+### D11: declarative fixture runner & config diff CLI
+
+[Package D11](packages/d11-fixture-runner-and-diff.md) is locally qualified on Linux `x86_64`
+(`feat/developer-operator-tools-d11-fixture-runner-and-diff`) and merged into
+`feat/developer-operator-tools`: `0` warnings / `0` errors Release build, `24/24` native checks,
+`4,541/4,541` unit checks (`87.97%` L / `82.66%` B whole-engine source-only unit Cobertura), `1/1`
+real ClickHouse `25.3` integration check (`ConfigDiffAndFixturesIntegrationTests` verifying all 7
+declarative fixture modes, identity stitching, reference joins, rollup planning, and back-to-back
+isolated execution), and `86.89%` combined L / `68.72%` B Cobertura coverage across
+`Features/ConfigDiffAndFixtures/*.cs`. See the
+[D11 verification ledger](packages/d11-fixture-runner-and-diff-verification.md). Wave 5 diff-mode
+Stryker runs at the end of Wave 5 (`D12`).
+
+### D12: built-in scoped read-only MCP server (`POST /api/v1/mcp`)
+
+[Package D12](packages/d12-readonly-mcp.md) is locally qualified on Linux `x86_64`
+(`feat/developer-operator-tools-d12-readonly-mcp`) and merged into
+`feat/developer-operator-tools`, completing **Wave 5** (`D10` + `D11` + `D12`) and all v3 gap-closure
+waves: `0` warnings / `0` errors Release build, `24/24` native checks, `4,556/4,556` unit checks
+(`87.90%` L / `82.06%` B whole-engine source-only unit Cobertura), `3/3` real ClickHouse `25.3`
+Wave 5 integration checks (`OpenApiAndSdkIntegrationTests`, `ConfigDiffAndFixturesIntegrationTests`,
+and `McpServerIntegrationTests`), `98.27%` combined L / `83.66%` B Cobertura across
+`Features/McpServer/*.cs`, and Wave 5 diff-mode Stryker (`stryker-config.wave5-devtools.json
+--since:wave5-base`). See the [D12 verification ledger](packages/d12-readonly-mcp-verification.md).
