@@ -5,6 +5,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
+using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
 using Nealytics.ClickHouse.IO;
@@ -99,11 +100,15 @@ public sealed class ClickHouseDataReader : DbDataReader
         ClickHouseTypeKind.Int32 => typeof(int),
         ClickHouseTypeKind.UInt64 => typeof(ulong),
         ClickHouseTypeKind.Int64 => typeof(long),
+        ClickHouseTypeKind.Int128 => typeof(Int128),
+        ClickHouseTypeKind.UInt128 => typeof(UInt128),
         ClickHouseTypeKind.Float32 => typeof(float),
         ClickHouseTypeKind.Float64 => typeof(double),
         ClickHouseTypeKind.Uuid => typeof(Guid),
+        ClickHouseTypeKind.IPv4 or ClickHouseTypeKind.IPv6 => typeof(IPAddress),
         ClickHouseTypeKind.Date or ClickHouseTypeKind.Date32 or ClickHouseTypeKind.DateTime or ClickHouseTypeKind.DateTime64 => typeof(DateTime),
         ClickHouseTypeKind.Decimal32 or ClickHouseTypeKind.Decimal64 or ClickHouseTypeKind.Decimal128 => typeof(decimal),
+        ClickHouseTypeKind.Array or ClickHouseTypeKind.Map or ClickHouseTypeKind.Tuple => typeof(object[]),
         _ => typeof(string),
     };
 
@@ -196,6 +201,10 @@ public sealed class ClickHouseDataReader : DbDataReader
     public override char GetChar(int ordinal) => throw new NotSupportedException();
     public override DateTime GetDateTime(int ordinal) => Col(ordinal).GetDateTime(_rowIndex);
     public DateTimeOffset GetDateTimeOffset(int ordinal) => Col(ordinal).GetDateTimeOffset(_rowIndex);
+    public DateOnly GetDateOnly(int ordinal) => Col(ordinal).GetDateOnly(_rowIndex);
+    public IPAddress GetIpAddress(int ordinal) => Col(ordinal).GetIpAddress(_rowIndex);
+    public Int128 GetInt128(int ordinal) => Col(ordinal).GetInt128(_rowIndex);
+    public UInt128 GetUInt128(int ordinal) => Col(ordinal).GetUInt128(_rowIndex);
     public override decimal GetDecimal(int ordinal) => Col(ordinal).GetDecimal(_rowIndex);
     public override double GetDouble(int ordinal) => Col(ordinal).GetDouble(_rowIndex);
     public override float GetFloat(int ordinal) => (float)Col(ordinal).GetDouble(_rowIndex);
@@ -205,6 +214,31 @@ public sealed class ClickHouseDataReader : DbDataReader
     public override long GetInt64(int ordinal) => Col(ordinal).GetInt64(_rowIndex);
     public override string GetString(int ordinal) => Col(ordinal).GetString(_rowIndex);
     public override object GetValue(int ordinal) => Col(ordinal).GetValue(_rowIndex);
+
+    public override T GetFieldValue<T>(int ordinal)
+    {
+        if (typeof(T) == typeof(DateOnly))
+        {
+            return (T)(object)GetDateOnly(ordinal);
+        }
+        if (typeof(T) == typeof(DateTimeOffset))
+        {
+            return (T)(object)GetDateTimeOffset(ordinal);
+        }
+        if (typeof(T) == typeof(IPAddress))
+        {
+            return (T)(object)GetIpAddress(ordinal);
+        }
+        if (typeof(T) == typeof(Int128))
+        {
+            return (T)(object)GetInt128(ordinal);
+        }
+        if (typeof(T) == typeof(UInt128))
+        {
+            return (T)(object)GetUInt128(ordinal);
+        }
+        return (T)GetValue(ordinal);
+    }
 
     public override int GetValues(object[] values)
     {
