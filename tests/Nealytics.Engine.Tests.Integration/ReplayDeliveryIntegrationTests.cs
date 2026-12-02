@@ -5,7 +5,7 @@ using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
 using Nealytics.Engine.Infrastructure.Storage.Delivery;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 using Testcontainers.ClickHouse;
 
 namespace Nealytics.Engine.Tests.Integration;
@@ -201,7 +201,7 @@ public sealed class ReplayDeliveryIntegrationTests
         async Task AssertUnsupportedSource()
         {
             var error = await Assert.ThrowsAsync<InvalidOperationException>(() => writer.GetSourceIdAsync(timeout.Token));
-            Assert.Equal("Replay-safe delivery requires an Atomic ReplacingMergeTree source and a deduplication window of at least 100000 blocks.", error.Message);
+            Assert.Equal("Replay-safe delivery requires a ReplacingMergeTree, ReplicatedReplacingMergeTree, or SharedReplacingMergeTree source with valid deduplication settings.", error.Message);
         }
         await AssertUnsupportedSource();
         await Execute("ALTER TABLE nealytics_core.global_events MODIFY SETTING non_replicated_deduplication_window = 100000");

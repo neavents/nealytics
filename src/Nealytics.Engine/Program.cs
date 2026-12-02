@@ -62,7 +62,7 @@ using Nealytics.Engine.Infrastructure.Security;
 using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
 using Nealytics.Engine.Infrastructure.Storage.Delivery;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Serilog;

@@ -761,7 +761,7 @@ internal static class FixtureSuiteRunner
 
     private static async Task ExecuteDeleteAsync(PooledClickHouseConnection lease, string sql, string projectId)
     {
-        await using Octonica.ClickHouseClient.ClickHouseCommand cmd = lease.Connection.CreateCommand(sql);
+        await using Nealytics.ClickHouse.ClickHouseCommand cmd = lease.Connection.CreateCommand(sql);
         cmd.Parameters.AddWithValue("p", projectId);
         await cmd.ExecuteNonQueryAsync(CancellationToken.None);
     }

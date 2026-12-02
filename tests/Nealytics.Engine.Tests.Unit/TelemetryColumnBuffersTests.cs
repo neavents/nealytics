@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Nealytics.ClickHouse.Types;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Serialization;
@@ -125,10 +126,10 @@ public class TelemetryColumnBuffersTests
         using TelemetryColumnBuffers buffers = new(1, layout);
         buffers.Fill(batch);
 
-        Dictionary<string, object?> columns = buffers.BuildColumns();
+        Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
 
-        ((ArraySegment<string?>)columns["widget_id"]!)[0].Should().Be("01ARZ3NDEKTSV4RRFFQ69G5FAV");
-        ((ArraySegment<string?>)columns["shelf_id"]!)[0].Should().Be("01ARZ3NDEKTSV4RRFFQ69G5FB0");
+        ((IClickHouseColumnSource<string?>)columns["widget_id"]).Values.Span[0].Should().Be("01ARZ3NDEKTSV4RRFFQ69G5FAV");
+        ((IClickHouseColumnSource<string?>)columns["shelf_id"]).Values.Span[0].Should().Be("01ARZ3NDEKTSV4RRFFQ69G5FB0");
         buffers.DeviceClasses[0].Should().Be("mobile");
         buffers.OperatingSystems[0].Should().Be("iOS");
         buffers.Browsers[0].Should().Be("Safari");
@@ -159,7 +160,7 @@ public class TelemetryColumnBuffersTests
         using TelemetryColumnBuffers buffers = new(1, layout);
         buffers.Fill(batch);
 
-        Dictionary<string, object?> columns = buffers.BuildColumns();
+        Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
 
         columns.Should().ContainKey("widget_id");
         columns.Should().NotContainKey("retired_id",
@@ -181,13 +182,13 @@ public class TelemetryColumnBuffersTests
         using TelemetryColumnBuffers buffers = new(1, layout);
         buffers.Fill(batch);
 
-        Dictionary<string, object?> columns = buffers.BuildColumns();
+        Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
 
         buffers.DeviceClasses[0].Should().BeEmpty();
         buffers.Countries[0].Should().BeEmpty();
-        ((ArraySegment<string>)columns["plan_tier"]!)[0].Should()
+        ((IClickHouseColumnSource<string>)columns["plan_tier"]).Values.Span[0].Should()
             .BeEmpty("a LowCardinality dimension uses empty string so GROUP BY stays total");
-        ((ArraySegment<string?>)columns["widget_id"]!)[0].Should()
+        ((IClickHouseColumnSource<string?>)columns["widget_id"]).Values.Span[0].Should()
             .BeNull("identifier dimensions stay nullable");
     }
 
@@ -208,9 +209,9 @@ public class TelemetryColumnBuffersTests
         using TelemetryColumnBuffers buffers = new(1, layout);
         buffers.Fill(batch);
 
-        Dictionary<string, object?> columns = buffers.BuildColumns();
+        Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
 
-        ((ArraySegment<string?>)columns["widget_id"]!)[0].Should()
+        ((IClickHouseColumnSource<string?>)columns["widget_id"]).Values.Span[0].Should()
             .BeNull("an empty string would otherwise become its own GROUP BY bucket meaning 'absent'");
     }
 
@@ -281,7 +282,7 @@ public class TelemetryColumnBuffersTests
         TelemetryColumnLayout layout = Layout(("widget_id", "String"), ("plan_tier", "LowCardinality"));
 
         using TelemetryColumnBuffers buffers = new(3, layout);
-        Dictionary<string, object?> columns = buffers.BuildColumns();
+        Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
 
         // The driver binds by name — a column present here but absent from the INSERT (or the
         // reverse) rejects the whole batch. Order is asserted too: the INSERT column list and the
@@ -294,13 +295,13 @@ public class TelemetryColumnBuffersTests
         declared.Should().Equal(layout.ColumnNames);
         columns.Keys.Should().BeEquivalentTo(declared);
 
-        ((ArraySegment<Guid>)columns["event_id"]!).Count.Should().Be(3);
-        ((ArraySegment<string>)columns["project_id"]!).Count.Should().Be(3);
-        ((ArraySegment<string?>)columns["object_id"]!).Count.Should().Be(3);
-        ((ArraySegment<string?>)columns["widget_id"]!).Count.Should().Be(3);
-        ((ArraySegment<string>)columns["plan_tier"]!).Count.Should().Be(3);
-        ((ArraySegment<string>)columns["device_class"]!).Count.Should().Be(3);
-        ((ArraySegment<DateTimeOffset>)columns["timestamp"]!).Count.Should().Be(3);
+        columns["event_id"].RowCount.Should().Be(3);
+        columns["project_id"].RowCount.Should().Be(3);
+        columns["object_id"].RowCount.Should().Be(3);
+        columns["widget_id"].RowCount.Should().Be(3);
+        columns["plan_tier"].RowCount.Should().Be(3);
+        columns["device_class"].RowCount.Should().Be(3);
+        columns["timestamp"].RowCount.Should().Be(3);
     }
 
     [Fact]

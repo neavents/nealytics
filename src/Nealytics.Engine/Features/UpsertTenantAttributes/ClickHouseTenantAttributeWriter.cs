@@ -7,7 +7,8 @@ using System.Threading.Tasks;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
+using Nealytics.ClickHouse.Types;
 
 public sealed class ClickHouseTenantAttributeWriter : ITenantAttributeWriter
 {
@@ -45,13 +46,13 @@ public sealed class ClickHouseTenantAttributeWriter : ITenantAttributeWriter
             stamps[i] = stamp;
         }
 
-        Dictionary<string, object?> columns = new(StringComparer.Ordinal)
+        Dictionary<string, IClickHouseColumnSource> columns = new(5, StringComparer.Ordinal)
         {
-            ["project_id"] = projects,
-            ["attribute"] = attributes,
-            ["tenant_id"] = tenants,
-            ["value"] = values,
-            ["updated_at"] = stamps,
+            ["project_id"] = ClickHouseColumnSources.String("project_id", projects),
+            ["attribute"] = ClickHouseColumnSources.String("attribute", attributes),
+            ["tenant_id"] = ClickHouseColumnSources.String("tenant_id", tenants),
+            ["value"] = ClickHouseColumnSources.String("value", values),
+            ["updated_at"] = ClickHouseColumnSources.DateTimeOffset("updated_at", stamps),
         };
 
         await using PooledClickHouseConnection lease =
@@ -62,7 +63,7 @@ public sealed class ClickHouseTenantAttributeWriter : ITenantAttributeWriter
             await using ClickHouseColumnWriter writer =
                 await lease.Connection.CreateColumnWriterAsync(InsertCommand, cancellationToken);
 
-            await writer.WriteTableAsync(columns, count, cancellationToken);
+            await writer.WriteColumnsAsync(columns, count, cancellationToken);
             await writer.EndWriteAsync(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

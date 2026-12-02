@@ -7,7 +7,8 @@ using System.Threading.Tasks;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
+using Nealytics.ClickHouse.Types;
 
 public sealed class ClickHouseReferenceAttributeWriter : IReferenceAttributeWriter
 {
@@ -52,15 +53,15 @@ public sealed class ClickHouseReferenceAttributeWriter : IReferenceAttributeWrit
             stamps[index] = stamp;
         }
 
-        Dictionary<string, object?> columns = new(StringComparer.Ordinal)
+        Dictionary<string, IClickHouseColumnSource> columns = new(7, StringComparer.Ordinal)
         {
-            ["project_id"] = projects,
-            ["tenant_id"] = tenants,
-            ["table_name"] = tables,
-            ["attribute"] = attributes,
-            ["key_value"] = keys,
-            ["value"] = values,
-            ["updated_at"] = stamps,
+            ["project_id"] = ClickHouseColumnSources.String("project_id", projects),
+            ["tenant_id"] = ClickHouseColumnSources.String("tenant_id", tenants),
+            ["table_name"] = ClickHouseColumnSources.String("table_name", tables),
+            ["attribute"] = ClickHouseColumnSources.String("attribute", attributes),
+            ["key_value"] = ClickHouseColumnSources.String("key_value", keys),
+            ["value"] = ClickHouseColumnSources.String("value", values),
+            ["updated_at"] = ClickHouseColumnSources.DateTimeOffset("updated_at", stamps),
         };
 
         await using PooledClickHouseConnection lease =
@@ -71,7 +72,7 @@ public sealed class ClickHouseReferenceAttributeWriter : IReferenceAttributeWrit
             await using ClickHouseColumnWriter writer =
                 await lease.Connection.CreateColumnWriterAsync(InsertCommand, cancellationToken);
 
-            await writer.WriteTableAsync(columns, count, cancellationToken);
+            await writer.WriteColumnsAsync(columns, count, cancellationToken);
             await writer.EndWriteAsync(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

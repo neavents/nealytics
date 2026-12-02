@@ -8,7 +8,7 @@ public static class ClickHouseArgumentFault
     {
         for (Exception? current = exception; current is not null; current = current.InnerException)
         {
-            if (current is not Octonica.ClickHouseClient.Exceptions.ClickHouseServerException)
+            if (current is not Nealytics.ClickHouse.Exceptions.ClickHouseServerException)
             {
                 continue;
             }

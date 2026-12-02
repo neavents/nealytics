@@ -1,6 +1,6 @@
 using System.Reflection;
 using System.Text.Json;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 namespace Nealytics.Engine.Tests.Integration;
 

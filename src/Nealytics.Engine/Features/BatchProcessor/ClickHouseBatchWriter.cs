@@ -13,7 +13,8 @@ using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Diagnostics;
 using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
+using Nealytics.ClickHouse.Types;
 
 public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeliveryBatchWriter
 {
@@ -107,12 +108,13 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
             await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken);
         await using ClickHouseCommand command = lease.Connection.CreateCommand(
             "SELECT uuid FROM system.tables WHERE database = 'nealytics_core' AND name = 'global_events' "
-            + "AND engine = 'ReplacingMergeTree' AND toUInt64OrZero(extract(create_table_query, "
-            + "'non_replicated_deduplication_window = ([0-9]+)')) >= 100000");
+            + "AND ((engine IN ('ReplicatedReplacingMergeTree', 'SharedReplacingMergeTree')) "
+            + "OR (engine = 'ReplacingMergeTree' AND toUInt64OrZero(extract(create_table_query, "
+            + "'non_replicated_deduplication_window = ([0-9]+)')) >= 100000))");
         object? value = await command.ExecuteScalarAsync(cancellationToken);
         return value is Guid identity && identity != Guid.Empty
             ? identity
-            : throw new InvalidOperationException("Replay-safe delivery requires an Atomic ReplacingMergeTree source and a deduplication window of at least 100000 blocks.");
+            : throw new InvalidOperationException("Replay-safe delivery requires a ReplacingMergeTree, ReplicatedReplacingMergeTree, or SharedReplacingMergeTree source with valid deduplication settings.");
     }
 
     async Task IDeliveryBatchWriter.WriteDeliveryAsync(TelemetryDeliveryUnit unit, CancellationToken cancellationToken)
@@ -141,7 +143,7 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
         buffers.Fill(batch, ingestedAt);
         ReportRejectedDimensionValues(buffers, count);
         ReportRejectedMeasureValues(buffers, count);
-        Dictionary<string, object?> columns = buffers.BuildColumns();
+        Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
 
         await using PooledClickHouseConnection lease =
             await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken);
@@ -151,7 +153,7 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
             await using ClickHouseColumnWriter writer =
                 await lease.Connection.CreateColumnWriterAsync(command, cancellationToken);
 
-            await writer.WriteTableAsync(columns, count, cancellationToken);
+            await writer.WriteColumnsAsync(columns, count, cancellationToken);
             await writer.EndWriteAsync(cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
