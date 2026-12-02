@@ -2,6 +2,7 @@ namespace Nealytics.ClickHouse.Protocol;
 
 using System;
 using System.Globalization;
+using System.Net;
 using System.Text;
 using Nealytics.ClickHouse.Exceptions;
 
@@ -26,12 +27,16 @@ internal static class ClickHouseParameterFormatter
             int i32 => QuoteAscii(i32.ToString(CultureInfo.InvariantCulture)),
             ulong u64 => QuoteAscii(u64.ToString(CultureInfo.InvariantCulture)),
             long i64 => QuoteAscii(i64.ToString(CultureInfo.InvariantCulture)),
+            Int128 i128 => QuoteAscii(i128.ToString(CultureInfo.InvariantCulture)),
+            UInt128 u128 => QuoteAscii(u128.ToString(CultureInfo.InvariantCulture)),
             float f32 => QuoteAscii(FormatFloat(f32)),
             double f64 => QuoteAscii(FormatDouble(f64)),
             decimal dec => QuoteAscii(dec.ToString(CultureInfo.InvariantCulture)),
             Guid g => $"'{g:D}'",
+            DateOnly d => QuoteAscii(d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
             DateTime dt => QuoteDateTime(dt),
             DateTimeOffset dto => QuoteDateTime(dto.UtcDateTime),
+            IPAddress ip => QuoteAscii(ip.ToString()),
             byte[] bytes => QuoteHexBytes(bytes),
             _ => throw new ClickHouseException(
                 ClickHouseErrorCodes.QueryParameterError,

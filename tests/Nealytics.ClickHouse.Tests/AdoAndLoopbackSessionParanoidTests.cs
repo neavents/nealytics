@@ -95,12 +95,12 @@ public sealed class AdoAndLoopbackSessionParanoidTests
     }
 
     private static async Task<ulong> ServerHandshakeAsync(
+        ClickHouseWireReader reader,
         Stream stream,
         ulong serverRevision,
         bool consumeAddendum,
         CancellationToken ct)
     {
-        using ClickHouseWireReader reader = new(stream, 8192);
         using ClickHouseWireWriter writer = new(4096);
         await ReadClientHelloAsync(reader, ct);
         WriteServerHello(writer, serverRevision);
@@ -595,8 +595,8 @@ public sealed class AdoAndLoopbackSessionParanoidTests
     {
         await using CapturingMockServer server = new(async (stream, ct) =>
         {
-            ulong effRev = await ServerHandshakeAsync(stream, ClickHouseProtocolRevision.ClientRevision, consumeAddendum: true, ct);
             using ClickHouseWireReader reader = new(stream, 8192);
+            ulong effRev = await ServerHandshakeAsync(reader, stream, ClickHouseProtocolRevision.ClientRevision, consumeAddendum: true, ct);
             using ClickHouseWireWriter writer = new(8192);
 
             // Query 1: Compressed select returning Progress, ProfileInfo, TableColumns, uncompressed Log, Totals, Data block 1, Data block 2 (for early drain), EndOfStream
@@ -813,8 +813,8 @@ public sealed class AdoAndLoopbackSessionParanoidTests
 
         await using CapturingMockServer server = new(async (stream, ct) =>
         {
-            ulong effRev = await ServerHandshakeAsync(stream, ClickHouseProtocolRevision.ClientRevision, consumeAddendum: true, ct);
             using ClickHouseWireReader reader = new(stream, 8192);
+            ulong effRev = await ServerHandshakeAsync(reader, stream, ClickHouseProtocolRevision.ClientRevision, consumeAddendum: true, ct);
             using ClickHouseWireWriter writer = new(8192);
 
             // Insert 1: Zstd writer receiving 2 blocks then empty block -> EndOfStream
@@ -931,8 +931,8 @@ public sealed class AdoAndLoopbackSessionParanoidTests
 
         await using CapturingMockServer server = new(async (stream, ct) =>
         {
-            ulong effRev = await ServerHandshakeAsync(stream, ClickHouseProtocolRevision.ClientRevision, consumeAddendum: true, ct);
             using ClickHouseWireReader reader = new(stream, 8192);
+            ulong effRev = await ServerHandshakeAsync(reader, stream, ClickHouseProtocolRevision.ClientRevision, consumeAddendum: true, ct);
             using ClickHouseWireWriter writer = new(8192);
 
             // Q1: scalar 1 row via sync ExecuteScalar
