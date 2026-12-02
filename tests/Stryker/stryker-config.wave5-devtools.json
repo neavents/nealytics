@@ -1,0 +1,26 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~OpenApiAndSdkParanoidTests|FullyQualifiedName~ConfigDiffAndFixturesParanoidTests|FullyQualifiedName~McpServerParanoidTests",
+    "mutation-level": "Standard",
+    "coverage-analysis": "perTest",
+    "concurrency": 2,
+    "reporters": [
+      "dots",
+      "json"
+    ],
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 0
+    },
+    "mutate": [
+      "Features/OpenApiAndSdk/*.cs",
+      "Features/ConfigDiffAndFixtures/*.cs",
+      "Features/McpServer/*.cs"
+    ]
+  }
+}
