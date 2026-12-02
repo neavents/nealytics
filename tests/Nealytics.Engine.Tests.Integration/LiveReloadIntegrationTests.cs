@@ -6,7 +6,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Microsoft.IdentityModel.Tokens;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 using Nealytics.Engine.Features.GetSchema;
 using Nealytics.Engine.Features.ReloadConfiguration;
 using Nealytics.Engine.Infrastructure.Configuration;

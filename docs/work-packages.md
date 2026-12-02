@@ -584,3 +584,34 @@ ClickHouse `25.3` Wave 5 integration checks, `native/test_artifact.py` (`io_urin
 warmed `VmRSS`, `60.14 MiB` cgroup peak, `50.16 MiB` single binary, `11.43 MiB` extracted native
 bundle, `243.9 MiB` Docker image). See the
 [D13 verification ledger](packages/d13-footprint-optimization-verification.md).
+
+### B7: standalone NativeAOT `Nealytics.ClickHouse` client & cluster/cloud support
+
+[Package B7](packages/b7-clickhouse-wire-client.md) is locally qualified on Linux `x86_64`
+(`feat/ingestion-performance-b7-clickhouse-wire-client`): replaces `Octonica.ClickHouseClient` across
+all engine, benchmark, Docker, and test projects with standalone zero-reflection `Nealytics.ClickHouse`
+(`None` / `Lz4` / `Zstd`, SQL-aware `__np_` parameter aliasing for ClickHouse built-in setting
+collisions and `<54459` `CAST(...)` fallback, multi-host failover, TLS + custom PEM CA), adds
+`ReplicatedReplacingMergeTree` / `SharedReplacingMergeTree` + Cloud setting reconciliation support,
+and enables engine AOT/SingleFile/RequestDelegate/ConfigBinding Roslyn analyzers (`0` warnings / errors).
+Verified with `29/29` `Nealytics.ClickHouse.Tests`, `10/10` `NealyticsClickHouseClientIntegrationTests`,
+`68.63%` ClickHouse Stryker mutation score, and head-to-head ClickHouse `25.3` benchmarks (`insert_1k_lz4`
+`3.43 ms` p50 vs `48.04 ms`, `-78.1%` allocations; `insert_10k_none` `1.46M rows/s` with `-95.0%`
+allocations; `insert_10k_zstd` `1.07M rows/s`). See the
+[B7 verification ledger](packages/b7-clickhouse-wire-client-verification.md).
+
+### D14: slim web host & cgroup-aware resource brackets
+
+[Package D14](packages/d14-slim-host-and-resource-brackets.md) is locally qualified on Linux `x86_64`
+(`feat/developer-operator-tools-d14-slim-host-and-resource-brackets`): switches `Program.cs` to
+`WebApplication.CreateSlimBuilder` (+ `UseKestrelHttpsConfiguration` and explicit `GuidRouteConstraint`),
+replaces `Serilog.AspNetCore` / `Formatting.Compact` with `Serilog.Extensions.Hosting` +
+`Serilog.Sinks.Console`, caps Kestrel read/write buffer limits, and adds embedded
+`resource-brackets.yaml` (`nano`, `micro`, `small`, `medium`, `large`) with Linux cgroup v2/v1
+detection and 4-layer configuration override precedence. Verified with `4,685/4,685` `Tests.Unit`
+(`100.00%` L on `ResourceBracketApplier.cs`, `99.21%` L on `ResourceBracketSpec.cs`), `24/24`
+`Tests.Native`, `66.08%` D14/B7 Stryker score (`100.0%` on `ResourceBracketApplier.cs`),
+`native/test_artifact.py` (`io_uring` + `auto` on `254 MB` image / `48.97 MiB` single binary), and
+live `50% CPUQuota / 128 MiB` no-swap cgroup execution (`70.5 MiB` cold / `78.9 MiB` warm `VmRSS`,
+`87.1 MiB` cgroup peak, `1.62 ms` `/beacon` p50, `0.83 ms` `/api/v1/mcp` p50). See the
+[D14 verification ledger](packages/d14-slim-host-and-resource-brackets-verification.md).

@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using Nealytics.Engine.Infrastructure.Configuration;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 public enum ClickHouseWorkload
 {
@@ -59,8 +59,12 @@ public sealed class ClickHouseConnectionFactory : IAsyncDisposable
             configuration.QueryMaxRowsToRead,
             configuration.QueryMaxBytesToRead);
         ReadSettingsSql = readSettingsSql;
-        Func<ClickHouseConnection, CancellationToken, Task>? readOpenAsync = openAsync is null && readSettingsSql is not null
-            ? (connection, cancellationToken) => OpenReadConnectionAsync(connection, readSettingsSql, cancellationToken)
+        IReadOnlyDictionary<string, string>? readSettings = BuildReadSettingsMap(
+            configuration.QueryMaxExecutionSeconds,
+            configuration.QueryMaxRowsToRead,
+            configuration.QueryMaxBytesToRead);
+        Func<ClickHouseConnection, CancellationToken, Task>? readOpenAsync = openAsync is null && readSettings is not null
+            ? (connection, cancellationToken) => OpenReadConnectionAsync(connection, readSettings, cancellationToken)
             : openAsync;
         TimeSpan timeout = TimeSpan.FromSeconds(configuration.ConnectionAcquireTimeoutSeconds);
         TimeSpan maxIdle = configuration.ConnectionMaxIdleSeconds > 0
@@ -143,12 +147,37 @@ public sealed class ClickHouseConnectionFactory : IAsyncDisposable
         return "SET " + string.Join(", ", settings);
     }
 
-    private static async Task OpenReadConnectionAsync(
-        ClickHouseConnection connection, string settingsSql, CancellationToken cancellationToken)
+    internal static IReadOnlyDictionary<string, string>? BuildReadSettingsMap(
+        int maxExecutionSeconds, long maxRowsToRead, long maxBytesToRead)
     {
-        await connection.OpenAsync(cancellationToken);
-        await using ClickHouseCommand command = connection.CreateCommand();
-        command.CommandText = settingsSql;
-        await command.ExecuteNonQueryAsync(cancellationToken);
+        if (maxExecutionSeconds == 0 && maxRowsToRead == 0 && maxBytesToRead == 0)
+        {
+            return null;
+        }
+        Dictionary<string, string> settings = new(4, StringComparer.Ordinal);
+        if (maxExecutionSeconds > 0)
+        {
+            settings["max_execution_time"] = maxExecutionSeconds.ToString(CultureInfo.InvariantCulture);
+        }
+        if (maxRowsToRead > 0)
+        {
+            settings["max_rows_to_read"] = maxRowsToRead.ToString(CultureInfo.InvariantCulture);
+        }
+        if (maxBytesToRead > 0)
+        {
+            settings["max_bytes_to_read"] = maxBytesToRead.ToString(CultureInfo.InvariantCulture);
+        }
+        if (maxRowsToRead > 0 || maxBytesToRead > 0)
+        {
+            settings["read_overflow_mode"] = "throw";
+        }
+        return settings;
+    }
+
+    private static Task OpenReadConnectionAsync(
+        ClickHouseConnection connection, IReadOnlyDictionary<string, string> settings, CancellationToken cancellationToken)
+    {
+        connection.DefaultQuerySettings = settings;
+        return connection.OpenAsync(cancellationToken);
     }
 }

@@ -3,6 +3,7 @@ namespace Nealytics.Engine.Features.BatchProcessor;
 using System;
 using System.Buffers;
 using System.Collections.Generic;
+using Nealytics.ClickHouse.Types;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Serialization;
 
@@ -124,40 +125,40 @@ internal sealed class TelemetryColumnBuffers : IDisposable
         }
     }
 
-    internal Dictionary<string, object?> BuildColumns()
+    internal Dictionary<string, IClickHouseColumnSource> BuildColumnSources()
     {
-        Dictionary<string, object?> columns = new(_layout.ColumnNames.Count, StringComparer.Ordinal)
+        Dictionary<string, IClickHouseColumnSource> columns = new(_layout.ColumnNames.Count, StringComparer.Ordinal)
         {
-            ["event_id"] = new ArraySegment<Guid>(EventIds, 0, _count),
-            ["project_id"] = new ArraySegment<string>(ProjectIds, 0, _count),
-            ["tenant_id"] = new ArraySegment<string>(TenantIds, 0, _count),
-            ["session_id"] = new ArraySegment<string>(SessionIds, 0, _count),
-            ["user_id"] = new ArraySegment<string?>(UserIds, 0, _count),
-            ["event_type"] = new ArraySegment<string>(EventTypes, 0, _count),
-            ["object_id"] = new ArraySegment<string?>(ObjectIds, 0, _count),
-            ["seq"] = new ArraySegment<uint>(Seqs, 0, _count),
-            ["traffic_class"] = new ArraySegment<string>(TrafficClasses, 0, _count),
-            ["page_path"] = new ArraySegment<string>(PagePaths, 0, _count),
-            ["referrer"] = new ArraySegment<string>(Referrers, 0, _count),
-            ["ingested_at"] = new ArraySegment<DateTimeOffset>(IngestedAts, 0, _count),
-            ["device_class"] = new ArraySegment<string>(DeviceClasses, 0, _count),
-            ["os"] = new ArraySegment<string>(OperatingSystems, 0, _count),
-            ["browser"] = new ArraySegment<string>(Browsers, 0, _count),
-            ["country"] = new ArraySegment<string>(Countries, 0, _count),
-            ["metadata_json"] = new ArraySegment<string>(MetadataJsons, 0, _count),
-            ["timestamp"] = new ArraySegment<DateTimeOffset>(Timestamps, 0, _count),
+            ["event_id"] = ClickHouseColumnSources.Uuid("event_id", EventIds.AsMemory(0, _count)),
+            ["project_id"] = ClickHouseColumnSources.String("project_id", ProjectIds.AsMemory(0, _count)),
+            ["tenant_id"] = ClickHouseColumnSources.String("tenant_id", TenantIds.AsMemory(0, _count)),
+            ["session_id"] = ClickHouseColumnSources.String("session_id", SessionIds.AsMemory(0, _count)),
+            ["user_id"] = ClickHouseColumnSources.NullableString("user_id", UserIds.AsMemory(0, _count)),
+            ["event_type"] = ClickHouseColumnSources.String("event_type", EventTypes.AsMemory(0, _count)),
+            ["object_id"] = ClickHouseColumnSources.NullableString("object_id", ObjectIds.AsMemory(0, _count)),
+            ["seq"] = ClickHouseColumnSources.UInt32("seq", Seqs.AsMemory(0, _count)),
+            ["traffic_class"] = ClickHouseColumnSources.String("traffic_class", TrafficClasses.AsMemory(0, _count)),
+            ["page_path"] = ClickHouseColumnSources.String("page_path", PagePaths.AsMemory(0, _count)),
+            ["referrer"] = ClickHouseColumnSources.String("referrer", Referrers.AsMemory(0, _count)),
+            ["ingested_at"] = ClickHouseColumnSources.DateTimeOffset("ingested_at", IngestedAts.AsMemory(0, _count)),
+            ["device_class"] = ClickHouseColumnSources.String("device_class", DeviceClasses.AsMemory(0, _count)),
+            ["os"] = ClickHouseColumnSources.String("os", OperatingSystems.AsMemory(0, _count)),
+            ["browser"] = ClickHouseColumnSources.String("browser", Browsers.AsMemory(0, _count)),
+            ["country"] = ClickHouseColumnSources.String("country", Countries.AsMemory(0, _count)),
+            ["metadata_json"] = ClickHouseColumnSources.String("metadata_json", MetadataJsons.AsMemory(0, _count)),
+            ["timestamp"] = ClickHouseColumnSources.DateTimeOffset("timestamp", Timestamps.AsMemory(0, _count)),
         };
 
         for (int i = 0; i < _dimensionBuffers.Length; i++)
         {
             DimensionColumnBuffer buffer = _dimensionBuffers[i];
-            columns[buffer.Dimension.Name] = buffer.BuildSegment(_count);
+            columns[buffer.Dimension.Name] = buffer.BuildColumnSource(_count);
         }
 
         for (int i = 0; i < _measureBuffers.Length; i++)
         {
             MeasureColumnBuffer buffer = _measureBuffers[i];
-            columns[buffer.Measure.Name] = buffer.BuildSegment(_count);
+            columns[buffer.Measure.Name] = buffer.BuildColumnSource(_count);
         }
 
         return columns;

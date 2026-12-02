@@ -12,6 +12,8 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.Routing.Constraints;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -62,7 +64,7 @@ using Nealytics.Engine.Infrastructure.Security;
 using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
 using Nealytics.Engine.Infrastructure.Storage.Delivery;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Trace;
 using Serilog;
@@ -99,7 +101,10 @@ if (HealthCheckCliRunner.TryRun(
     return;
 }
 
-WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
+WebApplicationBuilder builder = WebApplication.CreateSlimBuilder(args);
+builder.WebHost.UseKestrelHttpsConfiguration();
+builder.Services.Configure<RouteOptions>(options =>
+    options.SetParameterPolicy<GuidRouteConstraint>("guid"));
 
 string? schemaFile = builder.Configuration["TelemetryEngine:SchemaFile"];
 
@@ -111,7 +116,11 @@ if (!string.IsNullOrWhiteSpace(schemaFile))
 
 IConfigurationSection configSection = builder.Configuration.GetSection("TelemetryEngine");
 builder.Services.Configure<TelemetryEngineOptions>(configSection);
+builder.Services.PostConfigure<TelemetryEngineOptions>(opts =>
+    ResourceBracketApplier.Apply(opts, builder.Configuration.GetSection("TelemetryEngine"), AppContext.BaseDirectory));
 TelemetryEngineOptions engineOpts = configSection.Get<TelemetryEngineOptions>() ?? new TelemetryEngineOptions();
+ResolvedResourceBracket resolvedBracket = ResourceBracketApplier.Apply(
+    engineOpts, configSection, AppContext.BaseDirectory);
 
 ReadTokenKeys readTokenKeys = ReadTokenKeys.From(engineOpts);
 
@@ -178,6 +187,18 @@ if (liveProjectScope)
 builder.WebHost.ConfigureKestrel(serverOptions =>
 {
     serverOptions.Limits.MaxRequestBodySize = engineOpts.MaxRequestBodyBytes;
+    if (engineOpts.KestrelMaxReadBufferBytes > 0)
+    {
+        serverOptions.Limits.MaxRequestBufferSize = engineOpts.KestrelMaxReadBufferBytes;
+        if (engineOpts.KestrelMaxReadBufferBytes < serverOptions.Limits.MaxRequestHeadersTotalSize)
+        {
+            serverOptions.Limits.MaxRequestHeadersTotalSize = (int)engineOpts.KestrelMaxReadBufferBytes;
+        }
+    }
+    if (engineOpts.KestrelMaxWriteBufferBytes > 0)
+    {
+        serverOptions.Limits.MaxResponseBufferSize = engineOpts.KestrelMaxWriteBufferBytes;
+    }
     if (engineOpts.MaxConcurrentConnections > 0)
     {
         serverOptions.Limits.MaxConcurrentConnections = engineOpts.MaxConcurrentConnections;
@@ -237,6 +258,14 @@ if (!string.IsNullOrWhiteSpace(nealyticsOtlpEndpoint))
 }
 
 Log.Logger = nealyticsLogConfig.CreateLogger();
+
+Log.Logger.Information(
+    "Selected resource bracket {Bracket} ({SelectionMode}) for {MemoryMiB} MiB RAM and {CpuCores} CPU cores ({Source})",
+    resolvedBracket.BracketName,
+    resolvedBracket.AutoSelected ? "auto" : "explicit",
+    resolvedBracket.Host.MemoryMiB,
+    resolvedBracket.Host.CpuCores,
+    resolvedBracket.Host.Source);
 
 builder.Host.UseSerilog(Log.Logger, dispose: true);
 

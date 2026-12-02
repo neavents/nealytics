@@ -5,7 +5,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient.Exceptions;
+using Nealytics.ClickHouse.Exceptions;
 
 namespace Nealytics.Engine.Tests.Unit;
 
@@ -69,7 +69,7 @@ public class StorageUnavailableTests
     public void OtherFailuresAreNot()
     {
         ClickHouseFault.IsTransient(new InvalidOperationException("bug")).Should().BeFalse();
-        ClickHouseFault.IsTransient(new ClickHouseException(ClickHouseErrorCodes.InvalidQueryParameterConfiguration, "bad")).Should().BeFalse();
+        ClickHouseFault.IsTransient(new ClickHouseException(ClickHouseErrorCodes.QueryParameterError, "bad")).Should().BeFalse();
         ClickHouseFault.IsConnectionFault(new TimeoutException()).Should().BeFalse();
     }
 

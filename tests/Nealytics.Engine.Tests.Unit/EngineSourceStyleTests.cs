@@ -77,17 +77,19 @@ public class EngineSourceStyleTests
             .ToList();
 
     private static List<string> EngineCSharpFiles() =>
-        [.. RepositoryFiles.EngineFiles("*.cs").Select(RepositoryFiles.Relative)];
+        [.. RepositoryFiles.SourceFiles("*.cs").Select(RepositoryFiles.Relative)];
 
     private static List<string> JsonConfigurationFiles() =>
         [
-            .. RepositoryFiles.EngineFiles("*.json").Select(RepositoryFiles.Relative),
+            .. RepositoryFiles.SourceFiles("*.json").Select(RepositoryFiles.Relative),
             .. RepositoryFiles.RootFiles("*schema*.json").Select(RepositoryFiles.Relative),
             .. Directory.EnumerateFiles(Path.Combine(RepositoryFiles.Root().FullName, "bench"), "*.json").Select(RepositoryFiles.Relative),
         ];
 
     private static List<string> HashCommentedConfigurationFiles() =>
         [
+            .. RepositoryFiles.SourceFiles("*.yaml").Select(RepositoryFiles.Relative),
+            .. RepositoryFiles.SourceFiles("*.yml").Select(RepositoryFiles.Relative),
             .. RepositoryFiles.RootFiles("Dockerfile", "docker-compose*.yml").Select(RepositoryFiles.Relative),
             .. Directory.EnumerateFiles(Path.Combine(RepositoryFiles.Root().FullName, ".github", "workflows"), "*.yml").Select(RepositoryFiles.Relative),
         ];
@@ -121,8 +123,10 @@ public class EngineSourceStyleTests
     [Fact]
     public void ProjectFileHasNoComments()
     {
-        Read(Path.Combine("src", "Nealytics.Engine", "Nealytics.Engine.csproj"))
-            .Should().NotContain("<!--");
+        foreach (string csproj in RepositoryFiles.SourceFiles("*.csproj"))
+        {
+            File.ReadAllText(csproj).Should().NotContain("<!--", $"{RepositoryFiles.Relative(csproj)} is source config");
+        }
     }
 
     [Fact]

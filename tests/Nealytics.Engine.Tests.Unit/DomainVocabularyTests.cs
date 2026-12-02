@@ -54,7 +54,7 @@ public class DomainVocabularyTests
 
     private static List<string> EngineTextFiles() =>
         [
-            .. RepositoryFiles.EngineFiles().Select(RepositoryFiles.Relative),
+            .. RepositoryFiles.SourceFiles().Select(RepositoryFiles.Relative),
             .. RepositoryFiles.RootFiles("clickhouse-init.sql", "Dockerfile", "docker-compose*.yml").Select(RepositoryFiles.Relative),
         ];
 
