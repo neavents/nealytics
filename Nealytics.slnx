@@ -6,6 +6,8 @@
   <Folder Name="/tests/">
     <Project Path="tests/Nealytics.ClickHouse.Tests/Nealytics.ClickHouse.Tests.csproj" />
     <Project Path="tests/Nealytics.Engine.Bench.Tests/Nealytics.Engine.Bench.Tests.csproj" />
+    <Project Path="tests/Nealytics.Engine.Tests.Api/Nealytics.Engine.Tests.Api.csproj" />
+    <Project Path="tests/Nealytics.Engine.Tests.EndToEnd/Nealytics.Engine.Tests.EndToEnd.csproj" />
     <Project Path="tests/Nealytics.Engine.Tests.Integration/Nealytics.Engine.Tests.Integration.csproj" />
     <Project Path="tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj" />
   </Folder>
