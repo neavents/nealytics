@@ -685,3 +685,22 @@ and loopback TCP `FIN`/`RST`/timeout + `50`-turn persistent session reuse tests,
 integration tests passing, `0` build/`PublishAot=true` warnings, `884/884` style/multi-version checks;
 Stryker skipped per explicit owner instruction). See the
 [B10 verification ledger](packages/b10-oss-types-and-torture-suite-verification.md).
+
+### A10: dedicated real-Kestrel HTTP API contract suite & combinatorial/NativeAOT end-to-end suites
+
+[Package A10](packages/a10-api-and-combinatorial-e2e-suites.md) is locally qualified on Linux `x86_64`
+(`feat/correctness-and-safety-a10-api-and-combinatorial-e2e-suites`): adds two standalone black-box
+verification projects in `Nealytics.slnx`—`Nealytics.Engine.Tests.Api` (**`460/460` Passed**, `2 s`,
+booting an out-of-process real Kestrel engine across all `55` HTTP routes, JWT/`X-Project-Key`/`?k=`
+auth matrices, security headers, gzip/chunked/`413` handling, SQL-injection resilience, `4`-format
+content negotiation + cache isolation, `TenantSet`, OpenAPI 3.1, and all `7` MCP tools against an
+isolated ClickHouse `25.3` container) and `Nealytics.Engine.Tests.EndToEnd` (**`180/180` Passed**,
+`3 m 41 s`), combining a `120`-case `12`-configuration (`managed`/`custom` × `managed`/`io_uring` ×
+`None`/`Lz4`/`Zstd`) × `10`-slice matrix, a `50`-case unified ClickHouse + Kafka `4.1.1` +
+PostgreSQL `17` logical CDC + mock S3/GCS/HTTP/Azure/Webhook multi-source & `6`-sink E2E suite, and a
+`10`-case standalone `PublishAot=true` ELF64 CLI (`--validate-config`/`--export-openapi`/
+`--generate-sdk`/`--diff-config`/`--healthcheck`), `io_uring` `SIGKILL` WAL crash recovery (`50/50`
+events), `SIGHUP`/HTTP schema reload under load, and ClickHouse `23.8`/`25.3`/`26.11` verification.
+Verified with `0` build warnings across `9` projects, `867/867` style/vocab/arch checks, `0` leaked
+Docker containers, and `NO_ARCHY` / Stryker skipped per plan. See the
+[A10 verification ledger](packages/a10-api-and-combinatorial-e2e-suites-verification.md).
