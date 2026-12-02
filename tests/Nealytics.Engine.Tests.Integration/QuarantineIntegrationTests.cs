@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Serialization;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 namespace Nealytics.Engine.Tests.Integration;
 

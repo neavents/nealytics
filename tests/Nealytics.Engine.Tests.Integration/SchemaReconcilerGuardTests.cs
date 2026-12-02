@@ -110,14 +110,14 @@ public class SchemaReconcilerGuardTests
 
     private static async Task<string?> ColumnTypeAsync(string name)
     {
-        await using Octonica.ClickHouseClient.ClickHouseConnection connection =
+        await using Nealytics.ClickHouse.ClickHouseConnection connection =
             new(ClickHouseTestSupport.ConnectionString);
         await connection.OpenAsync();
-        await using Octonica.ClickHouseClient.ClickHouseCommand command = connection.CreateCommand();
+        await using Nealytics.ClickHouse.ClickHouseCommand command = connection.CreateCommand();
         command.CommandText =
             "SELECT type FROM system.columns WHERE database='nealytics_core' "
             + "AND table='global_events' AND name={n:String}";
-        command.Parameters.Add(new Octonica.ClickHouseClient.ClickHouseParameter
+        command.Parameters.Add(new Nealytics.ClickHouse.ClickHouseParameter
         {
             ParameterName = "n",
             Value = name,

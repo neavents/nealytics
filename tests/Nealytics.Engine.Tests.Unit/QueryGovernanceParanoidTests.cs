@@ -17,7 +17,7 @@ using Nealytics.Engine.Features.ValidateConfiguration;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient.Exceptions;
+using Nealytics.ClickHouse.Exceptions;
 
 namespace Nealytics.Engine.Tests.Unit;
 

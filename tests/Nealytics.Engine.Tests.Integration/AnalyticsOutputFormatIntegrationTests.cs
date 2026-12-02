@@ -12,7 +12,7 @@ using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Serialization.Parquet;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 namespace Nealytics.Engine.Tests.Integration;
 
@@ -109,7 +109,7 @@ public sealed class AnalyticsOutputFormatIntegrationTests : IAsyncLifetime
             $"CREATE TABLE {tempTable} (`key` String, `value` Float64, `share` Float64) ENGINE = Memory");
         try
         {
-            Octonica.ClickHouseClient.ClickHouseConnectionStringBuilder csb = new(ClickHouseTestSupport.ConnectionString);
+            Nealytics.ClickHouse.ClickHouseConnectionStringBuilder csb = new(ClickHouseTestSupport.ConnectionString);
             using HttpClient chHttp = new();
             string insertUrl = $"http://{csb.Host}:{(csb.Port == 9000 ? 8123 : 8123)}/?query="
                 + Uri.EscapeDataString($"INSERT INTO {tempTable} FORMAT Parquet");

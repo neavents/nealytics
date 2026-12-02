@@ -51,6 +51,7 @@ internal static class ConfigDiffAnalyzer
         EnsureValidJsonSection(rawJson, label);
         config.AddJsonFile(Path.GetFileName(fullPath), optional: false, reloadOnChange: false);
         IConfigurationSection section = config.GetSection("TelemetryEngine");
+        IConfiguration activeConfig = section.Exists() ? section : config;
         TelemetryEngineOptions options = section.Exists()
             ? (section.Get<TelemetryEngineOptions>() ?? new TelemetryEngineOptions())
             : (config.Get<TelemetryEngineOptions>() ?? new TelemetryEngineOptions());
@@ -69,11 +70,13 @@ internal static class ConfigDiffAnalyzer
             merged.AddJsonFile(Path.GetFileName(fullPath), optional: false, reloadOnChange: false);
             merged.AddJsonFile(resolvedSchema, optional: false, reloadOnChange: false);
             IConfigurationSection mergedSection = merged.GetSection("TelemetryEngine");
+            activeConfig = mergedSection.Exists() ? mergedSection : merged;
             options = mergedSection.Exists()
                 ? (mergedSection.Get<TelemetryEngineOptions>() ?? options)
                 : (merged.Get<TelemetryEngineOptions>() ?? options);
         }
 
+        _ = ResourceBracketApplier.Apply(options, activeConfig, baseDir);
         ConfigurationValidationRunner.ValidateOptions(options);
         return options;
     }

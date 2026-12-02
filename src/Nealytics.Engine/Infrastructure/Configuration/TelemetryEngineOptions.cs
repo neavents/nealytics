@@ -246,4 +246,8 @@ public sealed class TelemetryEngineOptions
     public int QuarantineMaxPayloadBytes { get; set; } = 16_384;
     public bool EnableMcpServer { get; set; }
     public int McpMaxRequestBytes { get; set; } = 32_768;
+    public string ResourceBracket { get; set; } = "auto";
+    public string ResourceBracketsFile { get; set; } = string.Empty;
+    public long KestrelMaxReadBufferBytes { get; set; } = 65_536;
+    public long KestrelMaxWriteBufferBytes { get; set; } = 65_536;
 }

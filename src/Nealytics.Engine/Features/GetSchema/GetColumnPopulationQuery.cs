@@ -11,7 +11,7 @@ using System.Threading.Tasks;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 public sealed class GetColumnPopulationQuery
 {

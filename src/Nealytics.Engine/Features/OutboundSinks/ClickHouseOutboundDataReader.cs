@@ -14,7 +14,7 @@ using Nealytics.Engine.Infrastructure.Security;
 using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Serialization.Parquet;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 internal sealed class ClickHouseOutboundDataReader(
     ClickHouseConnectionFactory connections,

@@ -6,7 +6,7 @@ using System.Data;
 using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 internal sealed class ClickHouseConnectionPool : IAsyncDisposable
 {
