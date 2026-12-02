@@ -19,7 +19,10 @@ using Nealytics.Engine.Features.GetRetention;
 using Nealytics.Engine.Features.UpsertTenantAttributes;
 using Nealytics.Engine.Features.GetSchema;
 using Nealytics.Engine.Features.ReloadConfiguration;
+using Nealytics.Engine.Features.ConfigDiffAndFixtures;
 using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.McpServer;
+using Nealytics.Engine.Features.OpenApiAndSdk;
 using Nealytics.Engine.Features.PostgresCdc;
 using Nealytics.Engine.Features.PrefixSync;
 using Nealytics.Engine.Features.ValidateTelemetry;
@@ -184,6 +187,27 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(PostgresCdcCheckpointEnvelope))]
 [JsonSerializable(typeof(PostgresCdcSourceHealthResponse))]
 [JsonSerializable(typeof(PostgresCdcSourceListResponse))]
+[JsonSerializable(typeof(OpenApiDocumentResponse))]
+[JsonSerializable(typeof(DeveloperCliErrorResponse))]
+[JsonSerializable(typeof(ConfigDiffResponse))]
+[JsonSerializable(typeof(FixtureSuiteDocument))]
+[JsonSerializable(typeof(FixtureRunResponse))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.SavedReport))]
+[JsonSerializable(typeof(Nealytics.Engine.Infrastructure.Configuration.EventSegment))]
+[JsonSerializable(typeof(McpJsonRpcResponse))]
+[JsonSerializable(typeof(McpJsonRpcError))]
+[JsonSerializable(typeof(McpProblemResponse))]
+[JsonSerializable(typeof(McpPingResult))]
+[JsonSerializable(typeof(McpInitializeResult))]
+[JsonSerializable(typeof(McpCapabilities))]
+[JsonSerializable(typeof(McpToolsCapability))]
+[JsonSerializable(typeof(McpServerInfo))]
+[JsonSerializable(typeof(McpToolsListResult))]
+[JsonSerializable(typeof(McpToolDefinition))]
+[JsonSerializable(typeof(List<McpToolDefinition>))]
+[JsonSerializable(typeof(McpCallToolResult))]
+[JsonSerializable(typeof(McpContentBlock))]
+[JsonSerializable(typeof(List<McpContentBlock>))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
 }

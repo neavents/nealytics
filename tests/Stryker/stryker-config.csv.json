@@ -22,9 +22,9 @@
       "Features/ImportCsv/*.cs",
       "Features/SourceMapping/SourceValues.cs",
       "Features/SourceMapping/SourceRecordMapping.cs",
-      "Program.cs{12463..12935}",
-      "Program.cs{13115..13464}",
-      "Program.cs{28337..28396}",
+      "Program.cs{12952..13424}",
+      "Program.cs{13604..13953}",
+      "Program.cs{28959..29018}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7259..7395}"
     ]
   }

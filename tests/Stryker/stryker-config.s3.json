@@ -21,8 +21,8 @@
     "mutate": [
       "Features/S3Import/*.cs",
       "Infrastructure/Configuration/S3SourceOptions.cs",
-      "Program.cs{15930..19761}",
-      "Program.cs{28992..29004}",
+      "Program.cs{16419..20250}",
+      "Program.cs{29614..29626}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7937..7999}",
       "Infrastructure/Networking/ObjectSourceChunk.cs",
       "Infrastructure/Networking/ObjectSourceTransport.cs",
