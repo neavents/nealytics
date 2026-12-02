@@ -52,15 +52,46 @@ internal static class ClickHouseTimeMath
 
     public static DateTime DateTime64ToUtc(long units, int precision)
     {
-        long factor = ScaleTicksPerUnit(precision);
-        long ticks = checked(units * factor);
-        return new DateTime(UnixEpochUtc.Ticks + ticks, DateTimeKind.Utc);
+        long ticks;
+        if (precision is >= 0 and <= 7)
+        {
+            ticks = checked(units * ScaleDivisors[precision]);
+        }
+        else if (precision == 8)
+        {
+            ticks = units / 10L;
+        }
+        else if (precision == 9)
+        {
+            ticks = units / 100L;
+        }
+        else
+        {
+            throw new ClickHouseException(
+                ClickHouseErrorCodes.ProtocolError,
+                $"DateTime64 precision {precision} is outside supported range [0..9].");
+        }
+        return new DateTime(checked(UnixEpochUtc.Ticks + ticks), DateTimeKind.Utc);
     }
 
     public static long UtcToDateTime64(DateTime utc, int precision)
     {
         long ticksSinceEpoch = utc.ToUniversalTime().Ticks - UnixEpochUtc.Ticks;
-        return ticksSinceEpoch / ScaleTicksPerUnit(precision);
+        if (precision is >= 0 and <= 7)
+        {
+            return ticksSinceEpoch / ScaleDivisors[precision];
+        }
+        if (precision == 8)
+        {
+            return checked(ticksSinceEpoch * 10L);
+        }
+        if (precision == 9)
+        {
+            return checked(ticksSinceEpoch * 100L);
+        }
+        throw new ClickHouseException(
+            ClickHouseErrorCodes.ProtocolError,
+            $"DateTime64 precision {precision} is outside supported range [0..9].");
     }
 }
 
