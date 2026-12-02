@@ -20,8 +20,8 @@
     },
     "mutate": [
       "Features/ImportJobs/*.cs",
-      "Program.cs{14962..15575}",
-      "Program.cs{28940..29001}",
+      "Program.cs{15195..15808}",
+      "Program.cs{29173..29234}",
       "Infrastructure/Configuration/TelemetryEngineOptions.cs{7705..7805}"
     ]
   }
