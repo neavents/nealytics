@@ -83,6 +83,7 @@ public sealed class ConfigDiffAndFixturesParanoidTests
             [
                 ["--diff-config", "--test-fixtures", "fx.json"],
                 ["--diff-config", "--baseline", basePath],
+                ["--diff-config", "--candidate", basePath],
                 ["--diff-config", "--baseline", basePath, "--candidate"],
                 ["--diff-config", "--baseline", basePath, "--candidate", basePath, "--extra"],
                 ["--diff-config", "--baseline", Path.Combine(dir, "missing.json"), "--candidate", basePath],

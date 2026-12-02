@@ -163,6 +163,11 @@ public static class ConfigurationValidationRunner
         _ = new WalFileFactory(options);
         _ = new TenantQueryGate(options);
         _ = new AnalyticsResultCache(options);
+        if (options.McpMaxRequestBytes is < 4_096 or > 262_144)
+        {
+            throw new InvalidOperationException(
+                "TelemetryEngine:McpMaxRequestBytes must be between 4096 and 262144.");
+        }
         if (options.EnableQuarantine)
         {
             _ = QuarantineLimits.Create(options);

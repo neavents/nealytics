@@ -20,7 +20,7 @@
     },
     "mutate": [
       "Features/ValidateConfiguration/*.cs",
-      "Program.cs{2994..3160}"
+      "Program.cs{3037..3203}"
     ]
   }
 }
