@@ -45,7 +45,7 @@ public static class GetSavedReportEndpoint
                 cohorts, context.Request.Query["cohort"].ToString(), options.Value.AliasEventType);
             if (parsed.Request is null)
             {
-                return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error, statusCode: parsed.StatusCode);
+                return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error!, TelemetryAotContext.RelaxedString, statusCode: parsed.StatusCode);
             }
             string? unsupported = SavedReportRequestFactory.UnsupportedParameter(context.Request.Query.Keys, parsed.Request.Definition.Parameters);
             if (unsupported is not null)

@@ -42,7 +42,7 @@ public static class GetNamedMetricEndpoint
                 aliasEventType: options.Value.AliasEventType);
             if (parsed.Request is null)
             {
-                return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error, statusCode: parsed.StatusCode);
+                return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error!, TelemetryAotContext.RelaxedString, statusCode: parsed.StatusCode);
             }
             if (!AnalyticsTabularProjections.TryResolveFormat(context, out AnalyticsOutputFormatKind outputFormat, out IResult? formatFailure))
             {
