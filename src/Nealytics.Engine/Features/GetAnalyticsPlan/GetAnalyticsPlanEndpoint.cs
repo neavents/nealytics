@@ -11,6 +11,7 @@ using Nealytics.Engine.Features.GetSavedReport;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 
 public static class GetAnalyticsPlanEndpoint
 {
@@ -33,7 +34,7 @@ public static class GetAnalyticsPlanEndpoint
                 aliasEventType: options.Value.AliasEventType);
             if (parsed.Request is null)
             {
-                return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error, statusCode: parsed.StatusCode);
+                return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error!, TelemetryAotContext.RelaxedString, statusCode: parsed.StatusCode);
             }
             NamedMetricRequest request = parsed.Request;
             MetricProjection projection = new([request.Definition]);
@@ -64,7 +65,7 @@ public static class GetAnalyticsPlanEndpoint
                 project.ActorCohorts, context.Request.Query["cohort"].ToString(), options.Value.AliasEventType);
             if (parsed.Request is null)
             {
-                return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error, statusCode: parsed.StatusCode);
+                return parsed.StatusCode == 403 ? Results.Forbid() : Results.Json(parsed.Error!, TelemetryAotContext.RelaxedString, statusCode: parsed.StatusCode);
             }
             SavedReportRequest request = parsed.Request;
             string? unsupported = SavedReportRequestFactory.UnsupportedParameter(context.Request.Query.Keys, request.Definition.Parameters);

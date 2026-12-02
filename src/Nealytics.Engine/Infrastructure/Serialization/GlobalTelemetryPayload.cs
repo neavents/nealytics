@@ -1,9 +1,12 @@
 namespace Nealytics.Engine.Infrastructure.Serialization;
 
 using System;
-using Nealytics.Engine.Infrastructure.Storage.Delivery;
-using System.Text.Json.Serialization;
 using System.Collections.Generic;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
+using Nealytics.Engine.Infrastructure.Storage.Delivery;
 using Nealytics.Engine.Features.GetProjectTimeline;
 using Nealytics.Engine.Features.GetSessionAnalytics;
 using Nealytics.Engine.Features.GetEventTimeSeries;
@@ -210,4 +213,8 @@ public sealed class GlobalTelemetryPayload
 [JsonSerializable(typeof(List<McpContentBlock>))]
 public partial class TelemetryAotContext : JsonSerializerContext
 {
+    internal static readonly JsonTypeInfo<string> RelaxedString = new TelemetryAotContext(new JsonSerializerOptions(JsonSerializerDefaults.Web)
+    {
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+    }).String;
 }

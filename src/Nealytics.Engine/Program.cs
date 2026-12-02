@@ -19,6 +19,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Features.ConfigDiffAndFixtures;
+using Nealytics.Engine.Features.HealthCheckCli;
 using Nealytics.Engine.Features.KafkaIngestion;
 using Nealytics.Engine.Features.McpServer;
 using Nealytics.Engine.Features.OpenApiAndSdk;
@@ -88,6 +89,13 @@ if (ConfigDiffAndFixturesCliRunner.TryRun(
     args, Console.Out, Console.Error, out int diffFixturesExitCode))
 {
     Environment.ExitCode = diffFixturesExitCode;
+    return;
+}
+
+if (HealthCheckCliRunner.TryRun(
+    args, Console.Out, Console.Error, out int healthCheckExitCode))
+{
+    Environment.ExitCode = healthCheckExitCode;
     return;
 }
 
