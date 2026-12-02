@@ -13,14 +13,16 @@ RUN curl --fail --location --silent --show-error \
 COPY native/ /native/
 RUN bash /native/build.sh /native-output /build/liburing
 
-FROM --platform=$BUILDPLATFORM mcr.microsoft.com/dotnet/sdk:10.0@sha256:548d93f8a18a1acbe6cc127bc4f47281430d34a9e35c18afa80a8d6741c2adc3 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0@sha256:548d93f8a18a1acbe6cc127bc4f47281430d34a9e35c18afa80a8d6741c2adc3 AS build
 ARG TARGETARCH
 WORKDIR /src
+
+RUN apt-get update && apt-get install -y --no-install-recommends clang zlib1g-dev binutils && rm -rf /var/lib/apt/lists/*
 
 COPY src/Nealytics.Engine/Nealytics.Engine.csproj src/Nealytics.Engine/
 COPY src/Nealytics.ClickHouse/Nealytics.ClickHouse.csproj src/Nealytics.ClickHouse/
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo linux-arm64 || echo linux-x64) && \
-    dotnet restore src/Nealytics.Engine/Nealytics.Engine.csproj -r "$RID"
+    dotnet restore src/Nealytics.Engine/Nealytics.Engine.csproj -r "$RID" -p:PublishAot=true
 
 COPY src/ src/
 COPY licenses/ licenses/
@@ -30,6 +32,7 @@ RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo linux-arm64 || echo linux-x64) && 
     -c Release \
     -r "$RID" \
     --self-contained true \
+    -p:PublishAot=true \
     -p:NealyticsNativeLibrary=/native-output/libnealytics_wal.so \
     -o /app/publish \
     --no-restore

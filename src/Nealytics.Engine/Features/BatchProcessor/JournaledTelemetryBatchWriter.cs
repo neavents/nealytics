@@ -38,7 +38,7 @@ internal sealed class JournaledTelemetryBatchWriter : ITelemetryBatchWriter, IDe
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Value.DeliveryRetryMaxAgeSeconds, 1);
         if (options.Value.EnableAsyncInsert)
         {
-            throw new InvalidOperationException("Replay-safe delivery requires EnableAsyncInsert=false on ClickHouse 25.3.");
+            throw new InvalidOperationException("Replay-safe delivery requires EnableAsyncInsert=false.");
         }
         _rollups = rollups;
         _projects = projects;

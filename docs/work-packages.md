@@ -615,3 +615,38 @@ detection and 4-layer configuration override precedence. Verified with `4,685/4,
 live `50% CPUQuota / 128 MiB` no-swap cgroup execution (`70.5 MiB` cold / `78.9 MiB` warm `VmRSS`,
 `87.1 MiB` cgroup peak, `1.62 ms` `/beacon` p50, `0.83 ms` `/api/v1/mcp` p50). See the
 [D14 verification ledger](packages/d14-slim-host-and-resource-brackets-verification.md).
+
+### B8: native sparse wire columns & multi-version ClickHouse compatibility
+
+[Package B8](packages/b8-sparse-wire-and-multiversion-clickhouse.md) is locally qualified on
+`feat/ingestion-performance-b8-sparse-wire-and-multiversion-clickhouse` (`945a8ae`): upgrades
+`Nealytics.ClickHouse` client revision to `54_465` (`WithSparseSerialization`) with recursive
+`ClickHouseSerializationNode` preorder tree parsing, `EndOfGranuleFlag` (`1UL << 62`) sparse
+offset-group decoding, and `ClickHouseSparseColumn` O(1) cursor / `Array.BinarySearch` reads
+across scalar, `Decimal`, `Date*`, `UUID`, `String`, `FixedString`, `Enum`, `Nullable`,
+`LowCardinality`, `Array`, `Map`, and nested `Tuple` columns. Adds `ClickHouseServerCapabilities`
+negotiation and `nealytics_core.delivery_ledger` legacy deduplication fallback alongside
+AST-layout-independent `ReadRetentionRules` and parameterized `23.8-alpine` / `25.3` /
+`26.11-alpine` CI integration matrices. Verified with `48/48` `Nealytics.ClickHouse.Tests`
+(`SparseColumnWireTests`), `17/17` `MultiVersionClickHouseTests`, and `20/20` live ClickHouse
+multi-version & sparse round-trip integration tests (`23.8-alpine`, `25.3`, `26.11-alpine`). See the
+[B8 verification ledger](packages/b8-sparse-wire-and-multiversion-clickhouse-verification.md).
+
+### D15: full NativeAOT (`PublishAot=true`) engine cutover
+
+[Package D15](packages/d15-native-aot-engine.md) is locally qualified on Linux `x86_64`
+(`feat/developer-operator-tools-d15-native-aot-engine`), completing **Wave 7** (`B8` + `D15`):
+switches RID publishes of `Nealytics.Engine` to full NativeAOT (`PublishAot=true`,
+`StripSymbols=true`, `KnownILCompilerPack 10.0.15`) while retaining JIT `dotnet test` execution,
+aligns OpenTelemetry packages to `1.17.0` (eliminating `OtlpExporterOptions` `TypeLoadException`s),
+embeds `libnealytics_wal.so` and `librdkafka.so` as manifest resources extracted on demand by
+`EmbeddedNativeAssetExtractor` into a strict single-binary output, moves `PrepareColumnBuffers`
+ahead of connection acquisition in `ClickHouseBatchWriter`, and updates `Dockerfile` /
+`native/Dockerfile` / `release.yml`. Verified with `0` build/ILC warnings, `48/48`
+`Nealytics.ClickHouse.Tests`, `4,719/4,719` `Tests.Unit` (`76.29%` L / `64.99%` B Cobertura;
+`84.61%` L on `EmbeddedNativeAssetExtractor.cs`), `24/24` `Tests.Native`, `57/57` live ClickHouse
+integration checks across `23.8-alpine` / `25.3` / `26.11-alpine`, `./scripts/smoke-test.sh`, all 4
+`native/test_artifact.py` modes (`49,367,712`-byte container ELF, `239.96 MiB` image), and a
+`50% CPUQuota / 128 MiB` no-swap cgroup OTLP+MCP check (`50.02 MiB` cold / `51.68 MiB` warm
+`VmRSS`, `29.46 MiB` cgroup `memory.peak`; Stryker skipped per explicit owner instruction). See the
+[D15 verification ledger](packages/d15-native-aot-engine-verification.md).
