@@ -4,40 +4,46 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <PublishAot>false</PublishAot>
-    <SelfContained>true</SelfContained>
-    <PublishSingleFile>true</PublishSingleFile>
-    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <IsAotCompatible>true</IsAotCompatible>
+    <PublishAot Condition="('$(RuntimeIdentifier)' != '' or '$(RuntimeIdentifiers)' != '') and '$(PublishAot)' == ''">true</PublishAot>
+    <PublishAot Condition="'$(PublishAot)' == ''">false</PublishAot>
+    <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>
+    <PublishSingleFile Condition="'$(PublishAot)' != 'true' and '$(RuntimeIdentifier)' != ''">true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract Condition="'$(PublishAot)' != 'true' and '$(RuntimeIdentifier)' != ''">true</IncludeNativeLibrariesForSelfExtract>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>
-    <PublishTrimmed>true</PublishTrimmed>
-    <TrimMode>partial</TrimMode>
+    <EnableCompressionInSingleFile Condition="'$(PublishAot)' != 'true'">false</EnableCompressionInSingleFile>
+    <PublishTrimmed Condition="'$(RuntimeIdentifier)' != ''">true</PublishTrimmed>
+    <TrimMode Condition="'$(PublishAot)' != 'true'">partial</TrimMode>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>
     <EnableAotAnalyzer>true</EnableAotAnalyzer>
     <EnableSingleFileAnalyzer>true</EnableSingleFileAnalyzer>
     <EnableRequestDelegateGenerator>true</EnableRequestDelegateGenerator>
     <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <StripSymbols Condition="'$(PublishAot)' == 'true'">true</StripSymbols>
+    <CopyOutputSymbolsToPublishDirectory Condition="'$(PublishAot)' == 'true'">false</CopyOutputSymbolsToPublishDirectory>
     <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <InvariantGlobalization>true</InvariantGlobalization>
     <RootNamespace>Nealytics.Engine</RootNamespace>
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>
     <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
-    <TieredPGO>true</TieredPGO>
+    <TieredPGO Condition="'$(PublishAot)' != 'true'">true</TieredPGO>
   </PropertyGroup>
 
   <ItemGroup>
     <PackageReference Include="Confluent.Kafka" Version="2.15.1" />
+    <PackageReference Include="librdkafka.redist" Version="2.15.1" GeneratePathProperty="true" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
     <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1" />
     <PackageReference Include="Serilog.Sinks.OpenTelemetry" Version="4.2.0" />
-    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.15.3" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.17.0" />
     <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.15.2" />
-    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.15.3" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.17.0" />
     <PackageReference Include="OpenTelemetry.Exporter.Prometheus.AspNetCore" Version="1.17.0-beta.1" />
     <PackageReference Include="ZstdSharp.Port" Version="0.7.3" />
+    <KnownILCompilerPack Update="Microsoft.DotNet.ILCompiler" ILCompilerPackVersion="10.0.15" />
   </ItemGroup>
 
   <ItemGroup>
@@ -54,8 +60,16 @@
     <InternalsVisibleTo Include="Nealytics.Engine.Tests.Native" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(NealyticsNativeLibrary)' != ''">
+  <ItemGroup Condition="'$(PublishAot)' != 'true' and '$(NealyticsNativeLibrary)' != ''">
     <Content Include="$(NealyticsNativeLibrary)" Link="libnealytics_wal.so" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(NealyticsNativeLibrary)' != '' and Exists('$(NealyticsNativeLibrary)')">
+    <EmbeddedResource Include="$(NealyticsNativeLibrary)" LogicalName="libnealytics_wal.so" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and ('$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64') and Exists('$(Pkglibrdkafka_redist)/runtimes/$(RuntimeIdentifier)/native/librdkafka.so')">
+    <EmbeddedResource Include="$(Pkglibrdkafka_redist)/runtimes/$(RuntimeIdentifier)/native/librdkafka.so" LogicalName="librdkafka.so" />
   </ItemGroup>
 
   <ItemGroup>
@@ -72,6 +86,16 @@
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
                              Condition="'%(Filename)' == 'alpine-librdkafka' or '%(Filename)' == 'centos8-librdkafka'" />
     </ItemGroup>
+  </Target>
+
+  <Target Name="CleanupNativeAotPublishOutputs"
+          AfterTargets="Publish;CopyNativeBinary;_CopyAotSymbols"
+          Condition="'$(PublishAot)' == 'true'">
+    <ItemGroup>
+      <_NativeAotLooseFiles Include="$(PublishDir)*.so;$(PublishDir)*.dbg;$(PublishDir)*.pdb;$(PublishDir)*.staticwebassets.endpoints.json" />
+    </ItemGroup>
+    <Delete Files="@(_NativeAotLooseFiles)" />
+    <RemoveDir Directories="$(PublishDir)librdkafka" />
   </Target>
 
 </Project>

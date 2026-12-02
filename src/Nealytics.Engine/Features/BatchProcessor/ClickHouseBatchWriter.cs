@@ -140,6 +140,9 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
             return;
         }
 
+        using TelemetryColumnBuffers buffers = PrepareColumnBuffers(unit.Items, unit.Items.Length, snapshot.Layout, unit.IngestedAt);
+        Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
+
         await using PooledClickHouseConnection lease =
             await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken).ConfigureAwait(false);
         try
@@ -148,13 +151,13 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
             if (capabilities.SupportsAtomicTokenDeduplication)
             {
                 string command = capabilities.BuildReplayInsertSql(snapshot.InsertColumns, unit.Id);
-                await WriteColumnsOnConnectionAsync(
-                    lease.Connection, unit.Items, unit.Items.Length, snapshot.Layout, command, unit.IngestedAt, cancellationToken)
+                await StreamColumnsOnConnectionAsync(
+                    lease.Connection, command, columns, unit.Items.Length, cancellationToken)
                     .ConfigureAwait(false);
                 return;
             }
 
-            await WriteLegacyLedgerDeliveryAsync(lease.Connection, unit, snapshot, capabilities, cancellationToken)
+            await WriteLegacyLedgerDeliveryAsync(lease.Connection, unit, snapshot, columns, capabilities, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -179,6 +182,9 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
     private async Task WriteRegularAsyncInsertAsync(
         IReadOnlyList<GlobalTelemetryPayload> batch, int count, WriterSnapshot snapshot, CancellationToken cancellationToken)
     {
+        using TelemetryColumnBuffers buffers = PrepareColumnBuffers(batch, count, snapshot.Layout, null);
+        Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
+
         await using PooledClickHouseConnection lease =
             await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken).ConfigureAwait(false);
         try
@@ -186,7 +192,7 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
             ClickHouseServerCapabilities capabilities =
                 await ResolveCapabilitiesAsync(lease.Connection, cancellationToken).ConfigureAwait(false);
             string command = capabilities.BuildRegularInsertSql(snapshot.InsertColumns, enableAsyncInsert: true);
-            await WriteColumnsOnConnectionAsync(lease.Connection, batch, count, snapshot.Layout, command, null, cancellationToken)
+            await StreamColumnsOnConnectionAsync(lease.Connection, command, columns, count, cancellationToken)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -237,6 +243,7 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
         ClickHouseConnection connection,
         TelemetryDeliveryUnit unit,
         WriterSnapshot snapshot,
+        Dictionary<string, IClickHouseColumnSource> columns,
         ClickHouseServerCapabilities capabilities,
         CancellationToken cancellationToken)
     {
@@ -271,8 +278,8 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
         }
 
         string command = capabilities.BuildReplayInsertSql(snapshot.InsertColumns, unit.Id);
-        await WriteColumnsOnConnectionAsync(
-            connection, unit.Items, unit.Items.Length, snapshot.Layout, command, unit.IngestedAt, cancellationToken)
+        await StreamColumnsOnConnectionAsync(
+            connection, command, columns, unit.Items.Length, cancellationToken)
             .ConfigureAwait(false);
 
         await using (ClickHouseCommand recordCommand = connection.CreateCommand(
@@ -290,13 +297,16 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
         IReadOnlyList<GlobalTelemetryPayload> batch, int count, TelemetryColumnLayout layout, string command,
         DateTimeOffset? ingestedAt, CancellationToken cancellationToken)
     {
+        using TelemetryColumnBuffers buffers = PrepareColumnBuffers(batch, count, layout, ingestedAt);
+        Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
+
         await using PooledClickHouseConnection lease =
             await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken).ConfigureAwait(false);
 
         try
         {
-            await WriteColumnsOnConnectionAsync(
-                lease.Connection, batch, count, layout, command, ingestedAt, cancellationToken).ConfigureAwait(false);
+            await StreamColumnsOnConnectionAsync(
+                lease.Connection, command, columns, count, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -305,22 +315,34 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
         }
     }
 
-    private async Task WriteColumnsOnConnectionAsync(
-        ClickHouseConnection connection,
+    private TelemetryColumnBuffers PrepareColumnBuffers(
         IReadOnlyList<GlobalTelemetryPayload> batch,
         int count,
         TelemetryColumnLayout layout,
+        DateTimeOffset? ingestedAt)
+    {
+        TelemetryColumnBuffers buffers = new(count, layout);
+        try
+        {
+            buffers.Fill(batch, ingestedAt);
+            ReportRejectedDimensionValues(buffers, count);
+            ReportRejectedMeasureValues(buffers, count);
+            return buffers;
+        }
+        catch
+        {
+            buffers.Dispose();
+            throw;
+        }
+    }
+
+    private static async Task StreamColumnsOnConnectionAsync(
+        ClickHouseConnection connection,
         string command,
-        DateTimeOffset? ingestedAt,
+        Dictionary<string, IClickHouseColumnSource> columns,
+        int count,
         CancellationToken cancellationToken)
     {
-        using TelemetryColumnBuffers buffers = new(count, layout);
-
-        buffers.Fill(batch, ingestedAt);
-        ReportRejectedDimensionValues(buffers, count);
-        ReportRejectedMeasureValues(buffers, count);
-        Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
-
         await using ClickHouseColumnWriter writer =
             await connection.CreateColumnWriterAsync(command, cancellationToken).ConfigureAwait(false);
 
