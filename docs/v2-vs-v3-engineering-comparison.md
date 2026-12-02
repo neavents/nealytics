@@ -1,6 +1,6 @@
-# Nealytics `v2` vs. `v3` (`Wave 7 + B10`) — Engineering Architecture, Footprint & Verification Comparison
+# Nealytics `v2` vs. `v3` (`Wave 7 + B10 + A10`) — Engineering Architecture, Footprint & Verification Comparison
 
-Purpose: A consolidated, citation-ready engineering reference comparing `v2` (`main` at `334bf98`), the `v3` feature-complete Compressed-JIT baseline (pre-`D13`), `D13` (`ff7a1ed`), `D14` / `B7` (`0bea960`), and `v3` **Wave 7 + `B10`** (`PublishAot=true` Full NativeAOT + `Nealytics.ClickHouse` Multi-Version/Sparse + Public OSS Full Type Parity + `3,263`-Test Torture, Fuzz, Chaos & Differential Oracle Suite). All figures below come strictly from direct repository inspection, build/test outputs, and recorded verification ledgers; throughput sweeps remain halted under the owner's 2026-10-30 freeze (`AGENTS.md`) and are cited only from recorded historical runs (`B7`).
+Purpose: A consolidated, citation-ready engineering reference comparing `v2` (`main` at `334bf98`), the `v3` feature-complete Compressed-JIT baseline (pre-`D13`), `D13` (`ff7a1ed`), `D14` / `B7` (`0bea960`), and `v3` **Wave 7 + `B10` + `A10`** (`PublishAot=true` Full NativeAOT + `Nealytics.ClickHouse` Multi-Version/Sparse + Public OSS Full Type Parity + `3,263`-Test Torture Suite + `460`-Test Real-Kestrel HTTP API Contract Suite + `180`-Test Combinatorial & NativeAOT E2E Suite). All figures below come strictly from direct repository inspection, build/test outputs, and recorded verification ledgers; throughput sweeps remain halted under the owner's 2026-10-30 freeze (`AGENTS.md`) and are cited only from recorded historical runs (`B7`).
 
 ---
 
@@ -67,16 +67,20 @@ Captured in [b7-clickhouse-wire-client-verification.md](packages/b7-clickhouse-w
 
 ---
 
-## 4. Codebase Scale, Test Rigor & Coverage Evolution (`v2` -> `v3 Wave 7 + B10`)
+## 4. Codebase Scale, Test Rigor & Coverage Evolution (`v2` -> `v3 Wave 7 + B10 + A10`)
 
-| Metric | `v2` (`main` @ `334bf98`) | `v3` (`D13` / `D14`) | **`v3` (`Wave 7 + B10`)** |
+| Metric | `v2` (`main` @ `334bf98`) | `v3` (`D13` / `D14`) | **`v3` (`Wave 7 + B10 + A10`)** |
 | --- | ---: | ---: | ---: |
 | **Production C# files (`src/**/*.cs`)** | `94` | `~395` | **`402`** |
-| **Test C# files (`tests/**/*.cs`)** | `88` | `~265` | **`281`** |
-| **`[Fact]` / `[Theory]` declarations** | `712` | `~2,090` | **`2,207`** |
-| **`Nealytics.Engine.Tests.Unit` executed** | — | `4,593` -> `4,685` | **`4,719 / 4,719`** (`76.29%` L / `64.99%` B overall) + **`884/884`** post-`B10` style/multi-version check |
+| **Test C# files (`tests/**/*.cs`)** | `88` | `~265` | **`288`** |
+| **`[Fact]` / `[Theory]` declarations** | `712` | `~2,090` | **`2,240`** |
+| **`Nealytics.Engine.Tests.Unit` executed** | — | `4,593` -> `4,685` | **`4,719 / 4,719`** (`76.29%` L / `64.99%` B overall; `867/867` post-`A10` style/vocab/arch check) |
 | **`Nealytics.ClickHouse.Tests` executed** | — | `29` (`B7`) -> `48` (`B8`) -> `325` (`B9`) | **`3,263 / 3,263`** (`3 s`; exhaustive `0..N-1` byte-cut & CityHash128 re-signed fuzzers, `1,221`-case Cartesian matrix, `72`-case FIN/RST socket chaos, `50`-turn persistent session) |
 | **`Nealytics.ClickHouse` Cobertura Line / Branch** | — | `59.87%` L / `49.41%` B (`B8`) | **`95.43%` L (`3,985/4,176`) / `90.47%` B (`2,773/3,065`)** (`14` files at `100.0%`) |
+| **`Nealytics.Engine.Tests.Api` (Real Kestrel HTTP)** | `0` | `0` | **`460 / 460`** (`2 s`; all `55` routes × JWT/key auth, gzip/chunked/`413` protocol, SQL injection, `4` formats, `TenantSet`, MCP `7` tools) |
+| **`Nealytics.Engine.Tests.EndToEnd` (Combinatorial + NativeAOT)** | `0` | `0` | **`180 / 180`** (`3 m 41 s`; `120` × 12-profile combinatorial matrix + `50` unified Kafka/PG17/S3/GCS/6-sink E2E + `10` standalone ELF CLI/`SIGKILL` `io_uring`/reload/`23.8`–`26.11` E2E) |
+| **`Nealytics.Engine.Tests.Integration` (discovered)** | — | — | **`407`** (including `20/20` live differential oracle & sparse tests + `57/57` multi-version checks) |
 | **`Nealytics.Engine.Tests.Native` (`io_uring`)** | — | `24 / 24` | **`24 / 24`** (static `liburing.a`) |
-| **Live ClickHouse Multi-Version & Differential Oracle** | Single pinned server | `25.3` only | **`57 / 57` across `23.8-alpine`, `25.3`, `26.11-alpine`** + **`20 / 20` post-`B10` differential HTTP `JSONEachRow` / `groupBitXor(cityHash64)` oracle & `Sparse` OSS suite on `25.3`** |
-| **Compiler / AOT / Style Gates** | Standard build | Trim + AOT analyzers | **`0` warnings/errors under `PublishAot=true`, `TreatWarningsAsErrors=true`, zero comments & zero `var` in `src/**`** |
+| **`Nealytics.Engine.Bench.Tests` (discovered)** | — | — | **`61`** |
+| **Total `.NET` Test Cases** | `712` attributes | `~5,000+` | **`9,114`** executed/indexed across `7` `.NET` test projects (`8,993` via `--list-tests`) |
+| **Compiler / AOT / Style Gates** | Standard build | Trim + AOT analyzers | **`0` warnings/errors across `9` projects (`TreatWarningsAsErrors=true`) + `PublishAot=true`, zero comments & zero `var` in `src/**`** |
