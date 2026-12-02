@@ -10,6 +10,7 @@ using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Features.Quarantine;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Storage.Wal.Native;
 
 internal static class KafkaConnectorRegistration
 {
@@ -22,6 +23,8 @@ internal static class KafkaConnectorRegistration
         {
             return;
         }
+
+        EnsureNativeKafkaLoaded();
 
         bool hasDefault = options.Kafka is { Enabled: true };
         if (hasDefault)
@@ -91,6 +94,22 @@ internal static class KafkaConnectorRegistration
                     provider.GetRequiredService<DurableIngestDispatcher>(),
                     provider.GetRequiredService<IHostApplicationLifetime>(),
                     provider.GetService<QuarantineStore>()));
+        }
+    }
+
+    private static void EnsureNativeKafkaLoaded()
+    {
+        if (Library.IsLoaded)
+        {
+            return;
+        }
+
+        string? extractedPath = EmbeddedNativeAssetExtractor.TryExtractEmbeddedLibrary(
+            "librdkafka.so",
+            "librdkafka.so");
+        if (extractedPath is not null)
+        {
+            Library.Load(extractedPath);
         }
     }
 }

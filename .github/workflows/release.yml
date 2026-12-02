@@ -59,6 +59,9 @@ jobs:
           docker cp clickhouse-init.sql ${{ job.services.clickhouse.id }}:/tmp/clickhouse-init.sql
           docker exec ${{ job.services.clickhouse.id }} clickhouse-client --queries-file /tmp/clickhouse-init.sql
 
+      - name: Install NativeAOT linker prerequisites
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+
       - name: Publish and verify the binary stores rows
         env:
           SMOKE_OUT: publish

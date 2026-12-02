@@ -9,8 +9,27 @@ using System.Threading.Tasks;
 using Nealytics.ClickHouse.Exceptions;
 using Nealytics.ClickHouse.Protocol;
 
+internal sealed class ClickHouseSerializationNode
+{
+    public static ClickHouseSerializationNode Default { get; } = new(false, null);
+
+    public ClickHouseSerializationNode(bool isSparse, IReadOnlyList<ClickHouseSerializationNode>? children)
+    {
+        IsSparse = isSparse;
+        Children = children;
+    }
+
+    public bool IsSparse { get; }
+
+    public IReadOnlyList<ClickHouseSerializationNode>? Children { get; }
+}
+
 internal static class ClickHouseColumnReader
 {
+    private const byte SerializationKindDefault = 0;
+    private const byte SerializationKindSparse = 1;
+    private const ulong EndOfGranuleFlag = 1UL << 62;
+
     public static async ValueTask<ClickHouseBlock> ReadBlockAsync(
         ClickHouseWireReader reader,
         ulong protocolRevision,
@@ -44,24 +63,24 @@ internal static class ClickHouseColumnReader
             {
                 string colName = await reader.ReadStringAsync(cancellationToken).ConfigureAwait(false);
                 string colType = await reader.ReadStringAsync(cancellationToken).ConfigureAwait(false);
+                ClickHouseTypeDescriptor descriptor = ClickHouseTypeDescriptor.Parse(colType);
+                ClickHouseSerializationNode serialization = ClickHouseSerializationNode.Default;
                 if (protocolRevision >= ClickHouseProtocolRevision.WithCustomSerialization)
                 {
                     byte hasCustom = await reader.ReadByteAsync(cancellationToken).ConfigureAwait(false);
                     if (hasCustom != 0)
                     {
-                        throw new ClickHouseException(
-                            ClickHouseErrorCodes.ProtocolError,
-                            $"Custom serialization for column '{colName}' ({colType}) is not supported.");
+                        serialization = await ReadSerializationNodeAsync(reader, descriptor, cancellationToken).ConfigureAwait(false);
                     }
                 }
 
-                ClickHouseTypeDescriptor descriptor = ClickHouseTypeDescriptor.Parse(colType);
                 schemas.Add(new ClickHouseColumnSchema(colName, colType, descriptor));
 
                 if (rowCount > 0)
                 {
                     await ReadPrefixAsync(reader, descriptor, cancellationToken).ConfigureAwait(false);
-                    IClickHouseColumn column = await ReadColumnDataAsync(reader, descriptor, rowCount, cancellationToken).ConfigureAwait(false);
+                    IClickHouseColumn column = await ReadColumnDataWithNodeAsync(
+                        reader, descriptor, serialization, rowCount, cancellationToken).ConfigureAwait(false);
                     columns!.Add(column);
                 }
             }
@@ -86,6 +105,187 @@ internal static class ClickHouseColumnReader
             {
                 reader.ExitCompressedBlock();
             }
+        }
+    }
+
+    private static async ValueTask<ClickHouseSerializationNode> ReadSerializationNodeAsync(
+        ClickHouseWireReader reader,
+        ClickHouseTypeDescriptor descriptor,
+        CancellationToken cancellationToken)
+    {
+        byte kind = await reader.ReadByteAsync(cancellationToken).ConfigureAwait(false);
+        if (kind is not SerializationKindDefault and not SerializationKindSparse)
+        {
+            throw new ClickHouseException(
+                ClickHouseErrorCodes.ProtocolError,
+                $"Unsupported custom serialization kind 0x{kind:X2} for column '{descriptor.FullTypeName}'.");
+        }
+
+        IReadOnlyList<ClickHouseSerializationNode>? children = null;
+        if (descriptor.Kind == ClickHouseTypeKind.Tuple)
+        {
+            List<ClickHouseSerializationNode> childNodes = new(descriptor.Children.Count);
+            for (int i = 0; i < descriptor.Children.Count; i++)
+            {
+                childNodes.Add(await ReadSerializationNodeAsync(reader, descriptor.Children[i], cancellationToken).ConfigureAwait(false));
+            }
+            children = childNodes;
+        }
+
+        return new ClickHouseSerializationNode(kind == SerializationKindSparse, children);
+    }
+
+    private static ValueTask<IClickHouseColumn> ReadColumnDataWithNodeAsync(
+        ClickHouseWireReader reader,
+        ClickHouseTypeDescriptor descriptor,
+        ClickHouseSerializationNode serialization,
+        int rowCount,
+        CancellationToken cancellationToken)
+    {
+        if (serialization.IsSparse)
+        {
+            return ReadSparseColumnAsync(reader, descriptor, serialization.Children, rowCount, cancellationToken);
+        }
+
+        if (descriptor.Kind == ClickHouseTypeKind.Tuple && serialization.Children is not null)
+        {
+            return ReadTupleColumnWithNodesAsync(reader, descriptor.Children, serialization.Children, rowCount, cancellationToken);
+        }
+
+        return ReadColumnDataAsync(reader, descriptor, rowCount, cancellationToken);
+    }
+
+    private static async ValueTask<IClickHouseColumn> ReadSparseColumnAsync(
+        ClickHouseWireReader reader,
+        ClickHouseTypeDescriptor descriptor,
+        IReadOnlyList<ClickHouseSerializationNode>? children,
+        int rowCount,
+        CancellationToken cancellationToken)
+    {
+        int logicalRow = 0;
+        int nonDefaultCount = 0;
+        int[] nonDefaultRows = Array.Empty<int>();
+        try
+        {
+            while (true)
+            {
+                ulong group = await reader.ReadVarUIntAsync(cancellationToken).ConfigureAwait(false);
+                bool isEnd = (group & EndOfGranuleFlag) != 0UL;
+                ulong defaultRun = group & ~EndOfGranuleFlag;
+
+                if (defaultRun > (ulong)(rowCount - logicalRow))
+                {
+                    throw new ClickHouseException(
+                        ClickHouseErrorCodes.ProtocolError,
+                        $"Sparse column '{descriptor.FullTypeName}' offset run {defaultRun} exceeds remaining rows {rowCount - logicalRow}.");
+                }
+
+                logicalRow += (int)defaultRun;
+                if (isEnd)
+                {
+                    if (logicalRow != rowCount)
+                    {
+                        throw new ClickHouseException(
+                            ClickHouseErrorCodes.ProtocolError,
+                            $"Sparse column '{descriptor.FullTypeName}' ended at row {logicalRow}, expected {rowCount}.");
+                    }
+                    break;
+                }
+
+                if (logicalRow >= rowCount)
+                {
+                    throw new ClickHouseException(
+                        ClickHouseErrorCodes.ProtocolError,
+                        $"Sparse column '{descriptor.FullTypeName}' reached row {logicalRow} without end-of-granule marker.");
+                }
+
+                if (nonDefaultRows.Length == 0)
+                {
+                    nonDefaultRows = ArrayPool<int>.Shared.Rent(Math.Min(rowCount, 64));
+                }
+                else if (nonDefaultCount >= nonDefaultRows.Length)
+                {
+                    int nextCapacity = Math.Min(rowCount, Math.Max(nonDefaultRows.Length * 2, 64));
+                    int[] grown = ArrayPool<int>.Shared.Rent(nextCapacity);
+                    nonDefaultRows.AsSpan(0, nonDefaultCount).CopyTo(grown);
+                    ArrayPool<int>.Shared.Return(nonDefaultRows);
+                    nonDefaultRows = grown;
+                }
+
+                nonDefaultRows[nonDefaultCount++] = logicalRow;
+                logicalRow++;
+            }
+
+            if (nonDefaultCount == 0)
+            {
+                int[] emptyRows = Array.Empty<int>();
+                if (nonDefaultRows.Length > 0)
+                {
+                    ArrayPool<int>.Shared.Return(nonDefaultRows);
+                    nonDefaultRows = emptyRows;
+                }
+                return new ClickHouseSparseColumn(descriptor, emptyRows, 0, null, rowCount);
+            }
+
+            ClickHouseSerializationNode innerNode = children is not null
+                ? new ClickHouseSerializationNode(false, children)
+                : ClickHouseSerializationNode.Default;
+
+            IClickHouseColumn values = await ReadColumnDataWithNodeAsync(
+                reader, descriptor, innerNode, nonDefaultCount, cancellationToken).ConfigureAwait(false);
+
+            try
+            {
+                ClickHouseSparseColumn sparse = new(descriptor, nonDefaultRows, nonDefaultCount, values, rowCount);
+                nonDefaultRows = Array.Empty<int>();
+                return sparse;
+            }
+            catch
+            {
+                values.Dispose();
+                throw;
+            }
+        }
+        finally
+        {
+            if (nonDefaultRows.Length > 0)
+            {
+                ArrayPool<int>.Shared.Return(nonDefaultRows);
+            }
+        }
+    }
+
+    private static async ValueTask<IClickHouseColumn> ReadTupleColumnWithNodesAsync(
+        ClickHouseWireReader reader,
+        IReadOnlyList<ClickHouseTypeDescriptor> childTypes,
+        IReadOnlyList<ClickHouseSerializationNode> childNodes,
+        int rowCount,
+        CancellationToken cancellationToken)
+    {
+        if (childTypes.Count != childNodes.Count)
+        {
+            throw new ClickHouseException(
+                ClickHouseErrorCodes.ProtocolError,
+                $"Tuple serialization metadata count {childNodes.Count} does not match field count {childTypes.Count}.");
+        }
+
+        List<IClickHouseColumn> fields = new(childTypes.Count);
+        try
+        {
+            for (int i = 0; i < childTypes.Count; i++)
+            {
+                fields.Add(await ReadColumnDataWithNodeAsync(
+                    reader, childTypes[i], childNodes[i], rowCount, cancellationToken).ConfigureAwait(false));
+            }
+            return new ClickHouseTupleColumn(fields, rowCount);
+        }
+        catch
+        {
+            foreach (IClickHouseColumn f in fields)
+            {
+                f.Dispose();
+            }
+            throw;
         }
     }
 
