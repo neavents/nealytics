@@ -116,7 +116,14 @@ internal sealed class ClickHouseTypeDescriptor
         switch (name)
         {
             case "FixedString":
-                return new(ClickHouseTypeKind.FixedString, trimmed, sizeOrPrecision: ParseInt(inner, trimmed));
+            {
+                int fixedSize = ParseInt(inner, trimmed);
+                if (fixedSize <= 0)
+                {
+                    throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid FixedString length '{trimmed}'.");
+                }
+                return new(ClickHouseTypeKind.FixedString, trimmed, sizeOrPrecision: fixedSize);
+            }
             case "Nullable":
                 return new(ClickHouseTypeKind.Nullable, trimmed, children: [Parse(inner)]);
             case "LowCardinality":
@@ -125,7 +132,7 @@ internal sealed class ClickHouseTypeDescriptor
                 return new(ClickHouseTypeKind.Array, trimmed, children: [Parse(inner)]);
             case "SimpleAggregateFunction":
             {
-                List<string> args = SplitTopLevelArguments(inner);
+                List<string> args = SplitTopLevelArguments(inner, trimmed);
                 if (args.Count < 2)
                 {
                     throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid SimpleAggregateFunction '{trimmed}'.");
@@ -134,7 +141,11 @@ internal sealed class ClickHouseTypeDescriptor
             }
             case "Tuple":
             {
-                List<string> parts = SplitTopLevelArguments(inner);
+                List<string> parts = SplitTopLevelArguments(inner, trimmed);
+                if (parts.Count == 0)
+                {
+                    throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Empty Tuple type '{trimmed}'.");
+                }
                 List<ClickHouseTypeDescriptor> children = new(parts.Count);
                 foreach (string part in parts)
                 {
@@ -145,7 +156,7 @@ internal sealed class ClickHouseTypeDescriptor
             }
             case "Map":
             {
-                List<string> parts = SplitTopLevelArguments(inner);
+                List<string> parts = SplitTopLevelArguments(inner, trimmed);
                 if (parts.Count != 2)
                 {
                     throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid Map type '{trimmed}'.");
@@ -156,35 +167,72 @@ internal sealed class ClickHouseTypeDescriptor
                 return new(ClickHouseTypeKind.DateTime, trimmed, timeZone: Unquote(inner));
             case "DateTime64":
             {
-                List<string> parts = SplitTopLevelArguments(inner);
+                List<string> parts = SplitTopLevelArguments(inner, trimmed);
+                if (parts.Count is < 1 or > 2)
+                {
+                    throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid DateTime64 type '{trimmed}'.");
+                }
                 int precision = ParseInt(parts[0], trimmed);
+                if (precision is < 0 or > 9)
+                {
+                    throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid DateTime64 precision '{trimmed}'.");
+                }
                 string? tz = parts.Count > 1 ? Unquote(parts[1]) : null;
                 return new(ClickHouseTypeKind.DateTime64, trimmed, sizeOrPrecision: precision, timeZone: tz);
             }
             case "Decimal":
             {
-                List<string> parts = SplitTopLevelArguments(inner);
+                List<string> parts = SplitTopLevelArguments(inner, trimmed);
+                if (parts.Count != 2)
+                {
+                    throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid Decimal type '{trimmed}'.");
+                }
                 int p = ParseInt(parts[0], trimmed);
                 int s = ParseInt(parts[1], trimmed);
+                if (p is < 1 or > 38 || s < 0 || s > p)
+                {
+                    throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid Decimal precision/scale '{trimmed}'.");
+                }
                 ClickHouseTypeKind kind = p <= 9 ? ClickHouseTypeKind.Decimal32 : p <= 18 ? ClickHouseTypeKind.Decimal64 : ClickHouseTypeKind.Decimal128;
                 return new(kind, trimmed, sizeOrPrecision: p, scale: s);
             }
             case "Decimal32":
-                return new(ClickHouseTypeKind.Decimal32, trimmed, sizeOrPrecision: 9, scale: ParseInt(inner, trimmed));
+            {
+                int scale32 = ParseInt(inner, trimmed);
+                if (scale32 is < 0 or > 9)
+                {
+                    throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid Decimal32 scale '{trimmed}'.");
+                }
+                return new(ClickHouseTypeKind.Decimal32, trimmed, sizeOrPrecision: 9, scale: scale32);
+            }
             case "Decimal64":
-                return new(ClickHouseTypeKind.Decimal64, trimmed, sizeOrPrecision: 18, scale: ParseInt(inner, trimmed));
+            {
+                int scale64 = ParseInt(inner, trimmed);
+                if (scale64 is < 0 or > 18)
+                {
+                    throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid Decimal64 scale '{trimmed}'.");
+                }
+                return new(ClickHouseTypeKind.Decimal64, trimmed, sizeOrPrecision: 18, scale: scale64);
+            }
             case "Decimal128":
-                return new(ClickHouseTypeKind.Decimal128, trimmed, sizeOrPrecision: 38, scale: ParseInt(inner, trimmed));
+            {
+                int scale128 = ParseInt(inner, trimmed);
+                if (scale128 is < 0 or > 38)
+                {
+                    throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid Decimal128 scale '{trimmed}'.");
+                }
+                return new(ClickHouseTypeKind.Decimal128, trimmed, sizeOrPrecision: 38, scale: scale128);
+            }
             case "Enum8":
-                return new(ClickHouseTypeKind.Enum8, trimmed, enumValues: ParseEnumMap(inner, trimmed));
+                return new(ClickHouseTypeKind.Enum8, trimmed, enumValues: ParseEnumMap(inner, trimmed, sbyte.MinValue, sbyte.MaxValue));
             case "Enum16":
-                return new(ClickHouseTypeKind.Enum16, trimmed, enumValues: ParseEnumMap(inner, trimmed));
+                return new(ClickHouseTypeKind.Enum16, trimmed, enumValues: ParseEnumMap(inner, trimmed, short.MinValue, short.MaxValue));
             default:
                 throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Unsupported ClickHouse type '{trimmed}'.");
         }
     }
 
-    private static List<string> SplitTopLevelArguments(string inner)
+    private static List<string> SplitTopLevelArguments(string inner, string fullType)
     {
         List<string> result = [];
         int depth = 0;
@@ -194,14 +242,21 @@ internal sealed class ClickHouseTypeDescriptor
         for (int i = 0; i < inner.Length; i++)
         {
             char c = inner[i];
-            if (c == '\'' && (i == 0 || inner[i - 1] != '\\'))
+            if (c == '\'' && IsUnescapedQuote(inner, i))
             {
                 inQuotes = !inQuotes;
             }
             else if (!inQuotes)
             {
                 if (c == '(') depth++;
-                else if (c == ')') depth--;
+                else if (c == ')')
+                {
+                    depth--;
+                    if (depth < 0)
+                    {
+                        throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Malformed ClickHouse type '{fullType}'.");
+                    }
+                }
                 else if (c == ',' && depth == 0)
                 {
                     result.Add(inner.Substring(start, i - start).Trim());
@@ -210,12 +265,29 @@ internal sealed class ClickHouseTypeDescriptor
             }
         }
 
+        if (inQuotes || depth != 0)
+        {
+            throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Malformed ClickHouse type '{fullType}'.");
+        }
+
         string tail = inner.Substring(start).Trim();
         if (tail.Length > 0)
         {
             result.Add(tail);
         }
         return result;
+    }
+
+    private static bool IsUnescapedQuote(string text, int quoteIndex)
+    {
+        int slashes = 0;
+        int i = quoteIndex - 1;
+        while (i >= 0 && text[i] == '\\')
+        {
+            slashes++;
+            i--;
+        }
+        return (slashes & 1) == 0;
     }
 
     private static string StripTupleElementName(string element)
@@ -230,9 +302,19 @@ internal sealed class ClickHouseTypeDescriptor
         }
 
         int depth = 0;
+        bool inBackticks = false;
         for (int i = 0; i < element.Length; i++)
         {
             char c = element[i];
+            if (c == '`')
+            {
+                inBackticks = !inBackticks;
+                continue;
+            }
+            if (inBackticks)
+            {
+                continue;
+            }
             if (c == '(') depth++;
             else if (c == ')') depth--;
             else if (c == ' ' && depth == 0)
@@ -243,9 +325,13 @@ internal sealed class ClickHouseTypeDescriptor
         return element;
     }
 
-    private static Dictionary<long, string> ParseEnumMap(string inner, string fullType)
+    private static Dictionary<long, string> ParseEnumMap(string inner, string fullType, long minKey, long maxKey)
     {
-        List<string> entries = SplitTopLevelArguments(inner);
+        List<string> entries = SplitTopLevelArguments(inner, fullType);
+        if (entries.Count == 0)
+        {
+            throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Empty Enum definition '{fullType}'.");
+        }
         Dictionary<long, string> map = new(entries.Count);
         foreach (string entry in entries)
         {
@@ -255,7 +341,13 @@ internal sealed class ClickHouseTypeDescriptor
                 throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid Enum entry '{entry}' in '{fullType}'.");
             }
             string label = Unquote(entry.Substring(0, eq).Trim());
-            long key = long.Parse(entry.Substring(eq + 1).Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
+            string rawKey = entry.Substring(eq + 1).Trim();
+            if (!long.TryParse(rawKey, NumberStyles.Integer, CultureInfo.InvariantCulture, out long key)
+                || key < minKey
+                || key > maxKey)
+            {
+                throw new ClickHouseException(ClickHouseErrorCodes.ProtocolError, $"Invalid Enum key '{entry}' in '{fullType}'.");
+            }
             map[key] = label;
         }
         return map;
