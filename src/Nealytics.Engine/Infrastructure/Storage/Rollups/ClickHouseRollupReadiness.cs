@@ -8,7 +8,7 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Nealytics.Engine.Infrastructure.Configuration;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 internal sealed class ClickHouseRollupReadiness
 {

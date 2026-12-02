@@ -7,7 +7,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 internal sealed record MetricAggregateRow(
     DateTime? Bucket, IReadOnlyList<string?> Groups, IReadOnlyDictionary<string, string?> Values);

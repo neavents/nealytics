@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Channels;
 using Nealytics.Engine.Bench.Measurements;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 // Nealytics single-pod load-test harness.
 //

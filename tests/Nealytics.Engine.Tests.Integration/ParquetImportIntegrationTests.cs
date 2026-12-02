@@ -38,7 +38,7 @@ public sealed class ParquetImportIntegrationTests : IAsyncLifetime
         string nowSql2 = DateTime.UtcNow.AddMinutes(-1).ToString("yyyy-MM-dd HH:mm:ss.000");
         if (!string.IsNullOrEmpty(chHttpPort))
         {
-            Octonica.ClickHouseClient.ClickHouseConnectionStringBuilder csb = new(ClickHouseTestSupport.ConnectionString);
+            Nealytics.ClickHouse.ClickHouseConnectionStringBuilder csb = new(ClickHouseTestSupport.ConnectionString);
             using HttpClient chHttp = new();
             string query = $"SELECT 't1' AS ten, concat('s', toString(number)) AS ses, 'buy' AS ev, "
                 + $"toDateTime64(addMinutes(toDateTime64('{nowSql}', 3, 'UTC'), -toInt64(number)), 3, 'UTC') AS ts, "

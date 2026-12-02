@@ -18,6 +18,7 @@ ARG TARGETARCH
 WORKDIR /src
 
 COPY src/Nealytics.Engine/Nealytics.Engine.csproj src/Nealytics.Engine/
+COPY src/Nealytics.ClickHouse/Nealytics.ClickHouse.csproj src/Nealytics.ClickHouse/
 RUN RID=$([ "$TARGETARCH" = "arm64" ] && echo linux-arm64 || echo linux-x64) && \
     dotnet restore src/Nealytics.Engine/Nealytics.Engine.csproj -r "$RID"
 

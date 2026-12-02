@@ -14,7 +14,7 @@ using System.Globalization;
 using Nealytics.Engine.Features.GetBreakdown;
 using Nealytics.Engine.Infrastructure.Diagnostics;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 public sealed partial class GetEventTimeSeriesQuery
 {

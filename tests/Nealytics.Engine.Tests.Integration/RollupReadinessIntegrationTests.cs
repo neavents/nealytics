@@ -6,7 +6,7 @@ using Nealytics.Engine.Features.GetBreakdown;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Storage;
 using Nealytics.Engine.Infrastructure.Storage.Rollups;
-using Octonica.ClickHouseClient.Exceptions;
+using Nealytics.ClickHouse.Exceptions;
 using Testcontainers.ClickHouse;
 
 namespace Nealytics.Engine.Tests.Integration;
@@ -49,7 +49,7 @@ public sealed class RollupReadinessIntegrationTests : IAsyncLifetime
         var initialization = await server.ExecScriptAsync(
             await File.ReadAllTextAsync(Path.Combine(directory.FullName, "clickhouse-init.sql"), timeout.Token), timeout.Token);
         Assert.Equal(0, initialization.ExitCode);
-        Octonica.ClickHouseClient.ClickHouseConnectionStringBuilder connection = new()
+        Nealytics.ClickHouse.ClickHouseConnectionStringBuilder connection = new()
         {
             Host = server.Hostname,
             Port = server.GetMappedPublicPort(9000),
@@ -260,7 +260,7 @@ public sealed class RollupReadinessIntegrationTests : IAsyncLifetime
         {
             await ClickHouseTestSupport.ExecuteAsync($"GRANT SELECT, ALTER TABLE ON nealytics_core.global_events TO {user}");
             await ClickHouseTestSupport.ExecuteAsync($"GRANT SELECT ON system.* TO {user}");
-            Octonica.ClickHouseClient.ClickHouseConnectionStringBuilder connection = new(ClickHouseTestSupport.ConnectionString)
+            Nealytics.ClickHouse.ClickHouseConnectionStringBuilder connection = new(ClickHouseTestSupport.ConnectionString)
             {
                 User = user,
                 Password = string.Empty
@@ -351,7 +351,7 @@ public sealed class RollupReadinessIntegrationTests : IAsyncLifetime
             await ClickHouseTestSupport.ExecuteAsync($"GRANT SELECT, INSERT, ALTER TABLE, CREATE TABLE, CREATE VIEW ON nealytics_core.* TO {user}");
             await ClickHouseTestSupport.ExecuteAsync($"GRANT SELECT ON system.* TO {user}");
             await ClickHouseTestSupport.ExecuteAsync($"REVOKE INSERT ON {ClickHouseRollupReadiness.TableName} FROM {user}");
-            Octonica.ClickHouseClient.ClickHouseConnectionStringBuilder connection = new(ClickHouseTestSupport.ConnectionString)
+            Nealytics.ClickHouse.ClickHouseConnectionStringBuilder connection = new(ClickHouseTestSupport.ConnectionString)
             {
                 User = user,
                 Password = string.Empty
@@ -425,11 +425,11 @@ public sealed class RollupReadinessIntegrationTests : IAsyncLifetime
 
     private async Task<long> StoredEventsAsync()
     {
-        await using Octonica.ClickHouseClient.ClickHouseConnection connection = new(ClickHouseTestSupport.ConnectionString);
+        await using Nealytics.ClickHouse.ClickHouseConnection connection = new(ClickHouseTestSupport.ConnectionString);
         await connection.OpenAsync();
-        await using Octonica.ClickHouseClient.ClickHouseCommand command = connection.CreateCommand(
+        await using Nealytics.ClickHouse.ClickHouseCommand command = connection.CreateCommand(
             $"SELECT countMerge(events) FROM nealytics_core.rollup_{_name} WHERE project_id = {{project:String}}");
-        command.Parameters.Add(new Octonica.ClickHouseClient.ClickHouseParameter { ParameterName = "project", Value = _project.Id });
+        command.Parameters.Add(new Nealytics.ClickHouse.ClickHouseParameter { ParameterName = "project", Value = _project.Id });
         return Convert.ToInt64(await command.ExecuteScalarAsync(), CultureInfo.InvariantCulture);
     }
 
@@ -450,13 +450,13 @@ public sealed class RollupReadinessIntegrationTests : IAsyncLifetime
     public async Task DisposeAsync()
     {
         bool metadataExists = false;
-        await using (Octonica.ClickHouseClient.ClickHouseConnection connection = new(ClickHouseTestSupport.ConnectionString))
+        await using (Nealytics.ClickHouse.ClickHouseConnection connection = new(ClickHouseTestSupport.ConnectionString))
         {
             await connection.OpenAsync();
-            await using Octonica.ClickHouseClient.ClickHouseCommand command = connection.CreateCommand(
+            await using Nealytics.ClickHouse.ClickHouseCommand command = connection.CreateCommand(
                 "SELECT name, uuid FROM system.tables WHERE database = 'nealytics_core' "
                 + "AND name IN ({table:String}, 'rollup_readiness')");
-            command.Parameters.Add(new Octonica.ClickHouseClient.ClickHouseParameter
+            command.Parameters.Add(new Nealytics.ClickHouse.ClickHouseParameter
             {
                 ParameterName = "table",
                 Value = "rollup_" + _name

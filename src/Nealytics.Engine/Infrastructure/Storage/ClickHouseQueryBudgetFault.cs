@@ -1,7 +1,7 @@
 namespace Nealytics.Engine.Infrastructure.Storage;
 
 using System;
-using Octonica.ClickHouseClient.Exceptions;
+using Nealytics.ClickHouse.Exceptions;
 
 public static class ClickHouseQueryBudgetFault
 {

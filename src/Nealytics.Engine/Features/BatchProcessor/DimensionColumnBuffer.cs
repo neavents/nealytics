@@ -3,6 +3,7 @@ namespace Nealytics.Engine.Features.BatchProcessor;
 using System;
 using System.Buffers;
 using System.Globalization;
+using Nealytics.ClickHouse.Types;
 using Nealytics.Engine.Infrastructure.Configuration;
 
 internal abstract class DimensionColumnBuffer : IDisposable
@@ -25,7 +26,7 @@ internal abstract class DimensionColumnBuffer : IDisposable
         }
     }
 
-    internal abstract object BuildSegment(int count);
+    internal abstract IClickHouseColumnSource BuildColumnSource(int count);
 
     public abstract void Dispose();
 
@@ -61,7 +62,8 @@ internal abstract class DimensionColumnBuffer : IDisposable
 
         protected override void SetAbsent(int index) => _values[index] = null;
 
-        internal override object BuildSegment(int count) => new ArraySegment<string?>(_values, 0, count);
+        internal override IClickHouseColumnSource BuildColumnSource(int count) =>
+            ClickHouseColumnSources.NullableString(Dimension.Name, _values.AsMemory(0, count));
 
         public override void Dispose() => ArrayPool<string?>.Shared.Return(_values, true);
     }
@@ -83,7 +85,8 @@ internal abstract class DimensionColumnBuffer : IDisposable
 
         protected override void SetAbsent(int index) => _values[index] = string.Empty;
 
-        internal override object BuildSegment(int count) => new ArraySegment<string>(_values, 0, count);
+        internal override IClickHouseColumnSource BuildColumnSource(int count) =>
+            ClickHouseColumnSources.String(Dimension.Name, _values.AsMemory(0, count));
 
         public override void Dispose() => ArrayPool<string>.Shared.Return(_values, true);
     }
@@ -116,7 +119,8 @@ internal abstract class DimensionColumnBuffer : IDisposable
 
         protected override void SetAbsent(int index) => _values[index] = null;
 
-        internal override object BuildSegment(int count) => new ArraySegment<ulong?>(_values, 0, count);
+        internal override IClickHouseColumnSource BuildColumnSource(int count) =>
+            ClickHouseColumnSources.NullableUInt64(Dimension.Name, _values.AsMemory(0, count));
 
         public override void Dispose() => ArrayPool<ulong?>.Shared.Return(_values);
     }
@@ -149,7 +153,8 @@ internal abstract class DimensionColumnBuffer : IDisposable
 
         protected override void SetAbsent(int index) => _values[index] = null;
 
-        internal override object BuildSegment(int count) => new ArraySegment<long?>(_values, 0, count);
+        internal override IClickHouseColumnSource BuildColumnSource(int count) =>
+            ClickHouseColumnSources.NullableInt64(Dimension.Name, _values.AsMemory(0, count));
 
         public override void Dispose() => ArrayPool<long?>.Shared.Return(_values);
     }
@@ -186,7 +191,8 @@ internal abstract class DimensionColumnBuffer : IDisposable
 
         protected override void SetAbsent(int index) => _values[index] = null;
 
-        internal override object BuildSegment(int count) => new ArraySegment<DateTimeOffset?>(_values, 0, count);
+        internal override IClickHouseColumnSource BuildColumnSource(int count) =>
+            ClickHouseColumnSources.NullableDateTimeOffset(Dimension.Name, _values.AsMemory(0, count));
 
         public override void Dispose() => ArrayPool<DateTimeOffset?>.Shared.Return(_values);
     }

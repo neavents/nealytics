@@ -1,4 +1,5 @@
 using FluentAssertions;
+using Nealytics.ClickHouse.Types;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Serialization;
@@ -32,8 +33,11 @@ public class MeasureColumnBufferTests
         buffers.Fill(batch);
 
         MeasureColumnBuffer buffer = buffers.MeasureBuffers[0];
-        return (buffer.BuildSegment(batch.Length), buffer.RejectedValueCount);
+        return (buffer.BuildColumnSource(batch.Length), buffer.RejectedValueCount);
     }
+
+    private static T[] TypedValues<T>(object source) =>
+        source.Should().BeAssignableTo<IClickHouseColumnSource<T>>().Which.Values.ToArray();
 
     [Fact]
     public void ValidValue_LandsTyped()
@@ -43,8 +47,7 @@ public class MeasureColumnBufferTests
             Event(new Dictionary<string, string> { ["dwell_ms"] = "11200" }));
 
         rejected.Should().Be(0);
-        segment.Should().BeOfType<ArraySegment<uint?>>()
-            .Which.Should().Equal((uint?)11200);
+        TypedValues<uint?>(segment).Should().Equal((uint?)11200);
     }
 
     [Fact]
@@ -55,10 +58,9 @@ public class MeasureColumnBufferTests
             Event(null));
 
         rejected.Should().Be(0, "an event that does not carry a measure has not rejected anything");
-        segment.Should().BeOfType<ArraySegment<uint?>>()
-            .Which.Should().Equal(
-                new uint?[] { null },
-                "avg over a measure defaulted to 0 is wrong for every event type that does not carry it");
+        TypedValues<uint?>(segment).Should().Equal(
+            new uint?[] { null },
+            "avg over a measure defaulted to 0 is wrong for every event type that does not carry it");
     }
 
     [Fact]
@@ -69,7 +71,7 @@ public class MeasureColumnBufferTests
             Event(new Dictionary<string, string> { ["dwell_ms"] = "" }));
 
         rejected.Should().Be(0);
-        segment.Should().BeOfType<ArraySegment<uint?>>().Which.Should().Equal((uint?)null);
+        TypedValues<uint?>(segment).Should().Equal((uint?)null);
     }
 
     [Fact]
@@ -80,7 +82,7 @@ public class MeasureColumnBufferTests
             Event(new Dictionary<string, string> { ["dwell_ms"] = "not-a-number" }));
 
         rejected.Should().Be(1, "a value that arrived and did not survive is a data loss event");
-        segment.Should().BeOfType<ArraySegment<uint?>>().Which.Should().Equal((uint?)null);
+        TypedValues<uint?>(segment).Should().Equal((uint?)null);
     }
 
     [Fact]
@@ -91,10 +93,9 @@ public class MeasureColumnBufferTests
             Event(new Dictionary<string, string> { ["qty"] = "2.7" }));
 
         rejected.Should().Be(1);
-        segment.Should().BeOfType<ArraySegment<uint?>>()
-            .Which.Should().Equal(
-                new uint?[] { null },
-                "silently truncating 2.7 to 2 writes a number nobody sent and nothing reports it");
+        TypedValues<uint?>(segment).Should().Equal(
+            new uint?[] { null },
+            "silently truncating 2.7 to 2 writes a number nobody sent and nothing reports it");
     }
 
     [Fact]
@@ -117,7 +118,7 @@ public class MeasureColumnBufferTests
         rejected.Should().Be(1,
             "a ninety minute dwell is a forgotten tab, and the cap belongs in the declaration "
             + "rather than in engine code that would have to know what a dwell is");
-        segment.Should().BeOfType<ArraySegment<uint?>>().Which.Should().Equal((uint?)null);
+        TypedValues<uint?>(segment).Should().Equal((uint?)null);
     }
 
     [Fact]
@@ -128,7 +129,7 @@ public class MeasureColumnBufferTests
             Event(new Dictionary<string, string> { ["dwell_ms"] = "1800000" }));
 
         rejected.Should().Be(0, "the bounds are inclusive");
-        segment.Should().BeOfType<ArraySegment<uint?>>().Which.Should().Equal((uint?)1_800_000);
+        TypedValues<uint?>(segment).Should().Equal((uint?)1_800_000);
     }
 
     [Fact]
@@ -149,7 +150,7 @@ public class MeasureColumnBufferTests
             Event(new Dictionary<string, string> { ["price"] = "185.50" }));
 
         rejected.Should().Be(0);
-        segment.Should().BeOfType<ArraySegment<decimal?>>().Which.Should().Equal((decimal?)185.50m);
+        TypedValues<decimal?>(segment).Should().Equal((decimal?)185.50m);
     }
 
     [Fact]
@@ -160,7 +161,7 @@ public class MeasureColumnBufferTests
             Event(new Dictionary<string, string> { ["cls"] = "0.02" }));
 
         rejected.Should().Be(0);
-        segment.Should().BeOfType<ArraySegment<double?>>().Which.Should().Equal((double?)0.02d);
+        TypedValues<double?>(segment).Should().Equal((double?)0.02d);
     }
 
     [Fact]
@@ -185,8 +186,7 @@ public class MeasureColumnBufferTests
             Event(new Dictionary<string, string> { ["dwell_ms"] = "300" }));
 
         rejected.Should().Be(1);
-        segment.Should().BeOfType<ArraySegment<uint?>>()
-            .Which.Should().Equal((uint?)100, null, (uint?)300);
+        TypedValues<uint?>(segment).Should().Equal((uint?)100, null, (uint?)300);
     }
 
     [Fact]
@@ -225,7 +225,7 @@ public class MeasureColumnBufferTests
         using TelemetryColumnBuffers buffers = new(1, layout);
         buffers.Fill([Event(null)]);
 
-        buffers.BuildColumns().Keys.Should().BeEquivalentTo(layout.ColumnNames,
+        buffers.BuildColumnSources().Keys.Should().BeEquivalentTo(layout.ColumnNames,
             "a name in the INSERT with no value array is a rejected batch, and so is the reverse");
     }
 
