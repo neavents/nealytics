@@ -564,3 +564,23 @@ Wave 5 integration checks (`OpenApiAndSdkIntegrationTests`, `ConfigDiffAndFixtur
 and `McpServerIntegrationTests`), `98.27%` combined L / `83.66%` B Cobertura across
 `Features/McpServer/*.cs`, and Wave 5 diff-mode Stryker (`stryker-config.wave5-devtools.json
 --since:wave5-base`). See the [D12 verification ledger](packages/d12-readonly-mcp-verification.md).
+
+### D13: footprint & container optimization
+
+[Package D13](packages/d13-footprint-optimization.md) is locally qualified on Linux `x86_64`
+(`feat/developer-operator-tools-d13-footprint-optimization`) and merged into
+`feat/developer-operator-tools`: disables compressed single-file `memfd` extraction
+(`<EnableCompressionInSingleFile>false</EnableCompressionInSingleFile>`), enables partial framework
+trimming with `<TrimmerRootAssembly Include="Nealytics.Engine" />` and Roslyn trim analysis,
+enables DATAS adaptive GC (`<GarbageCollectionAdaptationMode>1</GarbageCollectionAdaptationMode>`),
+strips redundant `alpine-librdkafka`/`centos8-librdkafka` native assets, hardens
+`McpToolDispatcher.HasForbiddenCredential` for `X-Admin-Key`, and replaces runtime container
+`curl` with built-in `HealthCheckCliRunner` (`--healthcheck`). Verified with `0` warnings / `0`
+errors Release solution build and publish (`-p:TreatWarningsAsErrors=true`), `24/24` native checks,
+`4,593/4,593` unit checks (`100.00%` L / `100.00%` B Cobertura on `HealthCheckCliRunner.cs`),
+`95.50%` diff-mode Stryker (`99.07%` on `HealthCheckCliRunner.cs`, `100%` on edited lines), `3/3`
+ClickHouse `25.3` Wave 5 integration checks, `native/test_artifact.py` (`io_uring` + `auto` + full
+`Dockerfile` image), and a live `1 vCPU / 128 MiB` no-swap cgroup check (`73.9 MiB` cold / `77.5 MiB`
+warmed `VmRSS`, `60.14 MiB` cgroup peak, `50.16 MiB` single binary, `11.43 MiB` extracted native
+bundle, `243.9 MiB` Docker image). See the
+[D13 verification ledger](packages/d13-footprint-optimization-verification.md).
