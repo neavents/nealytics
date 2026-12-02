@@ -1,0 +1,26 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.ClickHouse.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.ClickHouse.Tests/Nealytics.ClickHouse.Tests.csproj"
+    ],
+    "mutation-level": "Standard",
+    "coverage-analysis": "perTest",
+    "concurrency": 2,
+    "reporters": [
+      "dots",
+      "json"
+    ],
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 0
+    },
+    "mutate": [
+      "Protocol/ClickHouseSqlParameters.cs",
+      "Protocol/ClickHouseParameterFormatter.cs",
+      "Compression/ClickHouseCompressedFrame.cs",
+      "Compression/ZstdBlockCodec.cs"
+    ]
+  }
+}

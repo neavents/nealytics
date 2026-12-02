@@ -202,7 +202,7 @@ internal sealed class ClickHouseWireWriter : IDisposable
             return;
         }
 
-        const int maxChunk = 1_048_576;
+        const int maxChunk = 786_432;
         int offset = 0;
         while (offset < _position)
         {

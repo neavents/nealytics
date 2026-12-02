@@ -57,6 +57,29 @@ public class CompressionAndProtocolTests
         byte[] compressed = new byte[ClickHouseCompressedFrame.HeaderBytes + Math.Max(compressible.Length, Lz4BlockCodec.MaxCompressedLength(compressible.Length)) + ZstdBlockCodec.MaxCompressedLength(compressible.Length)];
         int written = ClickHouseCompressedFrame.EncodeFrame(compressible, method, 1, compressed);
 
+        byte expectedMethod = method switch
+        {
+            ClickHouseCompressionMethod.Lz4 => ClickHouseCompressedFrame.MethodLz4,
+            ClickHouseCompressionMethod.Zstd => ClickHouseCompressedFrame.MethodZstd,
+            _ => ClickHouseCompressedFrame.MethodNone,
+        };
+        compressed[16].Should().Be(expectedMethod);
+
+        await using MemoryStream asyncWriteStream = new();
+        await ClickHouseCompressedFrame.WriteFrameAsync(asyncWriteStream, ReadOnlyMemory<byte>.Empty, method, 1, CancellationToken.None);
+        asyncWriteStream.Length.Should().Be(0);
+        await ClickHouseCompressedFrame.WriteFrameAsync(asyncWriteStream, compressible, method, 1, CancellationToken.None);
+        asyncWriteStream.Position = 0;
+        (byte[] asyncBuf, int asyncLen) = await ClickHouseCompressedFrame.ReadFrameAsync(asyncWriteStream, CancellationToken.None);
+        try
+        {
+            asyncBuf.AsSpan(0, asyncLen).ToArray().Should().Equal(compressible);
+        }
+        finally
+        {
+            System.Buffers.ArrayPool<byte>.Shared.Return(asyncBuf);
+        }
+
         await using MemoryStream ms = new(compressed, 0, written);
         (byte[] buf, int len) = await ClickHouseCompressedFrame.ReadFrameAsync(ms, CancellationToken.None);
         try
@@ -72,6 +95,7 @@ public class CompressionAndProtocolTests
         new Random(42).NextBytes(random);
         byte[] randomOut = new byte[ClickHouseCompressedFrame.HeaderBytes + ZstdBlockCodec.MaxCompressedLength(random.Length) + Lz4BlockCodec.MaxCompressedLength(random.Length)];
         int rw = ClickHouseCompressedFrame.EncodeFrame(random, method, 1, randomOut);
+        randomOut[16].Should().Be(ClickHouseCompressedFrame.MethodNone);
         await using MemoryStream rms = new(randomOut, 0, rw);
         (byte[] rbuf, int rlen) = await ClickHouseCompressedFrame.ReadFrameAsync(rms, CancellationToken.None);
         try
@@ -110,7 +134,7 @@ public class CompressionAndProtocolTests
     }
 
     [Fact]
-    public void Lz4AndZstdCodecs_ThrowOnCorruptInputsAndOversizedOutputs()
+    public async Task Lz4AndZstdCodecs_ThrowOnCorruptInputsAndOversizedOutputs()
     {
         Action act1 = () => Lz4BlockCodec.Decompress([0x01, 0x02], new byte[64]);
         act1.Should().Throw<ClickHouseException>().Which.ErrorCode.Should().Be(ClickHouseErrorCodes.CompressionError);
@@ -122,6 +146,27 @@ public class CompressionAndProtocolTests
         int cLen = ZstdBlockCodec.Compress(new byte[128], validCompressed, 1);
         Action act3 = () => ZstdBlockCodec.Decompress(validCompressed.AsSpan(0, cLen), new byte[8]);
         act3.Should().Throw<ClickHouseException>().Which.ErrorCode.Should().Be(ClickHouseErrorCodes.CompressionError);
+
+        Action act4 = () => ZstdBlockCodec.Compress(new byte[128], new byte[2], 1);
+        act4.Should().Throw<ClickHouseException>().Which.ErrorCode.Should().Be(ClickHouseErrorCodes.CompressionError);
+
+        Action act5 = () => ZstdBlockCodec.MaxCompressedLength(-1);
+        act5.Should().Throw<ArgumentOutOfRangeException>();
+
+        byte[] badHeader = new byte[ClickHouseCompressedFrame.HeaderBytes];
+        badHeader[16] = ClickHouseCompressedFrame.MethodNone;
+        BinaryPrimitives.WriteInt32LittleEndian(badHeader.AsSpan(17, 4), 8);
+        await using MemoryStream badLenStream = new(badHeader);
+        ClickHouseException badLenEx = await Assert.ThrowsAsync<ClickHouseException>(
+            () => ClickHouseCompressedFrame.ReadFrameAsync(badLenStream, CancellationToken.None).AsTask());
+        badLenEx.ErrorCode.Should().Be(ClickHouseErrorCodes.CompressionError);
+
+        BinaryPrimitives.WriteInt32LittleEndian(badHeader.AsSpan(17, 4), 9);
+        BinaryPrimitives.WriteInt32LittleEndian(badHeader.AsSpan(21, 4), -1);
+        await using MemoryStream badUncompStream = new(badHeader);
+        ClickHouseException badUncompEx = await Assert.ThrowsAsync<ClickHouseException>(
+            () => ClickHouseCompressedFrame.ReadFrameAsync(badUncompStream, CancellationToken.None).AsTask());
+        badUncompEx.ErrorCode.Should().Be(ClickHouseErrorCodes.CompressionError);
     }
 
     [Fact]
@@ -162,7 +207,7 @@ public class CompressionAndProtocolTests
     {
         ClickHouseParameterFormatter.FormatCustomWireValue(null).Should().Be(@"\N");
         ClickHouseParameterFormatter.FormatCustomWireValue(DBNull.Value).Should().Be(@"\N");
-        ClickHouseParameterFormatter.FormatCustomWireValue("a'b\\c\nd").Should().Be(@"'a\'b\\c\nd'");
+        ClickHouseParameterFormatter.FormatCustomWireValue("a'b\\c\nd\re\tf\0g").Should().Be(@"'a\'b\\c\nd\re\tf\0g'");
         ClickHouseParameterFormatter.FormatCustomWireValue(true).Should().Be("'1'");
         ClickHouseParameterFormatter.FormatCustomWireValue(false).Should().Be("'0'");
         ClickHouseParameterFormatter.FormatCustomWireValue(50).Should().Be("'50'");
@@ -173,28 +218,46 @@ public class CompressionAndProtocolTests
             .Should().Be("'2026-10-22 00:00:00'");
         ClickHouseParameterFormatter.FormatCustomWireValue(new DateTime(2026, 10, 22, 12, 30, 5, 250, DateTimeKind.Utc))
             .Should().Be("'2026-10-22 12:30:05.25'");
+        DateTime localTime = TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2026, 10, 22, 0, 0, 0, DateTimeKind.Utc), TimeZoneInfo.Local);
+        ClickHouseParameterFormatter.FormatCustomWireValue(localTime).Should().Be("'2026-10-22 00:00:00'");
         ClickHouseParameterFormatter.FormatCustomWireValue(new byte[] { 0x0A, 0xFF })
             .Should().Be(@"'\x0A\xFF'");
 
         Action nan = () => ClickHouseParameterFormatter.FormatCustomWireValue(double.NaN);
         nan.Should().Throw<ClickHouseException>().Which.ErrorCode.Should().Be(ClickHouseErrorCodes.QueryParameterError);
+        Action fNan = () => ClickHouseParameterFormatter.FormatCustomWireValue(float.PositiveInfinity);
+        fNan.Should().Throw<ClickHouseException>().Which.ErrorCode.Should().Be(ClickHouseErrorCodes.QueryParameterError);
+        Action unsupported = () => ClickHouseParameterFormatter.FormatCustomWireValue(new object());
+        unsupported.Should().Throw<ClickHouseException>().Which.ErrorCode.Should().Be(ClickHouseErrorCodes.QueryParameterError);
     }
 
     [Fact]
     public void SqlParameters_AliasesBuiltInCollisionsOutsideStringsAndSupportsLegacyRevisionFallback()
     {
+        ClickHouseSqlParameters.PrepareSql("SELECT 1", null, ClickHouseProtocolRevision.ClientRevision, out bool wireEmpty).Should().Be("SELECT 1");
+        wireEmpty.Should().BeTrue();
+        ClickHouseParameterCollection empty = new();
+        ClickHouseSqlParameters.PrepareSql("SELECT 1", empty.Items, ClickHouseProtocolRevision.ClientRevision, out _).Should().Be("SELECT 1");
+
         ClickHouseParameterCollection list = new();
         list.AddWithValue("limit", 50);
         list.AddWithValue("from", new DateTime(2026, 10, 22, 0, 0, 0, DateTimeKind.Utc));
+        list.AddWithValue("s", "hi");
+        list.AddWithValue("nil", null);
 
-        string sql = "SELECT '{limit:Int32}' AS lit, `limit` /* {limit:Int32} */ FROM t WHERE ts >= {from:DateTime64(3, 'UTC')} LIMIT {limit:Int32} -- {from:DateTime}";
+        string sql = "SELECT '{limit:Int32}', \"col {limit:Int32}\", `limit`, {s:String}, {nil:Nullable(String)} /* {limit:Int32} */ FROM t WHERE ts >= {from:DateTime64(3, 'UTC')} LIMIT {limit:Int32} -- {from:DateTime}\n";
 
         string modern = ClickHouseSqlParameters.PrepareSql(sql, list.Items, ClickHouseProtocolRevision.ClientRevision, out bool wire);
         wire.Should().BeTrue();
-        modern.Should().Be("SELECT '{limit:Int32}' AS lit, `limit` /* {limit:Int32} */ FROM t WHERE ts >= {__np_from:DateTime64(3, 'UTC')} LIMIT {__np_limit:Int32} -- {from:DateTime}");
+        modern.Should().Be("SELECT '{limit:Int32}', \"col {limit:Int32}\", `limit`, {__np_s:String}, {__np_nil:Nullable(String)} /* {limit:Int32} */ FROM t WHERE ts >= {__np_from:DateTime64(3, 'UTC')} LIMIT {__np_limit:Int32} -- {from:DateTime}\n");
 
         string legacy = ClickHouseSqlParameters.PrepareSql(sql, list.Items, 54_448UL, out bool wireLegacy);
         wireLegacy.Should().BeFalse();
-        legacy.Should().Be("SELECT '{limit:Int32}' AS lit, `limit` /* {limit:Int32} */ FROM t WHERE ts >= CAST('2026-10-22 00:00:00' AS DateTime64(3, 'UTC')) LIMIT CAST('50' AS Int32) -- {from:DateTime}");
+        legacy.Should().Be("SELECT '{limit:Int32}', \"col {limit:Int32}\", `limit`, 'hi', CAST(NULL AS Nullable(String)) /* {limit:Int32} */ FROM t WHERE ts >= CAST('2026-10-22 00:00:00' AS DateTime64(3, 'UTC')) LIMIT CAST('50' AS Int32) -- {from:DateTime}\n");
+
+        ClickHouseParameterCollection badLegacy = new();
+        badLegacy.AddWithValue("bad", new object());
+        Action actBad = () => ClickHouseSqlParameters.PrepareSql("SELECT {bad:String}", badLegacy.Items, 54_448UL, out _);
+        actBad.Should().Throw<ClickHouseException>().Which.ErrorCode.Should().Be(ClickHouseErrorCodes.QueryParameterError);
     }
 }
