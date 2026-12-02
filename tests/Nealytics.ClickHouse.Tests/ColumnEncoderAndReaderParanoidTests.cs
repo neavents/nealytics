@@ -602,7 +602,8 @@ public sealed class ColumnEncoderAndReaderParanoidTests
         using ClickHouseBlock segBlock = await RoundtripBlockAsync(schemas, wrappedSegments, 1);
         segBlock.Columns[22].GetInt64(0).Should().Be(77L);
 
-        Assert.Throws<ClickHouseException>(() => ClickHouseBlockEncoder.WrapRawValue("sb", new sbyte[] { -1 }, 1))
+        ClickHouseBlockEncoder.WrapRawValue("sb", new sbyte[] { -1 }, 1).GetType().Name.Should().Contain("Int8");
+        Assert.Throws<ClickHouseException>(() => ClickHouseBlockEncoder.WrapRawValue("unsupported", new Version[] { new(1, 0) }, 1))
             .ErrorCode.Should().Be(ClickHouseErrorCodes.TypeMismatch);
         ClickHouseBlockEncoder.WrapRawValue("ul", new ulong[] { 1UL }, 1).GetType().Name.Should().Contain("UInt64");
         ClickHouseBlockEncoder.WrapRawValue("i", new int[] { -1 }, 1).GetType().Name.Should().Contain("Int32");

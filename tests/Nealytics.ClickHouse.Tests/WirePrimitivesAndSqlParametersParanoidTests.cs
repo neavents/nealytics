@@ -231,8 +231,9 @@ public sealed class WirePrimitivesAndSqlParametersParanoidTests
         ClickHouseParameterFormatter.FormatCustomWireValue(new DateTimeOffset(2026, 6, 15, 14, 0, 0, TimeSpan.FromHours(2)))
             .Should().Be("'2026-06-15 12:00:00'");
         ClickHouseParameterFormatter.FormatCustomWireValue(Array.Empty<byte>()).Should().Be("''");
+        ClickHouseParameterFormatter.FormatCustomWireValue(IPAddress.Loopback).Should().Be("'127.0.0.1'");
 
-        foreach (object bad in new object[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, float.NaN, float.NegativeInfinity, IPAddress.Loopback })
+        foreach (object bad in new object[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity, float.NaN, float.NegativeInfinity, new Uri("https://example.com") })
         {
             Action act = () => ClickHouseParameterFormatter.FormatCustomWireValue(bad);
             act.Should().Throw<ClickHouseException>().Which.ErrorCode.Should().Be(ClickHouseErrorCodes.QueryParameterError);

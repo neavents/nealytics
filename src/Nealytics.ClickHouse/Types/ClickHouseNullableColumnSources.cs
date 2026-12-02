@@ -260,6 +260,24 @@ internal sealed class NullableDateTimeOffsetColumnSource(string name, ReadOnlyMe
             }
             return;
         }
+        if (inner.Kind == ClickHouseTypeKind.Date)
+        {
+            for (int i = 0; i < rowCount; i++)
+            {
+                int days = span[i].HasValue ? ClickHouseTimeMath.DateOnlyToDays(DateOnly.FromDateTime(span[i]!.Value.UtcDateTime)) : 0;
+                ClickHouseDateWriteHelpers.WriteDate(writer, days, Name);
+            }
+            return;
+        }
+        if (inner.Kind == ClickHouseTypeKind.Date32)
+        {
+            for (int i = 0; i < rowCount; i++)
+            {
+                int days = span[i].HasValue ? ClickHouseTimeMath.DateOnlyToDays(DateOnly.FromDateTime(span[i]!.Value.UtcDateTime)) : 0;
+                ClickHouseDateWriteHelpers.WriteDate32(writer, days, Name);
+            }
+            return;
+        }
         throw new ClickHouseException(ClickHouseErrorCodes.TypeMismatch, $"Cannot write DateTimeOffset? into '{targetType.FullTypeName}'.");
     }
 }
