@@ -2,6 +2,7 @@ namespace Nealytics.ClickHouse.Protocol;
 
 using System;
 using System.Collections.Generic;
+using System.Net;
 using System.Text;
 using Nealytics.ClickHouse.Exceptions;
 
@@ -258,7 +259,7 @@ internal static class ClickHouseSqlParameters
             return;
         }
 
-        if (parameter.Value is not (string or bool or byte or sbyte or ushort or short or uint or int or ulong or long or float or double or decimal or Guid or DateTime or DateTimeOffset or byte[]))
+        if (parameter.Value is not (string or bool or byte or sbyte or ushort or short or uint or int or ulong or long or Int128 or UInt128 or float or double or decimal or Guid or DateOnly or DateTime or DateTimeOffset or IPAddress or byte[]))
         {
             throw new ClickHouseException(
                 ClickHouseErrorCodes.QueryParameterError,

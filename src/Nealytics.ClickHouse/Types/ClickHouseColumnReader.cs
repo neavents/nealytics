@@ -335,6 +335,12 @@ internal static class ClickHouseColumnReader
             case ClickHouseTypeKind.Array:
                 await ReadPrefixAsync(reader, descriptor.Children[0], cancellationToken).ConfigureAwait(false);
                 break;
+            case ClickHouseTypeKind.Map:
+                foreach (ClickHouseTypeDescriptor child in descriptor.Children)
+                {
+                    await ReadPrefixAsync(reader, child, cancellationToken).ConfigureAwait(false);
+                }
+                break;
         }
     }
 
@@ -362,6 +368,7 @@ internal static class ClickHouseColumnReader
             case ClickHouseTypeKind.Date32:
             case ClickHouseTypeKind.DateTime:
             case ClickHouseTypeKind.Decimal32:
+            case ClickHouseTypeKind.IPv4:
                 return await ReadFixedAsync(reader, descriptor, 4, rowCount, cancellationToken).ConfigureAwait(false);
             case ClickHouseTypeKind.UInt64:
             case ClickHouseTypeKind.Int64:
@@ -371,6 +378,9 @@ internal static class ClickHouseColumnReader
                 return await ReadFixedAsync(reader, descriptor, 8, rowCount, cancellationToken).ConfigureAwait(false);
             case ClickHouseTypeKind.Uuid:
             case ClickHouseTypeKind.Decimal128:
+            case ClickHouseTypeKind.IPv6:
+            case ClickHouseTypeKind.Int128:
+            case ClickHouseTypeKind.UInt128:
                 return await ReadFixedAsync(reader, descriptor, 16, rowCount, cancellationToken).ConfigureAwait(false);
             case ClickHouseTypeKind.FixedString:
                 return await ReadFixedAsync(reader, descriptor, descriptor.SizeOrPrecision, rowCount, cancellationToken).ConfigureAwait(false);
