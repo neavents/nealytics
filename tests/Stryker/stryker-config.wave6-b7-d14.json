@@ -1,0 +1,28 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~ResourceBracketsTests|FullyQualifiedName~MeasureColumnBufferTests|FullyQualifiedName~TelemetryColumnBuffersTests|FullyQualifiedName~ConfigurationValidationTests",
+    "mutation-level": "Standard",
+    "coverage-analysis": "perTest",
+    "concurrency": 2,
+    "reporters": [
+      "dots",
+      "json"
+    ],
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 0
+    },
+    "mutate": [
+      "Infrastructure/Configuration/ResourceBracketSpec.cs",
+      "Infrastructure/Configuration/HostResourceDetector.cs",
+      "Infrastructure/Configuration/ResourceBracketApplier.cs",
+      "Features/BatchProcessor/MeasureColumnBuffer.cs",
+      "Features/BatchProcessor/TelemetryColumnBuffers.cs"
+    ]
+  }
+}

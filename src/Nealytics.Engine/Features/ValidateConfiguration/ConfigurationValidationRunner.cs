@@ -46,10 +46,16 @@ public static class ConfigurationValidationRunner
         string[] remainingArgs = Array.FindAll(args, arg => arg != "--validate-config");
         try
         {
-            TelemetryEngineOptions options = LoadOptions(basePath, environmentOverrides, remainingArgs);
+            TelemetryEngineOptions options = LoadOptions(basePath, environmentOverrides, remainingArgs, out ResolvedResourceBracket resolvedBracket);
             ValidateOptions(options);
-            ConfigurationValidationResponse response = new(true, options.ProjectSchemas.Count,
-                options.Kafka?.Enabled == true, options.EnableImportJobs);
+            ConfigurationValidationResponse response = new(
+                true,
+                options.ProjectSchemas.Count,
+                options.Kafka?.Enabled == true,
+                options.EnableImportJobs,
+                ResourceBracket: resolvedBracket.BracketName,
+                MemoryMiB: resolvedBracket.Host.MemoryMiB,
+                CpuCores: resolvedBracket.Host.CpuCores);
             standardOutput.WriteLine(JsonSerializer.Serialize(
                 response, TelemetryAotContext.Default.ConfigurationValidationResponse));
             exitCode = 0;
@@ -79,7 +85,13 @@ public static class ConfigurationValidationRunner
     }
 
     internal static TelemetryEngineOptions LoadOptions(string basePath,
-        IReadOnlyDictionary<string, string?>? environmentOverrides, string[] remainingArgs)
+        IReadOnlyDictionary<string, string?>? environmentOverrides, string[] remainingArgs) =>
+        LoadOptions(basePath, environmentOverrides, remainingArgs, out _);
+
+    internal static TelemetryEngineOptions LoadOptions(string basePath,
+        IReadOnlyDictionary<string, string?>? environmentOverrides,
+        string[] remainingArgs,
+        out ResolvedResourceBracket resolvedBracket)
     {
         ConfigurationManager configuration = new();
         configuration.SetBasePath(basePath);
@@ -96,7 +108,10 @@ public static class ConfigurationValidationRunner
             configuration.AddJsonFile(resolved, optional: false, reloadOnChange: false);
             AddEnvironmentAndArgs(configuration, environmentOverrides, remainingArgs);
         }
-        return configuration.GetSection("TelemetryEngine").Get<TelemetryEngineOptions>() ?? new TelemetryEngineOptions();
+        IConfigurationSection section = configuration.GetSection("TelemetryEngine");
+        TelemetryEngineOptions options = section.Get<TelemetryEngineOptions>() ?? new TelemetryEngineOptions();
+        resolvedBracket = ResourceBracketApplier.Apply(options, section, basePath);
+        return options;
     }
 
     private static void AddBaseSources(ConfigurationManager configuration,
@@ -167,6 +182,11 @@ public static class ConfigurationValidationRunner
         {
             throw new InvalidOperationException(
                 "TelemetryEngine:McpMaxRequestBytes must be between 4096 and 262144.");
+        }
+        if (options.KestrelMaxReadBufferBytes < 1_024 || options.KestrelMaxWriteBufferBytes < 1_024)
+        {
+            throw new InvalidOperationException(
+                "TelemetryEngine:KestrelMaxReadBufferBytes and KestrelMaxWriteBufferBytes must be at least 1024.");
         }
         if (options.EnableQuarantine)
         {
