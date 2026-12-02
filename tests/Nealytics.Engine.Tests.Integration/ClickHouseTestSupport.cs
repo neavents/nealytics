@@ -5,6 +5,10 @@ namespace Nealytics.Engine.Tests.Integration;
 
 public static class ClickHouseTestSupport
 {
+    public static string ContainerImage { get; } =
+        Environment.GetEnvironmentVariable("NEALYTICS_TEST_CLICKHOUSE_IMAGE")
+        ?? "clickhouse/clickhouse-server:25.3.14.14@sha256:b627d7a9bc0e0c1bac26cdbe9d2fc6316faa29c5d8a174f28f5abd57d0fa6ba2";
+
     public static string ConnectionString { get; } =
         Environment.GetEnvironmentVariable("TelemetryEngine__ClickHouseConnectionString")
         ?? "Host=127.0.0.1;Port=9000;Database=nealytics_core;User=default;Password=;";

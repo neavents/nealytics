@@ -90,9 +90,16 @@ jobs:
   integration-tests:
     runs-on: ubuntu-latest
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        clickhouse_image:
+          - clickhouse/clickhouse-server:23.8-alpine
+          - clickhouse/clickhouse-server:25.3
+          - clickhouse/clickhouse-server:26.11-alpine
     services:
       clickhouse:
-        image: clickhouse/clickhouse-server:25.3
+        image: ${{ matrix.clickhouse_image }}
         ports:
           - 9000:9000
           - 8123:8123
@@ -133,6 +140,7 @@ jobs:
           TelemetryEngine__JwtSymmetricKey: "integration-test-key-at-least-32-bytes-long!!"
           TelemetryEngine__AllowedProjectKeys: "test-key-1,test-key-2"
           TelemetryEngine__WriteAheadLogDirectory: "/tmp/nealytics-ci-wal/"
+          NEALYTICS_TEST_CLICKHOUSE_IMAGE: ${{ matrix.clickhouse_image }}
         run: dotnet test tests/Nealytics.Engine.Tests.Integration --filter 'Category!=PerformanceMeasurement' --verbosity normal
 
   smoke-test:

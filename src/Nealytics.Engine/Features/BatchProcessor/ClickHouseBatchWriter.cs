@@ -24,10 +24,16 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
         string InsertCommand,
         string SchemaFingerprint);
 
+    private sealed record SourceIdentity(Guid Uuid);
+
     private readonly ClickHouseConnectionFactory _connectionFactory;
     private readonly bool _asyncInsert;
     private readonly ILogger<ClickHouseBatchWriter> _logger;
+    private readonly Func<ClickHouseConnection, CancellationToken, Task<ClickHouseServerCapabilities>> _detectCapabilities;
     private WriterSnapshot _snapshot;
+    private ClickHouseServerCapabilities? _capabilities;
+    private SourceIdentity? _sourceIdentity;
+    private bool _ledgerReady;
 
     public ClickHouseBatchWriter(
         ClickHouseConnectionFactory connectionFactory,
@@ -35,10 +41,22 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
         MeasureRegistry measures,
         IOptions<TelemetryEngineOptions> options,
         ILogger<ClickHouseBatchWriter> logger)
+        : this(connectionFactory, registry, measures, options, logger, ClickHouseServerCapabilities.DetectAsync)
+    {
+    }
+
+    internal ClickHouseBatchWriter(
+        ClickHouseConnectionFactory connectionFactory,
+        DimensionRegistry registry,
+        MeasureRegistry measures,
+        IOptions<TelemetryEngineOptions> options,
+        ILogger<ClickHouseBatchWriter> logger,
+        Func<ClickHouseConnection, CancellationToken, Task<ClickHouseServerCapabilities>> detectCapabilities)
     {
         _connectionFactory = connectionFactory;
         _asyncInsert = options.Value.EnableAsyncInsert;
         _logger = logger;
+        _detectCapabilities = detectCapabilities;
         _snapshot = BuildSnapshot(registry, measures, _asyncInsert);
     }
 
@@ -105,38 +123,196 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
     public async Task<Guid> GetSourceIdAsync(CancellationToken cancellationToken)
     {
         await using PooledClickHouseConnection lease =
-            await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken);
-        await using ClickHouseCommand command = lease.Connection.CreateCommand(
-            "SELECT uuid FROM system.tables WHERE database = 'nealytics_core' AND name = 'global_events' "
-            + "AND ((engine IN ('ReplicatedReplacingMergeTree', 'SharedReplacingMergeTree')) "
-            + "OR (engine = 'ReplacingMergeTree' AND toUInt64OrZero(extract(create_table_query, "
-            + "'non_replicated_deduplication_window = ([0-9]+)')) >= 100000))");
-        object? value = await command.ExecuteScalarAsync(cancellationToken);
-        return value is Guid identity && identity != Guid.Empty
-            ? identity
-            : throw new InvalidOperationException("Replay-safe delivery requires a ReplacingMergeTree, ReplicatedReplacingMergeTree, or SharedReplacingMergeTree source with valid deduplication settings.");
+            await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken).ConfigureAwait(false);
+        ClickHouseServerCapabilities capabilities = await ResolveCapabilitiesAsync(lease.Connection, cancellationToken).ConfigureAwait(false);
+        return await QuerySourceIdentityAsync(lease.Connection, capabilities, cancellationToken).ConfigureAwait(false);
     }
 
     async Task IDeliveryBatchWriter.WriteDeliveryAsync(TelemetryDeliveryUnit unit, CancellationToken cancellationToken)
     {
-        WriterSnapshot snapshot = System.Threading.Volatile.Read(ref _snapshot);
-        string command = snapshot.InsertColumns
-            + " SETTINGS async_insert=0, insert_deduplicate=1, deduplicate_blocks_in_dependent_materialized_views=1, "
-            + "max_insert_block_size=1000000, min_insert_block_size_rows=0, min_insert_block_size_bytes=0, "
-            + "insert_deduplication_token='" + unit.Id.ToString("N", CultureInfo.InvariantCulture) + "' VALUES";
-        await WriteColumnsAsync(unit.Items, unit.Items.Length, snapshot.Layout, command, unit.IngestedAt, cancellationToken);
+        WriterSnapshot snapshot = Volatile.Read(ref _snapshot);
+        ClickHouseServerCapabilities? capabilities = Volatile.Read(ref _capabilities);
+        if (capabilities is not null && capabilities.SupportsAtomicTokenDeduplication)
+        {
+            string fastCommand = capabilities.BuildReplayInsertSql(snapshot.InsertColumns, unit.Id);
+            await WriteColumnsAsync(unit.Items, unit.Items.Length, snapshot.Layout, fastCommand, unit.IngestedAt, cancellationToken)
+                .ConfigureAwait(false);
+            return;
+        }
+
+        await using PooledClickHouseConnection lease =
+            await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            capabilities ??= await ResolveCapabilitiesAsync(lease.Connection, cancellationToken).ConfigureAwait(false);
+            if (capabilities.SupportsAtomicTokenDeduplication)
+            {
+                string command = capabilities.BuildReplayInsertSql(snapshot.InsertColumns, unit.Id);
+                await WriteColumnsOnConnectionAsync(
+                    lease.Connection, unit.Items, unit.Items.Length, snapshot.Layout, command, unit.IngestedAt, cancellationToken)
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            await WriteLegacyLedgerDeliveryAsync(lease.Connection, unit, snapshot, capabilities, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            lease.Discard();
+            throw;
+        }
     }
 
     public Task WriteAsync(
         IReadOnlyList<GlobalTelemetryPayload> batch, int count, CancellationToken cancellationToken)
     {
-        WriterSnapshot snapshot = System.Threading.Volatile.Read(ref _snapshot);
-        return WriteColumnsAsync(batch, count, snapshot.Layout, snapshot.InsertCommand, null, cancellationToken);
+        WriterSnapshot snapshot = Volatile.Read(ref _snapshot);
+        if (!_asyncInsert)
+        {
+            return WriteColumnsAsync(batch, count, snapshot.Layout, snapshot.InsertCommand, null, cancellationToken);
+        }
+
+        return WriteRegularAsyncInsertAsync(batch, count, snapshot, cancellationToken);
+    }
+
+    private async Task WriteRegularAsyncInsertAsync(
+        IReadOnlyList<GlobalTelemetryPayload> batch, int count, WriterSnapshot snapshot, CancellationToken cancellationToken)
+    {
+        await using PooledClickHouseConnection lease =
+            await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            ClickHouseServerCapabilities capabilities =
+                await ResolveCapabilitiesAsync(lease.Connection, cancellationToken).ConfigureAwait(false);
+            string command = capabilities.BuildRegularInsertSql(snapshot.InsertColumns, enableAsyncInsert: true);
+            await WriteColumnsOnConnectionAsync(lease.Connection, batch, count, snapshot.Layout, command, null, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            lease.Discard();
+            throw;
+        }
+    }
+
+    private async Task<ClickHouseServerCapabilities> ResolveCapabilitiesAsync(
+        ClickHouseConnection connection, CancellationToken cancellationToken)
+    {
+        ClickHouseServerCapabilities? cached = Volatile.Read(ref _capabilities);
+        if (cached is not null)
+        {
+            return cached;
+        }
+
+        ClickHouseServerCapabilities detected = await _detectCapabilities(connection, cancellationToken).ConfigureAwait(false);
+        Volatile.Write(ref _capabilities, detected);
+        return detected;
+    }
+
+    private async Task<Guid> QuerySourceIdentityAsync(
+        ClickHouseConnection connection, ClickHouseServerCapabilities capabilities, CancellationToken cancellationToken)
+    {
+        string sql = capabilities.SupportsNonReplicatedDeduplicationWindow
+            ? "SELECT uuid FROM system.tables WHERE database = 'nealytics_core' AND name = 'global_events' "
+                + "AND ((engine IN ('ReplicatedReplacingMergeTree', 'SharedReplacingMergeTree')) "
+                + "OR (engine = 'ReplacingMergeTree' AND toUInt64OrZero(extract(create_table_query, "
+                + @"'non_replicated_deduplication_window\s*=\s*([0-9]+)')) >= 100000))"
+            : "SELECT uuid FROM system.tables WHERE database = 'nealytics_core' AND name = 'global_events' "
+                + "AND engine IN ('ReplicatedReplacingMergeTree', 'SharedReplacingMergeTree', 'ReplacingMergeTree')";
+
+        await using ClickHouseCommand command = connection.CreateCommand(sql);
+        object? value = await command.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+        if (value is Guid identity && identity != Guid.Empty)
+        {
+            Volatile.Write(ref _sourceIdentity, new SourceIdentity(identity));
+            return identity;
+        }
+
+        throw new InvalidOperationException(
+            "Replay-safe delivery requires a ReplacingMergeTree, ReplicatedReplacingMergeTree, or SharedReplacingMergeTree source with valid deduplication settings.");
+    }
+
+    private async Task WriteLegacyLedgerDeliveryAsync(
+        ClickHouseConnection connection,
+        TelemetryDeliveryUnit unit,
+        WriterSnapshot snapshot,
+        ClickHouseServerCapabilities capabilities,
+        CancellationToken cancellationToken)
+    {
+        SourceIdentity? identityBox = Volatile.Read(ref _sourceIdentity);
+        Guid sourceUuid = identityBox is not null
+            ? identityBox.Uuid
+            : await QuerySourceIdentityAsync(connection, capabilities, cancellationToken).ConfigureAwait(false);
+
+        if (!Volatile.Read(ref _ledgerReady))
+        {
+            await using ClickHouseCommand createCommand = connection.CreateCommand(
+                "CREATE TABLE IF NOT EXISTS nealytics_core.delivery_ledger "
+                + "(source_uuid UUID, unit_id UUID, committed_at DateTime64(3, 'UTC')) "
+                + "ENGINE = ReplacingMergeTree() ORDER BY (source_uuid, unit_id)");
+            await createCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+            Volatile.Write(ref _ledgerReady, true);
+        }
+
+        await using (ClickHouseCommand checkCommand = connection.CreateCommand(
+            "SELECT count() FROM nealytics_core.delivery_ledger "
+            + "WHERE source_uuid = {sourceUuid:UUID} AND unit_id = {unitId:UUID}"))
+        {
+            checkCommand.Parameters.AddWithValue("sourceUuid", sourceUuid);
+            checkCommand.Parameters.AddWithValue("unitId", unit.Id);
+            object? existing = await checkCommand.ExecuteScalarAsync(cancellationToken).ConfigureAwait(false);
+            if (existing is not null
+                && existing != DBNull.Value
+                && Convert.ToUInt64(existing, CultureInfo.InvariantCulture) > 0UL)
+            {
+                return;
+            }
+        }
+
+        string command = capabilities.BuildReplayInsertSql(snapshot.InsertColumns, unit.Id);
+        await WriteColumnsOnConnectionAsync(
+            connection, unit.Items, unit.Items.Length, snapshot.Layout, command, unit.IngestedAt, cancellationToken)
+            .ConfigureAwait(false);
+
+        await using (ClickHouseCommand recordCommand = connection.CreateCommand(
+            "INSERT INTO nealytics_core.delivery_ledger (source_uuid, unit_id, committed_at) "
+            + "VALUES ({sourceUuid:UUID}, {unitId:UUID}, {committedAt:DateTime64(3, 'UTC')})"))
+        {
+            recordCommand.Parameters.AddWithValue("sourceUuid", sourceUuid);
+            recordCommand.Parameters.AddWithValue("unitId", unit.Id);
+            recordCommand.Parameters.AddWithValue("committedAt", unit.IngestedAt.UtcDateTime);
+            await recordCommand.ExecuteNonQueryAsync(cancellationToken).ConfigureAwait(false);
+        }
     }
 
     private async Task WriteColumnsAsync(
         IReadOnlyList<GlobalTelemetryPayload> batch, int count, TelemetryColumnLayout layout, string command,
         DateTimeOffset? ingestedAt, CancellationToken cancellationToken)
+    {
+        await using PooledClickHouseConnection lease =
+            await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken).ConfigureAwait(false);
+
+        try
+        {
+            await WriteColumnsOnConnectionAsync(
+                lease.Connection, batch, count, layout, command, ingestedAt, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            lease.Discard();
+            throw;
+        }
+    }
+
+    private async Task WriteColumnsOnConnectionAsync(
+        ClickHouseConnection connection,
+        IReadOnlyList<GlobalTelemetryPayload> batch,
+        int count,
+        TelemetryColumnLayout layout,
+        string command,
+        DateTimeOffset? ingestedAt,
+        CancellationToken cancellationToken)
     {
         using TelemetryColumnBuffers buffers = new(count, layout);
 
@@ -145,22 +321,11 @@ public sealed partial class ClickHouseBatchWriter : ITelemetryBatchWriter, IDeli
         ReportRejectedMeasureValues(buffers, count);
         Dictionary<string, IClickHouseColumnSource> columns = buffers.BuildColumnSources();
 
-        await using PooledClickHouseConnection lease =
-            await _connectionFactory.AcquireAsync(ClickHouseWorkload.Write, cancellationToken);
+        await using ClickHouseColumnWriter writer =
+            await connection.CreateColumnWriterAsync(command, cancellationToken).ConfigureAwait(false);
 
-        try
-        {
-            await using ClickHouseColumnWriter writer =
-                await lease.Connection.CreateColumnWriterAsync(command, cancellationToken);
-
-            await writer.WriteColumnsAsync(columns, count, cancellationToken);
-            await writer.EndWriteAsync(cancellationToken);
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            lease.Discard();
-            throw;
-        }
+        await writer.WriteColumnsAsync(columns, count, cancellationToken).ConfigureAwait(false);
+        await writer.EndWriteAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private void ReportRejectedDimensionValues(TelemetryColumnBuffers buffers, int count)
