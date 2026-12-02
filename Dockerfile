@@ -40,8 +40,6 @@ ENV DOTNET_BUNDLE_EXTRACT_BASE_DIR=/app/.net \
     TelemetryEngine__WriteAheadLogDirectory=/app/logs \
     ASPNETCORE_URLS=http://0.0.0.0:5000
 
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
-
 RUN useradd -r -U nealytics && \
     mkdir -p /app/logs /app/.net && \
     chown -R nealytics:nealytics /app/logs /app/.net
@@ -52,6 +50,6 @@ USER nealytics
 EXPOSE 5000
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=15s --retries=3 \
-    CMD curl -f http://localhost:5000/health || exit 1
+    CMD ["/app/Nealytics.Engine", "--healthcheck"]
 
 ENTRYPOINT ["./Nealytics.Engine"]
