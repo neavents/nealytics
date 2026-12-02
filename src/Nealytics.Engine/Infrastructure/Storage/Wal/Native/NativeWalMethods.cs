@@ -6,6 +6,11 @@ internal static partial class NativeWalMethods
 {
     private const string LibraryName = "nealytics_wal";
 
+    static NativeWalMethods()
+    {
+        EmbeddedNativeAssetExtractor.RegisterEngineWalResolver();
+    }
+
     [LibraryImport(LibraryName, EntryPoint = "nea_wal_abi_version")]
     internal static partial uint AbiVersion();
 
