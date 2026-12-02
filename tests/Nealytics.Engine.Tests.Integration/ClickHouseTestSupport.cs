@@ -1,5 +1,5 @@
 using System.Data;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 namespace Nealytics.Engine.Tests.Integration;
 

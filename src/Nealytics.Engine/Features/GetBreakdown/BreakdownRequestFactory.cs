@@ -56,7 +56,10 @@ public static class BreakdownRequestFactory
         int maxLimit,
         int defaultRangeHours,
         DateTime nowUtc,
-        TenantSet? tenantSet = null)
+        TenantSet? tenantSet = null,
+        ActorCohortRegistry? cohorts = null,
+        string? cohortRaw = null,
+        string? aliasEventType = null)
     {
         if (string.IsNullOrWhiteSpace(projectId) || (string.IsNullOrWhiteSpace(tenantId) && tenantSet is null))
         {
@@ -126,6 +129,10 @@ public static class BreakdownRequestFactory
             return BreakdownRequestResult.Fail(
                 StatusBadRequest, columns.GroupByRejectionMessage("groupBy", groupByRaw));
         }
+
+        string? groupByRefJoin = columns.TryResolveReference(groupByColumn, out ReferenceColumnRef refCol)
+            ? refCol.Table.JoinColumn
+            : null;
 
         if (filtersRaw.Count > MaxFilters)
         {
@@ -200,6 +207,11 @@ public static class BreakdownRequestFactory
             return BreakdownRequestResult.Fail(StatusBadRequest, TrafficFilter.Rejection(trafficRaw));
         }
 
+        if (!CohortClauseSql.TryResolve(cohorts, cohortRaw, toUtc, out ActorCohort? resolvedCohort, out string? cohortError))
+        {
+            return BreakdownRequestResult.Fail(StatusBadRequest, cohortError);
+        }
+
         return BreakdownRequestResult.Ok(new BreakdownRequest
         {
             ProjectId = projectId,
@@ -214,12 +226,15 @@ public static class BreakdownRequestFactory
             MeasureAggregation = measureAggregation,
             MetricWire = metricWire,
             GroupByColumn = groupByColumn,
+            GroupByReferenceJoinColumn = groupByRefJoin,
             EventType = eventType,
             Filters = filters,
             From = fromUtc,
             To = toUtc,
             Limit = limit,
             Order = order,
+            Cohort = resolvedCohort,
+            AliasEventType = aliasEventType,
         });
     }
 

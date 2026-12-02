@@ -1,0 +1,26 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~QueryGovernance|FullyQualifiedName~AnalyticsQuery|FullyQualifiedName~ClickHouseConnectionFactory|FullyQualifiedName~UpsertTenantAttributes|FullyQualifiedName~TenantAttribute|FullyQualifiedName~ConfigurationValidation|FullyQualifiedName~LiveReloadParanoidTests",
+    "mutation-level": "Complete",
+    "coverage-analysis": "perTestInIsolation",
+    "concurrency": 2,
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 100
+    },
+    "mutate": [
+      "Infrastructure/Query/TenantQueryGate.cs",
+      "Infrastructure/Query/AnalyticsResultCache.cs",
+      "Infrastructure/Query/AnalyticsQueryGovernanceMiddleware.cs",
+      "Infrastructure/Storage/ClickHouseQueryBudgetFault.cs",
+      "Infrastructure/Storage/ClickHouseConnectionFactory.cs",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs",
+      "Features/UpsertTenantAttributes/UpsertTenantAttributesEndpoint.cs"
+    ]
+  }
+}

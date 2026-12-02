@@ -1,0 +1,23 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~LiveReload|FullyQualifiedName~ConfigurationValidation|FullyQualifiedName~ProjectContext|FullyQualifiedName~ApiKeyValidator|FullyQualifiedName~JournaledTelemetryBatch",
+    "mutation-level": "Complete",
+    "coverage-analysis": "perTestInIsolation",
+    "concurrency": 2,
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 100
+    },
+    "mutate": [
+      "Features/ReloadConfiguration/ReloadConfigurationModels.cs",
+      "Features/ReloadConfiguration/ReloadCompatibilityGuard.cs",
+      "Features/ReloadConfiguration/ConfigurationReloadCoordinator.cs",
+      "Features/ReloadConfiguration/ReloadConfigurationEndpoint.cs"
+    ]
+  }
+}

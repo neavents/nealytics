@@ -4,7 +4,7 @@ using System;
 using System.Collections.Frozen;
 using System.IO;
 using System.Net.Sockets;
-using Octonica.ClickHouseClient.Exceptions;
+using Nealytics.ClickHouse.Exceptions;
 
 public static class ClickHouseFault
 {

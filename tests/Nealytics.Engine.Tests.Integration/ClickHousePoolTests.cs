@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Storage;
 using NSubstitute;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 namespace Nealytics.Engine.Tests.Integration;
 

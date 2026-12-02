@@ -7,8 +7,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Nealytics.Engine.Features.AnalyticsOutput;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Query;
 
 public static class GetBreakdownEndpoint
@@ -22,6 +24,7 @@ public static class GetBreakdownEndpoint
             MeasureRegistry measures,
             IOptions<TelemetryEngineOptions> options,
             TenantAttributeRegistry tenantAttributes,
+            ActorCohortRegistry cohorts,
             CancellationToken cancellationToken) =>
         {
             ReadIdentity identity = ReadClaims.Resolve(context, tenantAttributes);
@@ -29,6 +32,11 @@ public static class GetBreakdownEndpoint
             if (identity.Rejected)
             {
                 return identity.Rejection();
+            }
+
+            if (!AnalyticsTabularProjections.TryResolveFormat(context, out AnalyticsOutputFormatKind outputFormat, out IResult? formatFailure))
+            {
+                return formatFailure!;
             }
 
             TelemetryEngineOptions engineOptions = options.Value;
@@ -52,7 +60,10 @@ public static class GetBreakdownEndpoint
                 engineOptions.MaxQueryLimit,
                 engineOptions.DefaultSessionQueryRangeHours,
                 DateTime.UtcNow,
-                identity.TenantSet);
+                identity.TenantSet,
+                cohorts,
+                context.Request.Query["cohort"].ToString(),
+                engineOptions.AliasEventType);
 
             if (!parsed.Success)
             {
@@ -63,7 +74,7 @@ public static class GetBreakdownEndpoint
 
             BreakdownResponse response = await query.ExecuteAsync(parsed.Request, cancellationToken);
 
-            return Results.Ok(response);
+            return AnalyticsTabularProjections.Respond(outputFormat, response, AnalyticsTabularProjections.FromBreakdown);
         })
         .WithName("GetBreakdown")
         .Produces<BreakdownResponse>(StatusCodes.Status200OK)

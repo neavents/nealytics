@@ -13,7 +13,7 @@ using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Diagnostics;
 using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 public sealed partial class GetPivotQuery
 {
@@ -43,6 +43,7 @@ public sealed partial class GetPivotQuery
         List<KeyValuePair<string, object?>> parameters = ScopeClause.Parameters(request.Scope, 24);
         parameters.Add(new KeyValuePair<string, object?>("limit", request.Limit));
         TenantGrouping.AddParameter(parameters, request.GroupByColumn, plan?.Rollup);
+        ReferenceLookupSql.AddGroupParameter(parameters, request.GroupByColumn);
 
         for (int i = 0; i < request.Metrics.Count; i++)
         {
@@ -84,11 +85,15 @@ public sealed partial class GetPivotQuery
         }
 
         StringBuilder sql = new(1024);
-        sql.Append(TenantGrouping.With(request.GroupByColumn, plan?.Rollup));
+        sql.Append(request.GroupByReferenceJoinColumn is not null
+            ? "WITH " + ReferenceLookupSql.Prelude(request.GroupByColumn, request.TenantId, request.TenantSet) + ", "
+            : TenantGrouping.With(request.GroupByColumn, plan?.Rollup));
         sql.Append("grouped AS (SELECT ");
         sql.Append(plan is PivotRollupPlan keyed
             ? TenantGrouping.RollupKey(request.GroupByColumn, keyed.Rollup)
-            : TenantGrouping.RawKey(request.GroupByColumn));
+            : request.GroupByReferenceJoinColumn is string refJoin
+                ? ReferenceLookupSql.MappedKey(refJoin)
+                : TenantGrouping.RawKey(request.GroupByColumn));
         sql.Append(" AS key, ").Append(aggregates).Append(" FROM ").Append(source).Append(where).Append(" GROUP BY key),");
         sql.Append(" totals AS (SELECT ").Append(aggregates).Append(" FROM ").Append(source).Append(where).Append(')');
         sql.Append(" SELECT key");
@@ -153,8 +158,18 @@ public sealed partial class GetPivotQuery
 
         if (quantileAt > 0)
         {
-            string level = RollupRegistry.QuantileIndex(stateColumn[..quantileAt])!.Value.ToString(CultureInfo.InvariantCulture);
+            string aggName = stateColumn[..quantileAt];
             string column = stateColumn[(quantileAt + 1)..];
+            if (RollupRegistry.TDigestIndex(aggName) is int tdigestLevel)
+            {
+                string levelText = tdigestLevel.ToString(CultureInfo.InvariantCulture);
+                string mergedTd = metric.EventType is null
+                    ? $"quantilesTDigestMerge({RollupRegistry.QuantileLevels})({column})"
+                    : $"quantilesTDigestMergeIf({RollupRegistry.QuantileLevels})({column}, {Condition(index)})";
+                return $"arrayElement({mergedTd}, {levelText})";
+            }
+
+            string level = RollupRegistry.QuantileIndex(aggName)!.Value.ToString(CultureInfo.InvariantCulture);
             string merged = metric.EventType is null
                 ? $"quantilesMerge({RollupRegistry.QuantileLevels})({column})"
                 : $"quantilesMergeIf({RollupRegistry.QuantileLevels})({column}, {Condition(index)})";
@@ -166,7 +181,9 @@ public sealed partial class GetPivotQuery
             PivotMetricKind.Events => "count",
             PivotMetricKind.Sessions => "uniqExact",
             PivotMetricKind.Users => "uniqExact",
-            PivotMetricKind.Measure => metric.CanonicalAggregation!,
+            PivotMetricKind.Measure => metric.CanonicalAggregation == "approx_distinct"
+                ? "uniqCombined64"
+                : metric.CanonicalAggregation!,
             _ => throw new ArgumentOutOfRangeException(nameof(metric), metric.Kind, "Not routable."),
         };
 

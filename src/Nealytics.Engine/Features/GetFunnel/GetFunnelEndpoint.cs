@@ -7,9 +7,11 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
+using Nealytics.Engine.Features.AnalyticsOutput;
 using Nealytics.Engine.Features.GetBreakdown;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Security;
+using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Query;
 
 public static class GetFunnelEndpoint
@@ -23,6 +25,7 @@ public static class GetFunnelEndpoint
             MeasureRegistry measures,
             IOptions<TelemetryEngineOptions> options,
             TenantAttributeRegistry tenantAttributes,
+            ActorCohortRegistry cohorts,
             CancellationToken cancellationToken) =>
         {
             ReadIdentity identity = ReadClaims.Resolve(context, tenantAttributes);
@@ -30,6 +33,11 @@ public static class GetFunnelEndpoint
             if (identity.Rejected)
             {
                 return identity.Rejection();
+            }
+
+            if (!AnalyticsTabularProjections.TryResolveFormat(context, out AnalyticsOutputFormatKind outputFormat, out IResult? formatFailure))
+            {
+                return formatFailure!;
             }
 
             TelemetryEngineOptions engineOptions = options.Value;
@@ -50,7 +58,9 @@ public static class GetFunnelEndpoint
                 engineOptions.DefaultSessionQueryRangeHours,
                 DateTime.UtcNow,
                 identity.TenantSet,
-                engineOptions.AliasEventType);
+                engineOptions.AliasEventType,
+                cohorts,
+                context.Request.Query["cohort"].ToString());
 
             if (!parsed.Success)
             {
@@ -61,7 +71,7 @@ public static class GetFunnelEndpoint
 
             FunnelResponse response = await query.ExecuteAsync(parsed.Request, cancellationToken);
 
-            return Results.Ok(response);
+            return AnalyticsTabularProjections.Respond(outputFormat, response, AnalyticsTabularProjections.FromFunnel);
         })
         .WithName("GetFunnel")
         .Produces<FunnelResponse>(StatusCodes.Status200OK)

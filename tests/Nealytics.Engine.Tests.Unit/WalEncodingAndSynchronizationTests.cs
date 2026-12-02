@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
 using Nealytics.Engine.Infrastructure.Configuration;
@@ -33,17 +34,13 @@ public sealed class WalEncodingAndSynchronizationTests
     }
 
     [Fact]
-    public async Task FileAndSerializationGatesAreIndependentAndExclusive()
+    public async Task FileGateIsExclusive()
     {
         using WalSynchronization synchronization = new();
         Assert.True(await synchronization.File.WaitAsync(0));
-        Assert.True(await synchronization.Serialization.WaitAsync(0));
         Assert.False(await synchronization.File.WaitAsync(0));
-        Assert.False(await synchronization.Serialization.WaitAsync(0));
         synchronization.File.Release();
-        synchronization.Serialization.Release();
         Assert.Throws<SemaphoreFullException>(() => synchronization.File.Release());
-        Assert.Throws<SemaphoreFullException>(() => synchronization.Serialization.Release());
     }
 
     [Fact]
@@ -63,7 +60,6 @@ public sealed class WalEncodingAndSynchronizationTests
             }, CancellationToken.None);
             await wal.DisposeAsync();
             Assert.Throws<ObjectDisposedException>(() => synchronization.File.Wait(0));
-            Assert.Throws<ObjectDisposedException>(() => synchronization.Serialization.Wait(0));
             await wal.DisposeAsync();
         }
         finally
@@ -73,6 +69,122 @@ public sealed class WalEncodingAndSynchronizationTests
             {
                 Directory.Delete(directory, true);
             }
+        }
+    }
+
+    [Fact]
+    public async Task EncoderPoolReusesBoundedBuffersAndDiscardsOversizedOrExcessBuffers()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "nealytics-encoder-pool-" + Guid.NewGuid().ToString("N"));
+        GatedWalFile gated = new();
+        CountingArrayPool serializationPool = new();
+        try
+        {
+            await using WriteAheadLogger wal = new(Options.Create(new TelemetryEngineOptions
+            {
+                WriteAheadLogDirectory = directory,
+                WalMaxFlushRecords = 1,
+                WalMaxPendingRecords = 1,
+                WalMaxRecordBytes = 262_144,
+                WalMaxFlushBytes = 16_777_216
+            }), gated, serializationPool: serializationPool);
+
+            // Exceed 64 KiB retained threshold so Return disposes the oversized buffer directly.
+            await wal.AppendAsync(new GlobalTelemetryPayload
+            {
+                ProjectId = "p",
+                TenantId = "t",
+                SessionId = "s",
+                EventType = "e",
+                MetadataJson = "{\"v\":\"" + new string('a', 70_000) + "\"}"
+            }, CancellationToken.None);
+            Assert.Equal(0, serializationPool.ActiveRents);
+
+            GlobalTelemetryPayload smallPayload = new()
+            {
+                ProjectId = "p",
+                TenantId = "t",
+                SessionId = "s",
+                EventType = "e"
+            };
+
+            gated.EnableGate();
+            Task inflight = wal.AppendAsync(smallPayload, CancellationToken.None);
+            await gated.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            // Block 36 concurrent producers after encoding so cancelling unwinds all Return calls together.
+            using CancellationTokenSource cts = new();
+            Task[] waiters = Enumerable.Range(0, 36)
+                .Select(_ => wal.AppendAsync(smallPayload, cts.Token))
+                .ToArray();
+
+            DateTime deadline = DateTime.UtcNow.AddSeconds(5);
+            while (serializationPool.ActiveRents < 36 && DateTime.UtcNow < deadline)
+            {
+                await Task.Delay(5);
+            }
+            Assert.Equal(36, serializationPool.ActiveRents);
+
+            cts.Cancel();
+            foreach (Task waiter in waiters)
+            {
+                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => waiter);
+            }
+
+            gated.Release.TrySetResult();
+            await inflight.WaitAsync(TimeSpan.FromSeconds(5));
+        }
+        finally
+        {
+            gated.Release.TrySetResult();
+            if (Directory.Exists(directory))
+            {
+                Directory.Delete(directory, true);
+            }
+        }
+    }
+
+    private sealed class GatedWalFile : IWalFile
+    {
+        private bool _gateEnabled;
+
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void EnableGate() => _gateEnabled = true;
+
+        public ValueTask AppendAsync(ReadOnlyMemory<byte> record) => ValueTask.CompletedTask;
+
+        public async ValueTask FlushAsync()
+        {
+            if (_gateEnabled)
+            {
+                Entered.TrySetResult();
+                await Release.Task;
+            }
+        }
+
+        public ValueTask TruncateAsync() => ValueTask.CompletedTask;
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class CountingArrayPool : ArrayPool<byte>
+    {
+        private int _activeRents;
+
+        public int ActiveRents => Volatile.Read(ref _activeRents);
+
+        public override byte[] Rent(int minimumLength)
+        {
+            Interlocked.Increment(ref _activeRents);
+            return Shared.Rent(minimumLength);
+        }
+
+        public override void Return(byte[] array, bool clearArray = false)
+        {
+            Interlocked.Decrement(ref _activeRents);
+            Shared.Return(array, clearArray);
         }
     }
 }

@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using FluentAssertions;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 namespace Nealytics.Engine.Tests.Integration;
 

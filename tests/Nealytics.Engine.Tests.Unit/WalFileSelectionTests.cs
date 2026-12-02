@@ -298,7 +298,6 @@ public sealed class WalFileSelectionTests : IDisposable
         }
         Assert.Equal(1, file.DisposeCalls);
         Assert.Throws<ObjectDisposedException>(() => synchronization.File.Wait(0));
-        Assert.Throws<ObjectDisposedException>(() => synchronization.Serialization.Wait(0));
         Assert.Equal("keep", await File.ReadAllTextAsync(invalidDirectory));
     }
 
@@ -312,7 +311,6 @@ public sealed class WalFileSelectionTests : IDisposable
         Assert.Same(failure, Assert.Throws<IOException>(() => new WriteAheadLogger(
             Options.Create(options), file: null, synchronization: synchronization, fileFactory: factory)));
         Assert.Throws<ObjectDisposedException>(() => synchronization.File.Wait(0));
-        Assert.Throws<ObjectDisposedException>(() => synchronization.Serialization.Wait(0));
     }
 
     [Fact]
@@ -371,11 +369,18 @@ public sealed class WalFileSelectionTests : IDisposable
     {
         public bool Registered { get; init; }
         public bool IsFileRegistered => Registered;
+        public bool IsBufferRegistered => false;
         public List<byte[]> Records { get; } = [];
         public int FlushCalls { get; private set; }
         public int DisposeCalls { get; private set; }
         public IOException? FlushFailure { get; init; }
         public void Append(ReadOnlyMemory<byte> record) => Records.Add(record.ToArray());
+        public bool TryGetStagingBuffer(int requiredBytes, out Span<byte> buffer)
+        {
+            buffer = default;
+            return false;
+        }
+        public void CommitFlush(int stagedBytes) => Flush();
         public void Flush()
         {
             FlushCalls++;

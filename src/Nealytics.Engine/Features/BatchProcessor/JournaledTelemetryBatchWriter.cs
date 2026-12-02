@@ -12,14 +12,16 @@ using Nealytics.Engine.Infrastructure.Serialization;
 using Nealytics.Engine.Infrastructure.Storage;
 using Nealytics.Engine.Infrastructure.Storage.Delivery;
 
-internal sealed class JournaledTelemetryBatchWriter : ITelemetryBatchWriter, IDeliveryCheckpoint
+internal sealed class JournaledTelemetryBatchWriter : ITelemetryBatchWriter, IDeliveryCheckpoint, IDisposable
 {
     private readonly IDeliveryBatchWriter _writer;
     private readonly TelemetryDeliveryJournal _journal;
     private readonly WriteAheadLogger _wal;
     private readonly TimeSpan _retryAge;
     private readonly RollupRegistry? _rollups;
+    private readonly ProjectCatalog? _projects;
     private readonly TimeProvider _clock;
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _loaded;
     private TelemetryDeliveryUnit? _pending;
     private ExceptionDispatchInfo? _preparationFailure;
@@ -30,7 +32,8 @@ internal sealed class JournaledTelemetryBatchWriter : ITelemetryBatchWriter, IDe
         WriteAheadLogger wal,
         IOptions<TelemetryEngineOptions> options,
         RollupRegistry? rollups = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ProjectCatalog? projects = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(options.Value.DeliveryRetryMaxAgeSeconds, 1);
         if (options.Value.EnableAsyncInsert)
@@ -38,6 +41,7 @@ internal sealed class JournaledTelemetryBatchWriter : ITelemetryBatchWriter, IDe
             throw new InvalidOperationException("Replay-safe delivery requires EnableAsyncInsert=false on ClickHouse 25.3.");
         }
         _rollups = rollups;
+        _projects = projects;
         _clock = clock ?? TimeProvider.System;
         _writer = writer;
         _journal = journal;
@@ -46,6 +50,40 @@ internal sealed class JournaledTelemetryBatchWriter : ITelemetryBatchWriter, IDe
     }
 
     public async Task WriteAsync(
+        IReadOnlyList<GlobalTelemetryPayload> batch, int count, CancellationToken cancellationToken)
+    {
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            await WriteCoreAsync(batch, count, cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    internal async Task ExecuteExclusiveAsync(Func<CancellationToken, Task> action, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        await _gate.WaitAsync(cancellationToken);
+        try
+        {
+            if (_pending is not null)
+            {
+                throw new IOException("Uncertain delivery is pending recovery.");
+            }
+            await action(cancellationToken);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public void Dispose() => _gate.Dispose();
+
+    private async Task WriteCoreAsync(
         IReadOnlyList<GlobalTelemetryPayload> batch, int count, CancellationToken cancellationToken)
     {
         _preparationFailure?.Throw();
@@ -129,11 +167,12 @@ internal sealed class JournaledTelemetryBatchWriter : ITelemetryBatchWriter, IDe
         }
         catch
         {
-            if (_rollups is not null)
+            RollupRegistry? rollups = _projects?.Storage.Rollups ?? _rollups;
+            if (rollups is not null)
             {
-                foreach (Rollup rollup in _rollups.Declared)
+                foreach (Rollup rollup in rollups.Declared)
                 {
-                    _rollups.MarkUnroutable(rollup, "a delivery has an uncertain materialized-view outcome");
+                    rollups.MarkUnroutable(rollup, "a delivery has an uncertain materialized-view outcome");
                 }
             }
             throw;

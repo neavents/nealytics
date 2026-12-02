@@ -1,0 +1,50 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~NamedMetric|FullyQualifiedName~EventSegment|FullyQualifiedName~SavedReport|FullyQualifiedName~ComputedDimension",
+    "mutate": [
+      "Infrastructure/Configuration/NamedMetricRegistry.cs",
+      "Features/GetNamedMetric/GetNamedMetricEndpoint.cs",
+      "Features/GetNamedMetric/NamedMetricRequest.cs",
+      "Features/GetNamedMetric/NamedMetricRequestFactory.cs",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6840..6904}",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6909..6956}",
+      "Infrastructure/Query/ScopeClause.cs{4308..4333}",
+      "Program.cs{5223..5364}",
+      "Program.cs{23148..23198}",
+      "Program.cs{0..0}",
+      "Features/GetSchema/SchemaResponse.cs{3228..3419}",
+      "Infrastructure/Configuration/EventSegmentRegistry.cs",
+      "Infrastructure/Configuration/TelemetryEngineOptions.cs{6958..7081}",
+      "Program.cs{4569..5510}",
+      "Features/GetSchema/SchemaResponse.cs{3421..3619}",
+      "Infrastructure/Query/MetricAggregateSql.cs",
+      "Infrastructure/Configuration/MetricExpression.cs",
+      "Infrastructure/Configuration/MetricFormulaCompiler.cs",
+      "Infrastructure/Query/FormulaNode.cs",
+      "Infrastructure/Query/FormulaNumber.cs",
+      "Infrastructure/Query/MetricProjection.cs",
+      "Infrastructure/Query/MetricProjectionSql.cs",
+      "Infrastructure/Query/FormulaUnit.cs",
+      "Infrastructure/Configuration/ReportParameter.cs",
+      "Infrastructure/Query/ReportParameterBinding.cs",
+      "Infrastructure/Query/ReportShapeSql.cs"
+    ],
+    "mutation-level": "Complete",
+    "concurrency": 1,
+    "break-on-initial-test-failure": true,
+    "reporters": [
+      "dots",
+      "json",
+      "html"
+    ],
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 100
+    }
+  }
+}

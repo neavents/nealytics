@@ -1,6 +1,5 @@
 namespace Nealytics.Engine.Infrastructure.Storage.Wal.Native;
 
-using System;
 using System.Runtime.InteropServices;
 
 internal static partial class NativeWalMethods
@@ -16,6 +15,12 @@ internal static partial class NativeWalMethods
     [LibraryImport(LibraryName, EntryPoint = "nea_wal_append")]
     internal static unsafe partial int Append(NativeWalHandle context, byte* data, nuint length);
 
+    [LibraryImport(LibraryName, EntryPoint = "nea_wal_staging_buffer")]
+    internal static partial int StagingBuffer(NativeWalHandle context, nuint required, out nint buffer);
+
+    [LibraryImport(LibraryName, EntryPoint = "nea_wal_commit")]
+    internal static partial int Commit(NativeWalHandle context, nuint addedLength);
+
     [LibraryImport(LibraryName, EntryPoint = "nea_wal_flush")]
     internal static partial int Flush(NativeWalHandle context);
 
@@ -24,6 +29,9 @@ internal static partial class NativeWalMethods
 
     [LibraryImport(LibraryName, EntryPoint = "nea_wal_registered_file")]
     internal static partial int RegisteredFile(NativeWalHandle context);
+
+    [LibraryImport(LibraryName, EntryPoint = "nea_wal_registered_buffer")]
+    internal static partial int RegisteredBuffer(NativeWalHandle context);
 
     [LibraryImport(LibraryName, EntryPoint = "nea_wal_destroy")]
     internal static partial int Destroy(nint context);

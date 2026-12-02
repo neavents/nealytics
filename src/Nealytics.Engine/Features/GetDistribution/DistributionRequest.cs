@@ -2,6 +2,7 @@ namespace Nealytics.Engine.Features.GetDistribution;
 
 using System;
 using System.Collections.Generic;
+using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Query;
 
 public enum DistributionSubject
@@ -27,6 +28,8 @@ public readonly struct DistributionRequest
     public IReadOnlyList<double> Quantiles { get; init; }
     public IReadOnlyList<double> Edges { get; init; }
     public bool Approximate { get; init; }
+    public ActorCohort? Cohort { get; init; }
+    public string? AliasEventType { get; init; }
 
     public QueryScope Scope => new()
     {
@@ -38,6 +41,8 @@ public readonly struct DistributionRequest
         TrafficClass = TrafficClass,
         EventType = EventType,
         Filters = Filters,
+        Cohort = Cohort,
+        AliasEventType = AliasEventType,
     };
 }
 

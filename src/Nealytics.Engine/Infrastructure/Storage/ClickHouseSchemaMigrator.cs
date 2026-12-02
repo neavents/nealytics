@@ -14,8 +14,8 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Nealytics.Engine.Infrastructure.Configuration;
 using Nealytics.Engine.Infrastructure.Storage.Rollups;
-using Octonica.ClickHouseClient;
-using Octonica.ClickHouseClient.Exceptions;
+using Nealytics.ClickHouse;
+using Nealytics.ClickHouse.Exceptions;
 
 public sealed partial class ClickHouseSchemaMigrator : IHostedService
 {
@@ -71,6 +71,7 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
     private readonly List<EventTypeRetentionOptions> _eventTypeRetention;
     private readonly ILogger<ClickHouseSchemaMigrator> _logger;
     private readonly TenantAttributeRegistry? _tenantAttributes;
+    private readonly ReferenceTableRegistry? _referenceTables;
     private readonly string _onCluster;
     private readonly string _deliveryDirectory;
 
@@ -81,10 +82,12 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
         RollupRegistry rollups,
         Microsoft.Extensions.Options.IOptions<TelemetryEngineOptions> options,
         ILogger<ClickHouseSchemaMigrator> logger,
-        TenantAttributeRegistry? tenantAttributes = null)
+        TenantAttributeRegistry? tenantAttributes = null,
+        ReferenceTableRegistry? referenceTables = null)
     {
         _deliveryDirectory = Path.Combine(options.Value.WriteAheadLogDirectory, "delivery");
         _tenantAttributes = tenantAttributes;
+        _referenceTables = referenceTables;
         _onCluster = ClusterDdl.Clause(options.Value.ClusterName);
         _connectionFactory = connectionFactory;
         _registry = registry;
@@ -222,14 +225,21 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
         }
     }
 
-    private async Task ReconcileAsync(CancellationToken cancellationToken)
+    internal async Task ReconcileAsync(CancellationToken cancellationToken)
     {
         await using PooledClickHouseConnection pooled =
             await _connectionFactory.AcquireAsync(ClickHouseWorkload.Maintenance, cancellationToken).ConfigureAwait(false);
 
         foreach (string statement in CoreStatementsFor(_onCluster))
         {
-            await ExecuteAsync(pooled, statement, cancellationToken).ConfigureAwait(false);
+            if (statement.Contains("MODIFY SETTING non_replicated_deduplication_window", StringComparison.Ordinal))
+            {
+                await ExecuteClusterSafeSettingAsync(pooled, statement, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await ExecuteAsync(pooled, statement, cancellationToken).ConfigureAwait(false);
+            }
         }
 
         Dictionary<string, string> live =
@@ -322,6 +332,12 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
         if (_tenantAttributes is { Enabled: true })
         {
             await ExecuteAsync(pooled, TenantAttributeRegistry.BuildTableDdl(_onCluster), cancellationToken)
+                .ConfigureAwait(false);
+        }
+
+        if (_referenceTables is { Enabled: true })
+        {
+            await ExecuteAsync(pooled, ReferenceTableRegistry.BuildTableDdl(_onCluster), cancellationToken)
                 .ConfigureAwait(false);
         }
 
@@ -419,7 +435,7 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
                 LogRollupIncomplete(_logger, rollup.Name, _rollups.UnroutableReason(rollup));
                 return;
             }
-            await ExecuteAsync(pooled, RollupRegistry.BuildTableDdl(rollup, _onCluster), cancellationToken);
+            await ExecuteClusterSafeRollupCreateAsync(pooled, RollupRegistry.BuildTableDdl(rollup, _onCluster), cancellationToken);
             bool created = await TryCreateViewAsync(pooled, RollupRegistry.BuildViewDdl(rollup, _onCluster), cancellationToken);
             if (created)
             {
@@ -445,10 +461,44 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
         }
         else
         {
-            await ExecuteAsync(pooled,
+            await ExecuteClusterSafeSettingAsync(pooled,
                 $"ALTER TABLE {Database}.{rollup.TableName}{_onCluster} MODIFY SETTING non_replicated_deduplication_window = 100000",
                 cancellationToken);
             await VerifyRollupCompletionAsync(readiness, rollup, cancellationToken);
+        }
+    }
+
+    internal static bool IsUnsupportedNonReplicatedSetting(ClickHouseServerException ex) =>
+        ex.ServerErrorCode is 115 or 452 or 48;
+
+    private static async Task ExecuteClusterSafeSettingAsync(
+        PooledClickHouseConnection pooled, string statement, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ExecuteAsync(pooled, statement, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ClickHouseServerException ex) when (IsUnsupportedNonReplicatedSetting(ex))
+        {
+        }
+    }
+
+    private static async Task ExecuteClusterSafeRollupCreateAsync(
+        PooledClickHouseConnection pooled, string statement, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ExecuteAsync(pooled, statement, cancellationToken).ConfigureAwait(false);
+        }
+        catch (ClickHouseServerException ex) when (IsUnsupportedNonReplicatedSetting(ex))
+        {
+            const string suffix = " SETTINGS non_replicated_deduplication_window = 100000";
+            if (!statement.EndsWith(suffix, StringComparison.Ordinal))
+            {
+                throw;
+            }
+
+            await ExecuteAsync(pooled, statement[..^suffix.Length], cancellationToken).ConfigureAwait(false);
         }
     }
 
@@ -577,6 +627,14 @@ public sealed partial class ClickHouseSchemaMigrator : IHostedService
         foreach (RollupMeasure measure in rollup.Measures)
         {
             if (!storedCreateQuery.Contains(measure.ColumnName, StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+
+        foreach (RollupColumn distinctColumn in rollup.DistinctColumns)
+        {
+            if (!storedCreateQuery.Contains(RollupRegistry.DistinctStateColumn(distinctColumn.Name), StringComparison.Ordinal))
             {
                 return false;
             }

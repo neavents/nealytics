@@ -12,7 +12,7 @@ using Microsoft.Extensions.Logging;
 using Nealytics.Engine.Infrastructure.Diagnostics;
 using Nealytics.Engine.Infrastructure.Query;
 using Nealytics.Engine.Infrastructure.Storage;
-using Octonica.ClickHouseClient;
+using Nealytics.ClickHouse;
 
 public sealed partial class GetFunnelQuery
 {
@@ -56,6 +56,17 @@ public sealed partial class GetFunnelQuery
         {
             IdentityStitching.AddParameter(parameters, request.AliasEventType);
         }
+
+        QueryScope cohortScope = new()
+        {
+            ProjectId = request.ProjectId,
+            TenantId = request.TenantId,
+            TenantSet = request.TenantSet,
+            To = request.To,
+            Cohort = request.Cohort,
+            AliasEventType = request.CohortAliasEventType ?? request.AliasEventType,
+        };
+        CohortClauseSql.AddParameters(parameters, cohortScope);
 
         string unit = request.Grain switch
         {
@@ -112,6 +123,8 @@ public sealed partial class GetFunnelQuery
         {
             where.Append(" AND user_id IS NOT NULL");
         }
+
+        CohortClauseSql.AppendPredicates(where, cohortScope);
 
         if (request.Grain == FunnelGrain.Identities)
         {

@@ -55,7 +55,9 @@ public static class FunnelRequestFactory
         int defaultRangeHours,
         DateTime nowUtc,
         TenantSet? tenantSet = null,
-        string? aliasEventType = null)
+        string? aliasEventType = null,
+        ActorCohortRegistry? cohorts = null,
+        string? cohortRaw = null)
     {
         if (string.IsNullOrWhiteSpace(projectId) || (string.IsNullOrWhiteSpace(tenantId) && tenantSet is null))
         {
@@ -229,6 +231,11 @@ public static class FunnelRequestFactory
             limit = Math.Clamp(parsedLimit, 1, maxLimit);
         }
 
+        if (!CohortClauseSql.TryResolve(cohorts, cohortRaw, toUtc, out ActorCohort? resolvedCohort, out string? cohortError))
+        {
+            return FunnelRequestResult.Fail(StatusBadRequest, cohortError);
+        }
+
         return FunnelRequestResult.Ok(new FunnelRequest
         {
             ProjectId = projectId,
@@ -242,6 +249,8 @@ public static class FunnelRequestFactory
             From = fromUtc,
             To = toUtc,
             Limit = limit,
+            Cohort = resolvedCohort,
+            CohortAliasEventType = aliasEventType,
         });
     }
 }

@@ -43,6 +43,11 @@ public static class RollupPlanner
     {
         ArgumentNullException.ThrowIfNull(rollups);
 
+        if (request.Cohort is not null)
+        {
+            return null;
+        }
+
         Rollup? best = null;
         string valueExpression = string.Empty;
 

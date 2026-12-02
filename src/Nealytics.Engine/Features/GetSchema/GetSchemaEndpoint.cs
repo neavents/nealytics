@@ -16,14 +16,22 @@ public static class GetSchemaEndpoint
     {
         endpoints.MapGet("/api/v1/schema", async (
             HttpContext context,
+            ProjectRequestContext projectContext,
             QueryColumns columns,
             DimensionRegistry dimensions,
             MeasureRegistry measures,
+            NamedMetricRegistry namedMetrics,
+            EventSegmentRegistry eventSegments,
+            SavedReportRegistry savedReports,
+            ComputedDimensionRegistry computedDimensions,
             RollupRegistry rollups,
+            ActorCohortRegistry actorCohorts,
+            ReferenceTableRegistry referenceTables,
             Microsoft.Extensions.Options.IOptions<TelemetryEngineOptions> engineOptions,
             GetEventTypesQuery eventTypes,
             GetColumnPopulationQuery population,
             TenantAttributeRegistry tenantAttributes,
+            ProjectCatalog catalog,
             System.Threading.CancellationToken cancellationToken) =>
         {
             ReadIdentity identity = ReadClaims.Resolve(context, tenantAttributes);
@@ -135,6 +143,12 @@ public static class GetSchemaEndpoint
                 Dimensions = schemaDimensions,
                 Measures = schemaMeasures,
                 Metrics = metrics,
+                ProjectId = projectContext.Current.ProjectId,
+                ConfigRevision = catalog.Revision,
+                NamedMetrics = namedMetrics.Declared,
+                EventSegments = eventSegments.Declared,
+                SavedReports = savedReports.Declared,
+                ComputedDimensions = computedDimensions.Declared,
                 Grains = ["event", "session", "user"],
                 Rollups = schemaRollups,
                 RetentionDays = engineOptions.Value.RetentionDays,
@@ -143,6 +157,8 @@ public static class GetSchemaEndpoint
                 PopulationAvailable = populationAvailable,
                 TenantAttributes = tenantAttributes.Enabled ? columns.TenantGroupColumns : null,
                 TenantSet = tenantSet?.Describe(),
+                ActorCohorts = actorCohorts.Enabled ? actorCohorts.Declared : null,
+                ReferenceTables = referenceTables.Enabled ? referenceTables.Declared : null,
                 AliasEventType = string.IsNullOrEmpty(engineOptions.Value.AliasEventType)
                     ? null
                     : engineOptions.Value.AliasEventType,

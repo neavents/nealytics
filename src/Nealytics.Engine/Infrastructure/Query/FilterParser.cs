@@ -7,6 +7,8 @@ using Nealytics.Engine.Infrastructure.Configuration;
 
 public static class FilterParser
 {
+    public const int MaxSetItems = 32;
+
     public enum Outcome
     {
         Ok,
@@ -64,12 +66,17 @@ public static class FilterParser
                     return Fail(Outcome.UnknownColumn, entry, name);
                 }
 
-                if (value.Length > maxValueLength)
+                if (!TryParseColumnRhs(entry, name, column, value, maxValueLength, out QueryFilter parsedFilter, out Result error))
                 {
-                    return Fail(Outcome.ValueTooLong, entry, name);
+                    return error;
                 }
 
-                filters.Add(QueryFilter.Equals(column, value));
+                if (columns.TryResolveReference(column, out ReferenceColumnRef reference))
+                {
+                    parsedFilter = parsedFilter with { ReferenceJoinColumn = reference.Table.JoinColumn };
+                }
+
+                filters.Add(parsedFilter);
                 continue;
             }
 
@@ -88,26 +95,44 @@ public static class FilterParser
             }
 
             (string token, FilterComparison comparison) = matched.Value;
-            string measureName = entry[..operatorAt];
-            string number = entry[(operatorAt + token.Length)..];
-            Measure? measure = measures.Find(measureName);
-
-            if (measure is null)
+            string leftName = entry[..operatorAt];
+            string rightRaw = entry[(operatorAt + token.Length)..];
+            string? measureColumn = ResolveMeasure(leftName, measures, columns);
+            if (measureColumn is null)
             {
-                return Fail(Outcome.UnknownColumn, entry, measureName);
+                if (comparison == FilterComparison.NotEqual
+                    && !measures.IsActive(leftName)
+                    && columns.TryResolveGroupBy(leftName, out string groupColumn))
+                {
+                    if (rightRaw.Length > maxValueLength)
+                    {
+                        return Fail(Outcome.ValueTooLong, entry, leftName);
+                    }
+
+                    QueryFilter notEqual = QueryFilter.NotEquals(groupColumn, rightRaw);
+                    if (columns.TryResolveReference(groupColumn, out ReferenceColumnRef reference))
+                    {
+                        notEqual = notEqual with { ReferenceJoinColumn = reference.Table.JoinColumn };
+                    }
+
+                    filters.Add(notEqual);
+                    continue;
+                }
+
+                return Fail(Outcome.UnknownColumn, entry, leftName);
             }
 
-            if (number.Length == 0 || number.Length > maxValueLength
-                || !double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
+            if (rightRaw.Length > maxValueLength
+                || !double.TryParse(rightRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
                 || !double.IsFinite(parsed))
             {
-                return Fail(Outcome.NotANumber, entry, measureName);
+                return Fail(Outcome.NotANumber, entry, leftName);
             }
 
             filters.Add(new QueryFilter
             {
-                Column = measure.Name,
-                Value = parsed.ToString("R", CultureInfo.InvariantCulture),
+                Column = measureColumn,
+                Value = parsed.ToString(CultureInfo.InvariantCulture),
                 Comparison = comparison,
                 IsMeasure = true,
             });
@@ -116,8 +141,114 @@ public static class FilterParser
         return new Result { Outcome = Outcome.Ok, Filters = filters, Offender = string.Empty, Column = string.Empty };
     }
 
+    private static bool TryParseColumnRhs(
+        string entry,
+        string name,
+        string column,
+        string value,
+        int maxValueLength,
+        out QueryFilter filter,
+        out Result failure)
+    {
+        filter = default;
+        failure = default;
+
+        if (string.Equals(value, "is_empty", StringComparison.Ordinal))
+        {
+            filter = QueryFilter.IsEmpty(column);
+            return true;
+        }
+
+        if (string.Equals(value, "is_not_empty", StringComparison.Ordinal))
+        {
+            filter = QueryFilter.IsNotEmpty(column);
+            return true;
+        }
+
+        if (value.StartsWith("starts_with(", StringComparison.Ordinal))
+        {
+            if (!value.EndsWith(')') || value.Length <= 13)
+            {
+                failure = Fail(Outcome.Malformed, entry, name);
+                return false;
+            }
+
+            string prefix = value[12..^1];
+            if (prefix.Length > maxValueLength)
+            {
+                failure = Fail(Outcome.ValueTooLong, entry, name);
+                return false;
+            }
+
+            filter = QueryFilter.StartsWith(column, prefix);
+            return true;
+        }
+
+        bool isIn = value.StartsWith("in(", StringComparison.Ordinal);
+        bool isNotIn = !isIn && value.StartsWith("not_in(", StringComparison.Ordinal);
+        if (isIn || isNotIn)
+        {
+            int start = isIn ? 3 : 7;
+            if (!value.EndsWith(')') || value.Length <= start + 1)
+            {
+                failure = Fail(Outcome.Malformed, entry, name);
+                return false;
+            }
+
+            string inner = value[start..^1];
+            string[] parts = inner.Split(',');
+            if (parts.Length > MaxSetItems)
+            {
+                failure = Fail(Outcome.Malformed, entry, name);
+                return false;
+            }
+
+            string[] items = new string[parts.Length];
+            for (int i = 0; i < parts.Length; i++)
+            {
+                string item = parts[i].Trim();
+                if (item.Length == 0)
+                {
+                    failure = Fail(Outcome.Malformed, entry, name);
+                    return false;
+                }
+
+                if (item.Length > maxValueLength)
+                {
+                    failure = Fail(Outcome.ValueTooLong, entry, name);
+                    return false;
+                }
+
+                items[i] = item;
+            }
+
+            IReadOnlyList<string> readOnlyItems = Array.AsReadOnly(items);
+            filter = isIn ? QueryFilter.In(column, readOnlyItems) : QueryFilter.NotIn(column, readOnlyItems);
+            return true;
+        }
+
+        if (value.Length > maxValueLength)
+        {
+            failure = Fail(Outcome.ValueTooLong, entry, name);
+            return false;
+        }
+
+        filter = QueryFilter.Equals(column, value);
+        return true;
+    }
+
     private static Result Fail(Outcome outcome, string offender, string column) =>
         new() { Outcome = outcome, Offender = offender, Column = column, Filters = [] };
+
+    private static string? ResolveMeasure(string name, MeasureRegistry measures, QueryColumns columns)
+    {
+        Measure? measure = measures.Find(name);
+        if (measure is not null)
+        {
+            return measure.Name;
+        }
+        return columns.TryResolveNumeric(name, out string column) ? column : null;
+    }
 
     private static int IndexOfComparison(ReadOnlySpan<char> text)
     {
@@ -136,8 +267,7 @@ public static class FilterParser
     {
         foreach ((string token, FilterComparison comparison) in Comparisons)
         {
-            if (index + token.Length <= entry.Length
-                && string.CompareOrdinal(entry, index, token, 0, token.Length) == 0)
+            if (entry.AsSpan(index).StartsWith(token, StringComparison.Ordinal))
             {
                 return (token, comparison);
             }

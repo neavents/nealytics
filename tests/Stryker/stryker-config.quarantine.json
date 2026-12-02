@@ -1,0 +1,24 @@
+{
+  "stryker-config": {
+    "project": "Nealytics.Engine.csproj",
+    "test-projects": [
+      "../../tests/Nealytics.Engine.Tests.Unit/Nealytics.Engine.Tests.Unit.csproj"
+    ],
+    "test-case-filter": "FullyQualifiedName~Quarantine|FullyQualifiedName~KafkaConnector|FullyQualifiedName~NdjsonImport|FullyQualifiedName~CsvImport",
+    "mutation-level": "Complete",
+    "coverage-analysis": "perTestInIsolation",
+    "concurrency": 2,
+    "thresholds": {
+      "high": 100,
+      "low": 100,
+      "break": 100
+    },
+    "mutate": [
+      "Features/Quarantine/QuarantineEntry.cs",
+      "Features/Quarantine/QuarantineJournal.cs",
+      "Features/Quarantine/QuarantineStore.cs",
+      "Features/Quarantine/QuarantineReplayer.cs",
+      "Features/Quarantine/QuarantineEndpoint.cs"
+    ]
+  }
+}
