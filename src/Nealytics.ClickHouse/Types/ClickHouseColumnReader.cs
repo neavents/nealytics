@@ -504,7 +504,13 @@ internal static class ClickHouseColumnReader
         long flagsAndWidth = await reader.ReadInt64LEAsync(cancellationToken).ConfigureAwait(false);
         int widthCode = (int)(flagsAndWidth & 0xFF);
         long rawDictSize = await reader.ReadInt64LEAsync(cancellationToken).ConfigureAwait(false);
-        int dictSize = checked((int)rawDictSize);
+        if (rawDictSize < 0 || rawDictSize > int.MaxValue)
+        {
+            throw new ClickHouseException(
+                ClickHouseErrorCodes.ProtocolError,
+                $"LowCardinality dictionary size {rawDictSize} is outside supported Int32 range.");
+        }
+        int dictSize = (int)rawDictSize;
 
         bool innerNullable = innerType.Kind == ClickHouseTypeKind.Nullable;
         ClickHouseTypeDescriptor valueType = innerNullable ? innerType.Children[0] : innerType;
@@ -515,21 +521,23 @@ internal static class ClickHouseColumnReader
         try
         {
             long rawIndexCount = await reader.ReadInt64LEAsync(cancellationToken).ConfigureAwait(false);
-            int indexCount = checked((int)rawIndexCount);
-            if (indexCount != rowCount)
+            if (rawIndexCount < 0 || rawIndexCount > int.MaxValue || (int)rawIndexCount != rowCount)
             {
                 throw new ClickHouseException(
                     ClickHouseErrorCodes.ProtocolError,
-                    $"LowCardinality index count {indexCount} != row count {rowCount}.");
+                    $"LowCardinality index count {rawIndexCount} != row count {rowCount}.");
             }
 
-            int byteWidth = 1 << widthCode;
-            if (byteWidth is not (1 or 2 or 4 or 8))
+            int byteWidth = widthCode switch
             {
-                throw new ClickHouseException(
+                0 => 1,
+                1 => 2,
+                2 => 4,
+                3 => 8,
+                _ => throw new ClickHouseException(
                     ClickHouseErrorCodes.ProtocolError,
-                    $"Unsupported LowCardinality index width code {widthCode}.");
-            }
+                    $"Unsupported LowCardinality index width code {widthCode}."),
+            };
 
             int totalIndexBytes = checked(rowCount * byteWidth);
             rawIndexBuf = ArrayPool<byte>.Shared.Rent(totalIndexBytes);
@@ -538,14 +546,20 @@ internal static class ClickHouseColumnReader
 
             for (int r = 0; r < rowCount; r++)
             {
-                indices[r] = widthCode switch
+                ulong rawIdx = widthCode switch
                 {
                     0 => span[r],
                     1 => BinaryPrimitives.ReadUInt16LittleEndian(span.Slice(r * 2, 2)),
-                    2 => checked((int)BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(r * 4, 4))),
-                    3 => checked((int)BinaryPrimitives.ReadUInt64LittleEndian(span.Slice(r * 8, 8))),
-                    _ => 0,
+                    2 => BinaryPrimitives.ReadUInt32LittleEndian(span.Slice(r * 4, 4)),
+                    _ => BinaryPrimitives.ReadUInt64LittleEndian(span.Slice(r * 8, 8)),
                 };
+                if (rawIdx >= (ulong)dictSize)
+                {
+                    throw new ClickHouseException(
+                        ClickHouseErrorCodes.ProtocolError,
+                        $"LowCardinality index {rawIdx} is outside dictionary size {dictSize}.");
+                }
+                indices[r] = (int)rawIdx;
             }
 
             ClickHouseLowCardinalityColumn result = new(dictionary, innerNullable, indices, rowCount);
@@ -572,12 +586,21 @@ internal static class ClickHouseColumnReader
         try
         {
             await reader.ReadBytesAsync(rawOffsets.AsMemory(0, rowCount * 8), cancellationToken).ConfigureAwait(false);
+            ulong previousOffset = 0;
             for (int r = 0; r < rowCount; r++)
             {
-                offsets[r] = BinaryPrimitives.ReadUInt64LittleEndian(rawOffsets.AsSpan(r * 8, 8));
+                ulong offset = BinaryPrimitives.ReadUInt64LittleEndian(rawOffsets.AsSpan(r * 8, 8));
+                if (offset < previousOffset || offset > int.MaxValue)
+                {
+                    throw new ClickHouseException(
+                        ClickHouseErrorCodes.ProtocolError,
+                        $"Invalid Array cumulative offset {offset} after {previousOffset} at row {r}.");
+                }
+                offsets[r] = offset;
+                previousOffset = offset;
             }
 
-            int totalElements = rowCount == 0 ? 0 : checked((int)offsets[rowCount - 1]);
+            int totalElements = rowCount == 0 ? 0 : (int)offsets[rowCount - 1];
             IClickHouseColumn elements = totalElements == 0
                 ? new ClickHouseFixedColumn(elementType, Array.Empty<byte>(), 0, 0)
                 : await ReadColumnDataAsync(reader, elementType, totalElements, cancellationToken).ConfigureAwait(false);
