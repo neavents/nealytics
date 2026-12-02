@@ -170,7 +170,7 @@ public sealed class ReplayDeliveryIntegrationTests
     public async Task SourceIdentityRequiresTheSupportedEngineAndAnActiveDeduplicationLog()
     {
         await using ClickHouseContainer server = new ClickHouseBuilder(
-            "clickhouse/clickhouse-server:25.3.14.14@sha256:b627d7a9bc0e0c1bac26cdbe9d2fc6316faa29c5d8a174f28f5abd57d0fa6ba2")
+            ClickHouseTestSupport.ContainerImage)
             .WithDatabase("nealytics_core").WithUsername("delivery").WithPassword("delivery-test-only")
             .WithLabel("nealytics.scope", "delivery-identity-qualification")
             .WithCreateParameterModifier(parameters =>

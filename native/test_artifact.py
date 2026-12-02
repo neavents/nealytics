@@ -33,6 +33,10 @@ def main():
     parser.add_argument("--engine-image")
     parser.add_argument("--backend", choices=["managed", "io_uring", "auto"], required=True)
     parser.add_argument("--permit-native", action="store_true")
+    parser.add_argument(
+        "--clickhouse-image",
+        default="clickhouse/clickhouse-server:25.3@sha256:b627d7a9bc0e0c1bac26cdbe9d2fc6316faa29c5d8a174f28f5abd57d0fa6ba2",
+    )
     args = parser.parse_args()
     if (args.binary is None) == (args.engine_image is None):
         parser.error("Provide exactly one executable path or --engine-image")
@@ -40,7 +44,7 @@ def main():
     suffix = uuid.uuid4().hex
     network, storage, engine = ["nealytics-artifact-" + role + "-" + suffix for role in ("net", "ch", "engine")]
     runtime = "mcr.microsoft.com/dotnet/runtime-deps:10.0@sha256:62028293921f5bd6db3d9f9119cd29cd926dfd3c2336da23b09f425e40c3c832"
-    clickhouse = "clickhouse/clickhouse-server:25.3@sha256:b627d7a9bc0e0c1bac26cdbe9d2fc6316faa29c5d8a174f28f5abd57d0fa6ba2"
+    clickhouse = args.clickhouse_image
     label = "nealytics.scope=artifact-qualification"
     try:
         docker("network", "create", "--label", label, network)

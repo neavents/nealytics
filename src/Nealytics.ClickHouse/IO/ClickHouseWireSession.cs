@@ -553,9 +553,13 @@ internal sealed class ClickHouseWireSession : IAsyncDisposable
         _ = await reader.ReadVarUIntAsync(cancellationToken).ConfigureAwait(false);
         _ = await reader.ReadVarUIntAsync(cancellationToken).ConfigureAwait(false);
         _ = await reader.ReadVarUIntAsync(cancellationToken).ConfigureAwait(false);
+        if (rev >= ClickHouseProtocolRevision.WithTotalBytesInProgress)
+        {
+            _ = await reader.ReadVarUIntAsync(cancellationToken).ConfigureAwait(false);
+        }
         _ = await reader.ReadVarUIntAsync(cancellationToken).ConfigureAwait(false);
         _ = await reader.ReadVarUIntAsync(cancellationToken).ConfigureAwait(false);
-        if (rev >= 54_460)
+        if (rev >= ClickHouseProtocolRevision.WithServerQueryTimeInProgress)
         {
             _ = await reader.ReadVarUIntAsync(cancellationToken).ConfigureAwait(false);
         }
