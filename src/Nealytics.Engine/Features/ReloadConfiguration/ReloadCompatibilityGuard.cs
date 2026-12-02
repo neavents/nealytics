@@ -185,6 +185,8 @@ internal static class ReloadCompatibilityGuard
         {
             reasons.Add("topology:PostgresCdcSources");
         }
+        CheckBool(reasons, "topology:EnableMcpServer", current.EnableMcpServer, candidate.EnableMcpServer);
+        CheckInt(reasons, "topology:McpMaxRequestBytes", current.McpMaxRequestBytes, candidate.McpMaxRequestBytes);
     }
 
     private static void CheckDimensions(DimensionRegistry current, DimensionRegistry candidate, List<string> reasons)

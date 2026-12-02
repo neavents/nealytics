@@ -20,6 +20,7 @@ using Microsoft.IdentityModel.Tokens;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Features.ConfigDiffAndFixtures;
 using Nealytics.Engine.Features.KafkaIngestion;
+using Nealytics.Engine.Features.McpServer;
 using Nealytics.Engine.Features.OpenApiAndSdk;
 using Nealytics.Engine.Features.OutboundSinks;
 using Nealytics.Engine.Features.PostgresCdc;
@@ -657,6 +658,11 @@ app.MapGetTopEvents();
 app.MapGetBreakdown();
 app.MapGetSchema();
 app.MapOpenApiSpec();
+if (engineOpts.EnableMcpServer)
+{
+    McpToolDispatcher.ValidateOptions(engineOpts);
+    app.MapMcpServer();
+}
 app.MapGetFunnel();
 app.MapGetPivot();
 app.MapGetDistribution();

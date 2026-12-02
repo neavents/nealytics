@@ -244,4 +244,6 @@ public sealed class TelemetryEngineOptions
     public bool EnableQuarantine { get; set; }
     public int QuarantineMaxRecords { get; set; } = 512;
     public int QuarantineMaxPayloadBytes { get; set; } = 16_384;
+    public bool EnableMcpServer { get; set; }
+    public int McpMaxRequestBytes { get; set; } = 32_768;
 }
