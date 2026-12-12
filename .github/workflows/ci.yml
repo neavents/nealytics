@@ -58,6 +58,62 @@ jobs:
           name: unit-coverage
           path: artifacts/unit
 
+  clickhouse-tests:
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: ClickHouse client tests
+        run: dotnet test tests/Nealytics.ClickHouse.Tests -c Release -p:TreatWarningsAsErrors=true --verbosity normal
+
+  api-tests:
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: API contract and breaker tests
+        run: dotnet test tests/Nealytics.Engine.Tests.Api -c Release -p:TreatWarningsAsErrors=true --verbosity normal
+
+  e2e-tests:
+    runs-on: ubuntu-latest
+    needs: build
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install NativeAOT and native WAL build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential clang zlib1g-dev
+
+      - name: Build static native io_uring WAL library
+        run: |
+          mkdir -p /tmp/liburing-build /tmp/nealytics-native
+          curl --fail --location --silent --show-error \
+            https://codeload.github.com/axboe/liburing/tar.gz/d41bf9220ec39277ff235379e9089d9e0fd6c2a5 \
+            -o /tmp/liburing-build/liburing.tar.gz
+          echo 'e4db39641298c90f42c29e264bd1057d0342380e712d56dfd9049da953637f48  /tmp/liburing-build/liburing.tar.gz' | sha256sum --check
+          mkdir -p /tmp/liburing-build/src
+          tar -xzf /tmp/liburing-build/liburing.tar.gz --strip-components=1 -C /tmp/liburing-build/src
+          (cd /tmp/liburing-build/src && ./configure --cc=gcc --cxx=g++ && make -C src -j2 CFLAGS='-O3 -fPIC')
+          bash native/build.sh /tmp/nealytics-native /tmp/liburing-build/src
+
+      - name: End-to-end combinatorial and NativeAOT chaos tests
+        run: dotnet test tests/Nealytics.Engine.Tests.EndToEnd -c Release -p:TreatWarningsAsErrors=true -p:NealyticsNativeLibrary=/tmp/nealytics-native/libnealytics_wal.so --verbosity normal
+
   benchmark-tests:
     name: Harness helper correctness
     runs-on: ubuntu-latest
@@ -180,13 +236,30 @@ jobs:
           docker cp clickhouse-init.sql ${{ job.services.clickhouse.id }}:/tmp/clickhouse-init.sql
           docker exec ${{ job.services.clickhouse.id }} clickhouse-client --queries-file /tmp/clickhouse-init.sql
 
+      - name: Install NativeAOT and native WAL build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential clang zlib1g-dev
+
+      - name: Build static native io_uring WAL library
+        run: |
+          mkdir -p /tmp/liburing-build /tmp/nealytics-native
+          curl --fail --location --silent --show-error \
+            https://codeload.github.com/axboe/liburing/tar.gz/d41bf9220ec39277ff235379e9089d9e0fd6c2a5 \
+            -o /tmp/liburing-build/liburing.tar.gz
+          echo 'e4db39641298c90f42c29e264bd1057d0342380e712d56dfd9049da953637f48  /tmp/liburing-build/liburing.tar.gz' | sha256sum --check
+          mkdir -p /tmp/liburing-build/src
+          tar -xzf /tmp/liburing-build/liburing.tar.gz --strip-components=1 -C /tmp/liburing-build/src
+          (cd /tmp/liburing-build/src && ./configure --cc=gcc --cxx=g++ && make -C src -j2 CFLAGS='-O3 -fPIC')
+          bash native/build.sh /tmp/nealytics-native /tmp/liburing-build/src
+
       - name: Smoke test
+        env:
+          NEALYTICS_NATIVE_LIBRARY: /tmp/nealytics-native/libnealytics_wal.so
         run: ./scripts/smoke-test.sh
 
   publish-image:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    needs: [unit-tests, benchmark-tests, integration-tests, smoke-test]
+    needs: [unit-tests, clickhouse-tests, api-tests, e2e-tests, benchmark-tests, integration-tests, smoke-test]
     permissions:
       contents: read
       packages: write

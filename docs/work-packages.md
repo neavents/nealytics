@@ -746,3 +746,24 @@ CDC schema-drift/LSN-resume, WAL backlog cap `503` + drain, and real Docker `sec
 fallback/fail-fast), `90.06%` targeted Stryker.NET mutation score (`169` mutants), `0` leaked containers,
 and `NO_ARCHY`. See the
 [A12 verification ledger](packages/a12-tier1-isolation-oracle-and-chaos-verification.md).
+
+### D16: v3.0.0 global release readiness
+
+[Package D16](packages/d16-v3-release-readiness.md) is locally qualified on Linux `x86_64`
+(`feat/developer-operator-tools-d16-v3-release-readiness`): completes the release-engineering gates
+for `v3.0.0` by wiring `Nealytics.ClickHouse.Tests`, `Nealytics.Engine.Tests.Api`,
+`Nealytics.Engine.Tests.EndToEnd`, and static `liburing`/`libnealytics_wal.so` builds into
+`.github/workflows/ci.yml`, `.github/workflows/release.yml` (both `linux-x64` and `linux-arm64`
+plus `SHA256SUMS.txt`), and `scripts/smoke-test.sh`; stamping `<Version>3.0.0</Version>` and
+domain-agnostic `Nealytics.ClickHouse` package metadata; authoring `CHANGELOG.md` (with
+`v2 -> v3` strict hardening migration notes) and updating `README.md`; and fixing
+`scripts/run-integration-tests.sh` (`NEALYTICS_TEST_CLICKHOUSE_HTTP_PORT`),
+`AnalyticsOutputFormatIntegrationTests` (shared-table drop guard compliance), and
+`ParquetImportIntegrationTests` (culture-invariant fallback timestamps). Verified with `0` build
+warnings across all `9` projects, `4,753/4,753` Unit (incl. `EngineSourceStyleTests` and
+`DomainVocabularyTests`), `3,263/3,263` ClickHouse, `556/556` API, `407/407` isolated live
+ClickHouse/S3/Parquet Integration, `61/61` Bench.Tests, a live production `Dockerfile` build and
+container smoke check (`254MB` image, `49MB` NativeAOT binary, `HEALTHCHECK` exit `0`, ClickHouse
+commit, and adversarial `400` rejections), `0` leaked Docker containers, and `NO_ARCHY`
+(`linux-arm64` host unrun; `Tests.EndToEnd` `189/189` inherited from `A12` with unchanged C# engine
+source). See the [D16 verification ledger](packages/d16-v3-release-readiness-verification.md).

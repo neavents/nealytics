@@ -4,7 +4,9 @@
 
 # Nealytics
 
-High throughput telemetry engine built on .NET 10 and ClickHouse. Ships as a single self contained binary. Source generated JSON, no reflection on the hot path, and no garbage collection pressure where it matters.
+High throughput telemetry engine built on .NET 10 NativeAOT and ClickHouse. Ships as a single self-contained native executable (`~58 MiB`, sub-second cold boot, embedded `io_uring` WAL and `librdkafka`). Source-generated JSON, zero reflection on the hot path, and low, bounded memory use.
+
+See [CHANGELOG.md](CHANGELOG.md) for the `v3.0.0` release notes and [docs/v2-vs-v3-engineering-comparison.md](docs/v2-vs-v3-engineering-comparison.md) for the `v2` vs `v3` engineering benchmarks and test ledger.
 
 Built this because I wanna use collected data to show my tenants their analytics, I looked up some other tools but none of them offered what I want. the most closest one is TinyBird, good project but I don't wanna pay anything while I can make similar myself. And this an open source project so anyone can benefit from this. 
 
@@ -42,10 +44,7 @@ docker compose up -d
 
 That's it. ClickHouse starts, the schema gets created automatically from [`clickhouse-init.sql`](clickhouse-init.sql), and the API is live on port 5000.
 
-The compose files and CI pin ClickHouse **25.3**. Do not run the engine against 26.9 or later yet:
-26.9 compresses responses with ZSTD by default and the ClickHouse client the engine uses reads only
-LZ4, so every read fails with `An unexpected compression algorithm identifier was received`
-([Octonica/ClickHouseClient#114](https://github.com/Octonica/ClickHouseClient/issues/114)).
+The compose files default to ClickHouse **25.3**, and the built-in zero-reflection `Nealytics.ClickHouse` wire client supports **LZ4**, **ZSTD**, sparse column wire decoding, and verified multi-version compatibility across **ClickHouse 23.8, 25.3, and 26.11**.
 
 ### Prebuilt binary (no SDK needed)
 
