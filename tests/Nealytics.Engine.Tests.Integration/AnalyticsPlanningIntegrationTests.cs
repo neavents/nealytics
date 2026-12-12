@@ -154,6 +154,53 @@ public sealed class AnalyticsPlanningIntegrationTests : IAsyncLifetime, IClassFi
         }
     }
 
+    [Fact]
+    public async Task ReportExplainEndpointReportsRollupAndHybridPlansAndRequiresPlansScope()
+    {
+        SigningCredentials creds = new(
+            new SymmetricSecurityKey(Encoding.UTF8.GetBytes("this-is-a-test-jwt-key-at-least-32-bytes-long!!")),
+            SecurityAlgorithms.HmacSha256);
+        JwtSecurityToken adminToken = new(
+            claims: [new("project_id", Project), new("tenant_id", "t"), new("scope", "reports plans"), new("role", "admin")],
+            expires: DateTime.UtcNow.AddMinutes(5),
+            signingCredentials: creds);
+        string jwt = new JwtSecurityTokenHandler().WriteToken(adminToken);
+
+        using (HttpRequestMessage rollupReq = new(
+            HttpMethod.Get,
+            "/api/v1/analytics/reports/scalar/explain?from=2090-01-01T00%3A00%3A00.000Z&to=2090-01-01T03%3A00%3A00.000Z"))
+        {
+            rollupReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+            using HttpResponseMessage rollupResp = await _client.SendAsync(rollupReq);
+            Assert.Equal(HttpStatusCode.OK, rollupResp.StatusCode);
+            using JsonDocument doc = JsonDocument.Parse(await rollupResp.Content.ReadAsStringAsync());
+            Assert.Equal("scalar", doc.RootElement.GetProperty("name").GetString());
+            Assert.Equal("rollup", doc.RootElement.GetProperty("source").GetString());
+        }
+
+        using (HttpRequestMessage hybridReq = new(
+            HttpMethod.Get,
+            "/api/v1/analytics/reports/scalar/explain?from=2090-01-01T00%3A00%3A00.001Z&to=2090-01-01T03%3A00%3A00.001Z"))
+        {
+            hybridReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", jwt);
+            using HttpResponseMessage hybridResp = await _client.SendAsync(hybridReq);
+            Assert.Equal(HttpStatusCode.OK, hybridResp.StatusCode);
+            using JsonDocument doc = JsonDocument.Parse(await hybridResp.Content.ReadAsStringAsync());
+            Assert.Equal("hybrid", doc.RootElement.GetProperty("source").GetString());
+        }
+
+        JwtSecurityToken viewerToken = new(
+            claims: [new("project_id", Project), new("tenant_id", "t"), new("scope", "reports")],
+            expires: DateTime.UtcNow.AddMinutes(5),
+            signingCredentials: creds);
+        using HttpRequestMessage forbiddenReq = new(
+            HttpMethod.Get,
+            "/api/v1/analytics/reports/scalar/explain?from=2090-01-01T00%3A00%3A00.000Z&to=2090-01-01T03%3A00%3A00.000Z");
+        forbiddenReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(viewerToken));
+        using HttpResponseMessage forbiddenResp = await _client.SendAsync(forbiddenReq);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenResp.StatusCode);
+    }
+
     [Theory]
     [InlineData("events", "hybrid", "")]
     [InlineData("sum", "hybrid", "")]

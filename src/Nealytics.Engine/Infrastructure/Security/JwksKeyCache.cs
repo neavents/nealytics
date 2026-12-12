@@ -55,15 +55,18 @@ public sealed partial class JwksKeyCache : BackgroundService
             return;
         }
 
-        if (_wake.CurrentCount == 0)
+        try
         {
-            try
+            if (_wake.CurrentCount == 0)
             {
                 _wake.Release();
             }
-            catch (SemaphoreFullException)
-            {
-            }
+        }
+        catch (SemaphoreFullException)
+        {
+        }
+        catch (ObjectDisposedException)
+        {
         }
     }
 
