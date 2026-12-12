@@ -155,6 +155,11 @@ public sealed class KafkaSecurityIntegrationTests : IClassFixture<KafkaSecurityI
                 using var observed = await client.GetAsync("/api/v1/telemetry/sources/kafka/default?k=secure-source-key");
                 Assert.Equal(HttpStatusCode.OK, observed.StatusCode);
                 Assert.Equal("assigned", (await observed.Content.ReadFromJsonAsync<KafkaSourceHealthResponse>())!.State);
+                using var namedHealth = await client.GetAsync("/api/v1/telemetry/sources/kafka/default/health?k=secure-source-key");
+                Assert.Equal(HttpStatusCode.OK, namedHealth.StatusCode);
+                Assert.Equal("assigned", (await namedHealth.Content.ReadFromJsonAsync<KafkaSourceHealthResponse>())!.State);
+                using var listed = await client.GetAsync("/api/v1/telemetry/sources/kafka?k=secure-source-key");
+                Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
             }
             var second = await producer.ProduceAsync(topic, new() { Value = Event() });
             var poison = await producer.ProduceAsync(topic, new() { Value = "{private-secure-payload}"u8.ToArray() });

@@ -157,7 +157,9 @@ internal static class ClickHouseCompressedFrame
             outputBuffer = ArrayPool<byte>.Shared.Rent(Math.Max(1, uncompressedSize));
             if (uncompressedSize == 0)
             {
-                return (outputBuffer, 0);
+                byte[] emptyResult = outputBuffer;
+                outputBuffer = null;
+                return (emptyResult, 0);
             }
 
             ReadOnlySpan<byte> payload = wireBuffer.AsSpan(9, payloadSize);

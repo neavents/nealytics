@@ -14,7 +14,7 @@ All notable changes to Nealytics are documented in this file.
 - **Standalone `Nealytics.ClickHouse` Native Wire Client**:
   - Replaced `Octonica.ClickHouseClient` with a zero-reflection, NativeAOT-compatible native ClickHouse wire-protocol client.
   - Supports **LZ4**, **ZSTD**, **None**, sparse column wire decoding, and verified multi-version compatibility across **ClickHouse 23.8, 25.3, and 26.11**.
-  - Full public OSS type support: all integer/float/decimal widths, `Int128`/`UInt128`, `IPv4`/`IPv6`, `Date`/`Date32`/`DateTime`/`DateTime64`, `Bool`, `UUID`, `Enum8`/`Enum16`, `LowCardinality`, `Nullable`, and zero-reflection `Array`/`Map`/`Tuple` composites.
+  - Full public OSS type support: all integer/float/decimal widths, `Int128`/`UInt128`, `IPv4`/`IPv6`, `Date`/`Date32`/`DateTime`/`DateTime64`, `Bool`, `UUID`, `Enum8`/`Enum16`, `LowCardinality`, `Nullable`, and zero-reflection `Array`/`Map`/`Tuple` composites, with leak-free `ArrayPool` buffer ownership across zero-length compressed frames and idempotent buffer disposal.
 
 - **Streaming, Batch & Outbound Integrations**:
   - Multi-source Kafka ingestion with poison offset fences, durable quarantine (`PoisonPolicy=quarantine`, including tombstone handling), and health endpoints.
