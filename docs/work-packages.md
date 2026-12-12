@@ -725,3 +725,24 @@ control-character injection in identifiers. Verified with `0` build/`PublishAot=
 `87.70%` targeted Stryker.NET mutation score across 6 hardened core files (`236` mutants), `0` leaked
 Docker containers, and `NO_ARCHY`. See the
 [A11 verification ledger](packages/a11-adversarial-breaker-suites-and-hardening-verification.md).
+
+### A12: Tier-1 multi-tenant isolation, differential rollup oracle, streaming connector & OS fault chaos
+
+[Package A12](packages/a12-tier1-isolation-oracle-and-chaos.md) is locally qualified on Linux `x86_64`
+(`feat/correctness-and-safety-a12-tier1-isolation-oracle-and-chaos`): adds `+32` zero-comment Tier-1
+adversarial/oracle/chaos/property tests (`+17` in `Nealytics.Engine.Tests.Api`, `+4` in
+`Nealytics.Engine.Tests.EndToEnd`, `+11` in `Nealytics.Engine.Tests.Unit`, bringing repository `.NET`
+coverage to **`9,246`** test cases) that reproduced live and drove fixes for **6 additional real
+production bugs**: duplicate JWT scope claims (`project_id`/`tenant_id`/`tenant_set`) returning `200`
+instead of `403` (`ReadClaims.TryGetSingleClaim` + `ProjectScopeMiddleware`); admin `/explain` routes
+cached by `AnalyticsQueryGovernanceMiddleware`; NativeAOT Linux Kafka crashes (`libdl` resolver,
+`Confluent.Kafka` trimmer root, and embedded `librdkafka.so` `DllImportResolver` in
+`KafkaConnectorRegistration` + `Nealytics.Engine.csproj`); Kafka tombstone (`null` value) crashing the
+host under `PoisonPolicy = "quarantine"` (`QuarantineEntry.Validate`); and `PostgresCdcWorker`
+`AllowDuplicateProperties = false`, plus transitive `Microsoft.Bcl.Cryptography` `10.0.16` CVE pin.
+Verified with `0` build/`PublishAot=true` warnings, `4,753/4,753` Unit, `3,263/3,263` ClickHouse,
+`556/556` API, `189/189` E2E (including real Kafka `4.1.1` poison-pill/tombstone/restart, PG17 logical
+CDC schema-drift/LSN-resume, WAL backlog cap `503` + drain, and real Docker `seccomp` `deny-io-uring.json`
+fallback/fail-fast), `90.06%` targeted Stryker.NET mutation score (`169` mutants), `0` leaked containers,
+and `NO_ARCHY`. See the
+[A12 verification ledger](packages/a12-tier1-isolation-oracle-and-chaos-verification.md).

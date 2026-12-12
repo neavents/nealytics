@@ -181,10 +181,11 @@ public sealed class AnalyticsQueryGovernanceMiddleware
         context.Request.Path.StartsWithSegments(AnalyticsPrefix, StringComparison.OrdinalIgnoreCase)
         && (HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method));
 
-    private static bool IsCacheableEndpoint(HttpContext context) =>
+    internal static bool IsCacheableEndpoint(HttpContext context) =>
         HttpMethods.IsGet(context.Request.Method)
         && !context.Request.Path.Equals(SchemaPath, StringComparison.OrdinalIgnoreCase)
-        && !context.Request.Path.Equals(PlanPath, StringComparison.OrdinalIgnoreCase);
+        && !context.Request.Path.Equals(PlanPath, StringComparison.OrdinalIgnoreCase)
+        && !(context.Request.Path.Value?.EndsWith("/explain", StringComparison.OrdinalIgnoreCase) ?? false);
 
     private static bool ClientBypassesCache(HttpRequest request)
     {

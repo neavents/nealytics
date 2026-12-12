@@ -49,9 +49,12 @@ public static class ReadClaims
         ArgumentNullException.ThrowIfNull(user);
         ArgumentNullException.ThrowIfNull(tenantAttributes);
 
-        string? projectId = user.FindFirst(ProjectClaim)?.Value;
-        string? tenantId = user.FindFirst(TenantClaim)?.Value;
-        string? setClaim = user.FindFirst(TenantSetClaim)?.Value;
+        if (!TryGetSingleClaim(user, ProjectClaim, out string? projectId)
+            || !TryGetSingleClaim(user, TenantClaim, out string? tenantId)
+            || !TryGetSingleClaim(user, TenantSetClaim, out string? setClaim))
+        {
+            return Forbidden();
+        }
 
         if (string.IsNullOrEmpty(setClaim))
         {
@@ -100,6 +103,24 @@ public static class ReadClaims
             TenantId = narrowed,
             TenantSet = new TenantSet { Attribute = attribute, Value = value },
         };
+    }
+
+    public static bool TryGetSingleClaim(ClaimsPrincipal user, string claimType, out string? value)
+    {
+        ArgumentNullException.ThrowIfNull(user);
+        value = null;
+        bool seen = false;
+        foreach (Claim claim in user.FindAll(claimType))
+        {
+            if (seen)
+            {
+                value = null;
+                return false;
+            }
+            seen = true;
+            value = claim.Value;
+        }
+        return true;
     }
 
     private static ReadIdentity Forbidden() => new() { Outcome = ReadIdentityOutcome.Forbidden };

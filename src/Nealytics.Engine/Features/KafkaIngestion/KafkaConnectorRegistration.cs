@@ -2,6 +2,9 @@ namespace Nealytics.Engine.Features.KafkaIngestion;
 
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.InteropServices;
+using System.Threading;
 using Confluent.Kafka;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -14,6 +17,9 @@ using Nealytics.Engine.Infrastructure.Storage.Wal.Native;
 
 internal static class KafkaConnectorRegistration
 {
+    private static int _resolverRegistered;
+    private static string? _extractedLibrdkafkaPath;
+
     public static void AddKafkaConnector(this IServiceCollection services, TelemetryEngineOptions options,
         ProjectCatalog projects)
     {
@@ -109,7 +115,54 @@ internal static class KafkaConnectorRegistration
             "librdkafka.so");
         if (extractedPath is not null)
         {
+            _extractedLibrdkafkaPath = extractedPath;
+        }
+        RegisterLinuxKafkaNativeResolver();
+        if (extractedPath is not null)
+        {
             Library.Load(extractedPath);
         }
+    }
+
+    private static void RegisterLinuxKafkaNativeResolver()
+    {
+        if (!OperatingSystem.IsLinux() || Interlocked.Exchange(ref _resolverRegistered, 1) != 0)
+        {
+            return;
+        }
+        try
+        {
+            NativeLibrary.SetDllImportResolver(typeof(Library).Assembly, ResolveKafkaNativeLibrary);
+        }
+        catch (InvalidOperationException)
+        {
+        }
+    }
+
+    private static IntPtr ResolveKafkaNativeLibrary(
+        string libraryName,
+        Assembly assembly,
+        DllImportSearchPath? searchPath)
+    {
+        if (string.Equals(libraryName, "libdl", StringComparison.Ordinal))
+        {
+            if (NativeLibrary.TryLoad("libdl.so.2", assembly, searchPath, out IntPtr dlHandle))
+            {
+                return dlHandle;
+            }
+            if (NativeLibrary.TryLoad("libc.so.6", assembly, searchPath, out dlHandle))
+            {
+                return dlHandle;
+            }
+            return IntPtr.Zero;
+        }
+        if ((string.Equals(libraryName, "librdkafka", StringComparison.Ordinal)
+                || string.Equals(libraryName, "librdkafka.so", StringComparison.Ordinal))
+            && _extractedLibrdkafkaPath is not null
+            && NativeLibrary.TryLoad(_extractedLibrdkafkaPath, out IntPtr kafkaHandle))
+        {
+            return kafkaHandle;
+        }
+        return IntPtr.Zero;
     }
 }
