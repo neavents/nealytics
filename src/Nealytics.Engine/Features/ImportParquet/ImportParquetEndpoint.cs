@@ -59,7 +59,19 @@ public static class ImportParquetEndpoint
         }
         IngestValidation.ApplyBodyLimit(context, limit);
 
-        byte[]? payloadBytes = await ReadBoundedBytesAsync(context.Request.Body, limit, context);
+        byte[]? payloadBytes;
+        try
+        {
+            payloadBytes = await ReadBoundedBytesAsync(context.Request.Body, limit, context);
+        }
+        catch (BadHttpRequestException exception)
+        {
+            ParquetImportResponse fault = new(
+                0,
+                0,
+                exception.StatusCode == StatusCodes.Status413PayloadTooLarge ? "body_too_large" : "invalid_body");
+            return Results.Json(fault, TelemetryAotContext.Default.ParquetImportResponse, statusCode: fault.StatusCode);
+        }
         if (payloadBytes is null)
         {
             ParquetImportResponse oversized = new(0, 0, "body_too_large");

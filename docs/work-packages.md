@@ -704,3 +704,24 @@ events), `SIGHUP`/HTTP schema reload under load, and ClickHouse `23.8`/`25.3`/`2
 Verified with `0` build warnings across `9` projects, `867/867` style/vocab/arch checks, `0` leaked
 Docker containers, and `NO_ARCHY` / Stryker skipped per plan. See the
 [A10 verification ledger](packages/a10-api-and-combinatorial-e2e-suites-verification.md).
+
+### A11: adversarial breaker suites & real production engine hardening
+
+[Package A11](packages/a11-adversarial-breaker-suites-and-hardening.md) is locally qualified on Linux `x86_64`
+(`feat/correctness-and-safety-a11-adversarial-breaker-suites`): adds `+100` genuinely adversarial breaker,
+NativeAOT chaos, and unit hardening tests (`+79` in `Nealytics.Engine.Tests.Api`, `+5` in
+`Nealytics.Engine.Tests.EndToEnd`, `+16` in `Nealytics.Engine.Tests.Unit`, bringing repository `.NET`
+coverage to **`9,214`** test cases) that reproduced live and drove surgical hardening of **10 real
+production bugs** in `src/Nealytics.Engine/`: `ClickHouseFault` misclassifying ASP.NET Core
+`BadHttpRequestException` as ClickHouse storage outages and evicting healthy connection pools; non-finite
+`NaN`/`Infinity`/`-Infinity` float measures poisoning ClickHouse `Float64` aggregates; unhandled
+`InvalidDataException` (`500`) on corrupt compressed streams (fixed via `GuardedRequestDecompression`);
+decompression bombs bypassing `MaxRequestBodyBytes` across 7 endpoints; `/track` and `/beacon` misreporting
+`400` malformed chunked framing as `413`; duplicate JSON key smuggling (`AllowDuplicateProperties = false`);
+trailing-garbage smuggling on `TrackRequestReader`; concurrent `QuarantineReplayer` TOCTOU double-replay
+race (fixed via atomic `_activeReplays` claiming returning `409 quarantine_busy`); and NUL/non-whitespace
+control-character injection in identifiers. Verified with `0` build/`PublishAot=true` warnings,
+`4,742/4,742` Unit (incl. style/vocab/arch), `3,263/3,263` ClickHouse, `539/539` API, `185/185` E2E,
+`87.70%` targeted Stryker.NET mutation score across 6 hardened core files (`236` mutants), `0` leaked
+Docker containers, and `NO_ARCHY`. See the
+[A11 verification ledger](packages/a11-adversarial-breaker-suites-and-hardening-verification.md).

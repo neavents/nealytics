@@ -87,9 +87,11 @@ public static class IngestTelemetryEndpoint
 
             return Results.Accepted();
         }
-        catch (BadHttpRequestException)
+        catch (BadHttpRequestException exception)
         {
-            return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            return Results.StatusCode(exception.StatusCode == StatusCodes.Status413PayloadTooLarge
+                ? StatusCodes.Status413PayloadTooLarge
+                : StatusCodes.Status400BadRequest);
         }
         catch (JsonException)
         {

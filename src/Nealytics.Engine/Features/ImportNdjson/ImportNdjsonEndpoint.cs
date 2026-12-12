@@ -59,14 +59,27 @@ public static class ImportNdjsonEndpoint
                 return Results.Json(refOversized, TelemetryAotContext.Default.NdjsonImportResponse, statusCode: refOversized.StatusCode);
             }
             IngestValidation.ApplyBodyLimit(context, limit);
-            ReferenceUpsertParseResult refParsed = await ReferenceTableIngestion.ParseNdjsonAsync(
-                context.Request.Body,
-                referenceTable,
-                policy.PinnedProject,
-                context.Request.Query["tenantId"].ToString(),
-                options.Value.ImportMaxLineBytes,
-                options.Value.MaxReferenceRowBatch,
-                context.RequestAborted);
+            ReferenceUpsertParseResult refParsed;
+            try
+            {
+                using LengthLimitedStream limited = new(context.Request.Body, limit);
+                refParsed = await ReferenceTableIngestion.ParseNdjsonAsync(
+                    limited,
+                    referenceTable,
+                    policy.PinnedProject,
+                    context.Request.Query["tenantId"].ToString(),
+                    options.Value.ImportMaxLineBytes,
+                    options.Value.MaxReferenceRowBatch,
+                    context.RequestAborted);
+            }
+            catch (BadHttpRequestException exception)
+            {
+                NdjsonImportResponse fault = new(
+                    0,
+                    0,
+                    exception.StatusCode == StatusCodes.Status413PayloadTooLarge ? "body_too_large" : "invalid_body");
+                return Results.Json(fault, TelemetryAotContext.Default.NdjsonImportResponse, statusCode: fault.StatusCode);
+            }
             if (!refParsed.Success)
             {
                 return Results.BadRequest(refParsed.ErrorMessage);
@@ -98,8 +111,19 @@ public static class ImportNdjsonEndpoint
             return Results.Json(oversized, TelemetryAotContext.Default.NdjsonImportResponse, statusCode: oversized.StatusCode);
         }
         IngestValidation.ApplyBodyLimit(context, limit);
-        NdjsonImportResponse result = await importer.IngestAsync(
-            reader.Open(context), policy, DateTime.UtcNow, context.RequestAborted, quarantineOnError);
+        NdjsonImportResponse result;
+        try
+        {
+            result = await importer.IngestAsync(
+                reader.Open(context), policy, DateTime.UtcNow, context.RequestAborted, quarantineOnError);
+        }
+        catch (BadHttpRequestException exception)
+        {
+            result = new(
+                0,
+                0,
+                exception.StatusCode == StatusCodes.Status413PayloadTooLarge ? "body_too_large" : "invalid_body");
+        }
         return Results.Json(result, TelemetryAotContext.Default.NdjsonImportResponse, statusCode: result.StatusCode);
     }
 
