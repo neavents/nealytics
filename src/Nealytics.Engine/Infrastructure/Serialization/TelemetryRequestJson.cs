@@ -12,6 +12,7 @@ internal static class TelemetryRequestJson
     {
         JsonSerializerOptions options = new JsonSerializerOptions(TelemetryAotContext.Default.Options)
         {
+            AllowDuplicateProperties = false,
             TypeInfoResolver = TelemetryAotContext.Default.WithAddedModifier(RemoveStorageIdentity)
         };
         options.MakeReadOnly();

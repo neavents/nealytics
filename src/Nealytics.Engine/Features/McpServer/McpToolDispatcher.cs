@@ -120,7 +120,7 @@ public static class McpToolDispatcher
         JsonDocument? doc = null;
         try
         {
-            doc = JsonDocument.Parse(bodyBytes);
+            doc = JsonDocument.Parse(bodyBytes, new JsonDocumentOptions { AllowDuplicateProperties = false });
         }
         catch (JsonException)
         {

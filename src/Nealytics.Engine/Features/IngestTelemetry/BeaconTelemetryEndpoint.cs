@@ -81,9 +81,11 @@ public static partial class BeaconTelemetryEndpoint
 
             context.Response.StatusCode = StatusCodes.Status204NoContent;
         }
-        catch (BadHttpRequestException)
+        catch (BadHttpRequestException exception)
         {
-            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            context.Response.StatusCode = exception.StatusCode == StatusCodes.Status413PayloadTooLarge
+                ? StatusCodes.Status413PayloadTooLarge
+                : StatusCodes.Status400BadRequest;
         }
         catch (JsonException)
         {

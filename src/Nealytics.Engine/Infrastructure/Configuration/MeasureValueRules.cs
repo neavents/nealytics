@@ -9,6 +9,7 @@ internal static class MeasureValueRules
     internal static bool TryParse<T>(Measure measure, string raw, out T parsed)
         where T : struct, INumber<T> =>
         T.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out parsed)
+        && T.IsFinite(parsed)
         && (measure.Minimum is not double minimum || double.CreateSaturating(parsed) >= minimum)
         && (measure.Maximum is not double maximum || double.CreateSaturating(parsed) <= maximum);
 
