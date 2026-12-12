@@ -296,7 +296,9 @@ public static class ReferenceTableIngestion
 
             try
             {
-                using JsonDocument document = JsonDocument.Parse(line);
+                using JsonDocument document = JsonDocument.Parse(
+                    line,
+                    new JsonDocumentOptions { AllowDuplicateProperties = false });
                 if (document.RootElement.ValueKind != JsonValueKind.Object)
                 {
                     return Fail(400, $"line {rowCount - 1}: expected a JSON object.");

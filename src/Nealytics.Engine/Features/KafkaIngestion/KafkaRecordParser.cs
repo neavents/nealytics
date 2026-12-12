@@ -46,7 +46,9 @@ internal sealed class KafkaRecordParser
     {
         try
         {
-            using JsonDocument document = JsonDocument.Parse(value);
+            using JsonDocument document = JsonDocument.Parse(
+                value,
+                new JsonDocumentOptions { AllowDuplicateProperties = false });
             JsonElement root = document.RootElement;
             if (_settings.SourceMapping is not null)
             {

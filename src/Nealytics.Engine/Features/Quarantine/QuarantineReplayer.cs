@@ -38,72 +38,88 @@ internal sealed class QuarantineReplayer(
     public async Task<ReplayResult> ReplayAsync(
         Guid quarantineId, IngestionKeyPolicy policy, CancellationToken cancellationToken)
     {
-        QuarantineEntry? entry = store.Find(quarantineId, policy.PinnedProject!);
-        if (entry is null)
+        QuarantineClaimOutcome claim = store.TryBeginReplay(quarantineId, policy.PinnedProject!, out QuarantineEntry? entry);
+        if (claim == QuarantineClaimOutcome.NotFound)
         {
             return ReplayResult.Fail(404, "quarantine_not_found");
         }
-        ProjectContext? context = catalog.Resolve(policy.PinnedProject!);
-        if (context is null)
+        if (claim == QuarantineClaimOutcome.Busy)
         {
-            return ReplayResult.Fail(404, "project_not_found");
+            return ReplayResult.Fail(409, "quarantine_busy");
         }
-        byte[] rawBytes = Convert.FromBase64String(entry.PayloadBase64);
-        GlobalTelemetryPayload? payload;
-        string? parseError;
-        if (entry.SourceKind == "csv")
+        bool completed = false;
+        try
         {
-            CsvProjectMapping? csvMapping = csvMappings?.Find(policy.PinnedProject!);
-            if (csvMapping is null)
+            ProjectContext? context = catalog.Resolve(policy.PinnedProject!);
+            if (context is null)
             {
-                return ReplayResult.Fail(404, "csv_mapping_not_found");
+                return ReplayResult.Fail(404, "project_not_found");
             }
-            (payload, parseError) = await ParseCsvRecordAsync(
-                rawBytes, entry.CsvHeader!, csvMapping, cancellationToken);
-        }
-        else if (entry.SourceKind == "parquet")
-        {
-            ParquetProjectMapping? pqMapping = parquetMappings?.Find(policy.PinnedProject!);
-            if (pqMapping is null)
+            byte[] rawBytes = Convert.FromBase64String(entry!.PayloadBase64);
+            GlobalTelemetryPayload? payload;
+            string? parseError;
+            if (entry.SourceKind == "csv")
             {
-                return ReplayResult.Fail(404, "parquet_mapping_not_found");
+                CsvProjectMapping? csvMapping = csvMappings?.Find(policy.PinnedProject!);
+                if (csvMapping is null)
+                {
+                    return ReplayResult.Fail(404, "csv_mapping_not_found");
+                }
+                (payload, parseError) = await ParseCsvRecordAsync(
+                    rawBytes, entry.CsvHeader!, csvMapping, cancellationToken);
             }
-            (payload, parseError) = ParseJsonRecord(rawBytes, pqMapping);
-        }
-        else if (entry.SourceKind == "postgres_cdc")
-        {
-            SourceRecordMapping? pgMapping = postgresCdcRegistry?.FindEventMappingForQuarantine(
-                policy.PinnedProject!, entry.SourceName);
-            if (pgMapping is null)
+            else if (entry.SourceKind == "parquet")
             {
-                return ReplayResult.Fail(404, "postgres_cdc_mapping_not_found");
+                ParquetProjectMapping? pqMapping = parquetMappings?.Find(policy.PinnedProject!);
+                if (pqMapping is null)
+                {
+                    return ReplayResult.Fail(404, "parquet_mapping_not_found");
+                }
+                (payload, parseError) = ParseJsonRecord(rawBytes, pqMapping);
             }
-            (payload, parseError) = ParseJsonRecord(rawBytes, pgMapping);
+            else if (entry.SourceKind == "postgres_cdc")
+            {
+                SourceRecordMapping? pgMapping = postgresCdcRegistry?.FindEventMappingForQuarantine(
+                    policy.PinnedProject!, entry.SourceName);
+                if (pgMapping is null)
+                {
+                    return ReplayResult.Fail(404, "postgres_cdc_mapping_not_found");
+                }
+                (payload, parseError) = ParseJsonRecord(rawBytes, pgMapping);
+            }
+            else
+            {
+                SourceRecordMapping? mapping = entry.SourceKind == "kafka"
+                    ? kafkaSettings?.SourceMapping
+                    : ndjsonMappings?.Find(policy.PinnedProject!);
+                (payload, parseError) = ParseJsonRecord(rawBytes, mapping);
+            }
+            if (payload is null)
+            {
+                return ReplayResult.Fail(422, parseError!);
+            }
+            IngestGate gate = new(options, context.Measures);
+            IngestRejection rejection = gate.Check(policy, payload, DateTime.UtcNow, out _);
+            if (rejection != IngestRejection.None)
+            {
+                return ReplayResult.Fail(422, IngestValidation.Tag(rejection));
+            }
+            DimensionSanitizer dimensions = new(context.Dimensions, logging.CreateLogger<DimensionSanitizer>());
+            MeasureSanitizer measures = new(context.Measures, logging.CreateLogger<MeasureSanitizer>());
+            dimensions.Sanitize(payload);
+            measures.Sanitize(payload);
+            await dispatcher.AppendAsync(payload, lifetime.ApplicationStopping);
+            store.CompleteReplay(quarantineId, policy.PinnedProject!);
+            completed = true;
+            return ReplayResult.Ok(quarantineId, payload.EventId);
         }
-        else
+        finally
         {
-            SourceRecordMapping? mapping = entry.SourceKind == "kafka"
-                ? kafkaSettings?.SourceMapping
-                : ndjsonMappings?.Find(policy.PinnedProject!);
-            (payload, parseError) = ParseJsonRecord(rawBytes, mapping);
+            if (!completed)
+            {
+                store.ReleaseReplay(quarantineId);
+            }
         }
-        if (payload is null)
-        {
-            return ReplayResult.Fail(422, parseError!);
-        }
-        IngestGate gate = new(options, context.Measures);
-        IngestRejection rejection = gate.Check(policy, payload, DateTime.UtcNow, out _);
-        if (rejection != IngestRejection.None)
-        {
-            return ReplayResult.Fail(422, IngestValidation.Tag(rejection));
-        }
-        DimensionSanitizer dimensions = new(context.Dimensions, logging.CreateLogger<DimensionSanitizer>());
-        MeasureSanitizer measures = new(context.Measures, logging.CreateLogger<MeasureSanitizer>());
-        dimensions.Sanitize(payload);
-        measures.Sanitize(payload);
-        await dispatcher.AppendAsync(payload, lifetime.ApplicationStopping);
-        store.Delete(quarantineId, policy.PinnedProject!);
-        return ReplayResult.Ok(quarantineId, payload.EventId);
     }
 
     private async Task<(GlobalTelemetryPayload? Payload, string? Error)> ParseCsvRecordAsync(
@@ -144,7 +160,9 @@ internal sealed class QuarantineReplayer(
     {
         try
         {
-            using JsonDocument document = JsonDocument.Parse(rawBytes);
+            using JsonDocument document = JsonDocument.Parse(
+                rawBytes,
+                new JsonDocumentOptions { AllowDuplicateProperties = false });
             JsonElement root = document.RootElement;
             if (mapping is not null)
             {
@@ -189,7 +207,9 @@ internal sealed class QuarantineReplayer(
     {
         try
         {
-            using JsonDocument document = JsonDocument.Parse(rawBytes);
+            using JsonDocument document = JsonDocument.Parse(
+                rawBytes,
+                new JsonDocumentOptions { AllowDuplicateProperties = false });
             JsonElement root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {

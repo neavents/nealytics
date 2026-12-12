@@ -309,6 +309,8 @@ builder.Services.AddAuthorization();
 if (engineOpts.EnableRequestDecompression)
 {
     builder.Services.AddRequestDecompression();
+    builder.Services.PostConfigure<Microsoft.AspNetCore.RequestDecompression.RequestDecompressionOptions>(
+        Nealytics.Engine.Infrastructure.Networking.GuardedRequestDecompression.WrapProviders);
 }
 
 builder.Services.AddRateLimiter();
