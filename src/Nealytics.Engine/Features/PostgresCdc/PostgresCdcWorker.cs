@@ -310,7 +310,9 @@ internal sealed class PostgresCdcWorker
         DateTime now = DateTime.UtcNow;
         try
         {
-            using JsonDocument doc = JsonDocument.Parse(jsonBytes);
+            using JsonDocument doc = JsonDocument.Parse(
+                jsonBytes,
+                new JsonDocumentOptions { AllowDuplicateProperties = false });
             GlobalTelemetryPayload payload = binding.EventMapping!.Read(doc.RootElement, _options.WalMaxRecordBytes);
             IngestGate gate = new(_options, _source.Project.Measures);
             IngestRejection rejection = gate.Check(_source.Policy, payload, now, out _);

@@ -48,7 +48,8 @@ public sealed record QuarantineEntry(
             || string.IsNullOrWhiteSpace(SourceName) || SourceName.Length > 512
             || Position < 0
             || string.IsNullOrWhiteSpace(Error) || Error.Length > 256
-            || string.IsNullOrEmpty(PayloadBase64))
+            || PayloadBase64 is null
+            || (PayloadBase64.Length == 0 && SourceKind != "kafka"))
         {
             throw new InvalidDataException("Quarantine record metadata is invalid.");
         }
