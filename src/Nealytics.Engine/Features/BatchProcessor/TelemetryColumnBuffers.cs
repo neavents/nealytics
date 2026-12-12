@@ -13,6 +13,7 @@ internal sealed class TelemetryColumnBuffers : IDisposable
     private readonly TelemetryColumnLayout _layout;
     private readonly DimensionColumnBuffer[] _dimensionBuffers;
     private readonly MeasureColumnBuffer[] _measureBuffers;
+    private bool _disposed;
 
     internal readonly Guid[] EventIds;
     internal readonly string[] ProjectIds;
@@ -166,6 +167,12 @@ internal sealed class TelemetryColumnBuffers : IDisposable
 
     public void Dispose()
     {
+        if (_disposed)
+        {
+            return;
+        }
+        _disposed = true;
+
         ArrayPool<Guid>.Shared.Return(EventIds);
         ArrayPool<string>.Shared.Return(ProjectIds, true);
         ArrayPool<string>.Shared.Return(TenantIds, true);

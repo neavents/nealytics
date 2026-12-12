@@ -222,7 +222,7 @@ internal sealed class ClickHouseWireWriter : IDisposable
     public void Dispose()
     {
         byte[]? buf = _buffer;
-        if (buf is not null)
+        if (buf is not null && buf.Length > 0)
         {
             _buffer = Array.Empty<byte>();
             ArrayPool<byte>.Shared.Return(buf);
