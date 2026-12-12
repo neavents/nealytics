@@ -67,20 +67,20 @@ Captured in [b7-clickhouse-wire-client-verification.md](packages/b7-clickhouse-w
 
 ---
 
-## 4. Codebase Scale, Test Rigor & Coverage Evolution (`v2` -> `v3 Wave 7 + B10 + A10 + A11`)
+## 4. Codebase Scale, Test Rigor & Coverage Evolution (`v2` -> `v3 Wave 7 + B10 + A10 + A11 + A12`)
 
-| Metric | `v2` (`main` @ `334bf98`) | `v3` (`D13` / `D14`) | **`v3` (`Wave 7 + B10 + A10 + A11`)** |
+| Metric | `v2` (`main` @ `334bf98`) | `v3` (`D13` / `D14`) | **`v3` (`Wave 7 + B10 + A10 + A11 + A12`)** |
 | --- | ---: | ---: | ---: |
 | **Production C# files (`src/**/*.cs`)** | `94` | `~395` | **`403`** |
-| **Test C# files (`tests/**/*.cs`)** | `88` | `~265` | **`291`** |
-| **`[Fact]` / `[Theory]` declarations** | `712` | `~2,090` | **`2,265`** |
-| **`Nealytics.Engine.Tests.Unit` executed** | — | `4,593` -> `4,685` | **`4,742 / 4,742`** (`29 s`, incl. style/vocab/arch + `16` A11 hardening guards; `87.70%` targeted Stryker.NET mutation score on `236` mutants) |
+| **Test C# files (`tests/**/*.cs`)** | `88` | `~265` | **`294`** |
+| **`[Fact]` / `[Theory]` declarations** | `712` | `~2,090` | **`2,282`** |
+| **`Nealytics.Engine.Tests.Unit` executed** | — | `4,593` -> `4,685` | **`4,753 / 4,753`** (`28 s`, incl. style/vocab/arch + `A11`/`A12` hardening & property/fuzz guards; `87.70%` A11 & `90.06%` A12 targeted Stryker.NET scores) |
 | **`Nealytics.ClickHouse.Tests` executed** | — | `29` (`B7`) -> `48` (`B8`) -> `325` (`B9`) | **`3,263 / 3,263`** (`3 s`; exhaustive `0..N-1` byte-cut & CityHash128 re-signed fuzzers, `1,221`-case Cartesian matrix, `72`-case FIN/RST socket chaos, `50`-turn persistent session) |
 | **`Nealytics.ClickHouse` Cobertura Line / Branch** | — | `59.87%` L / `49.41%` B (`B8`) | **`95.43%` L (`3,985/4,176`) / `90.47%` B (`2,773/3,065`)** (`14` files at `100.0%`) |
-| **`Nealytics.Engine.Tests.Api` (Real Kestrel HTTP + Breakers)** | `0` | `0` | **`539 / 539`** (`6 s`; `460` full-contract + `79` adversarial breaker tests: gzip/deflate bombs, corrupt streams, raw TCP chunked abuse, duplicate keys, trailing garbage, ClickHouse `NaN` poisoning, control chars, 24-way quarantine & 16-way export race storms) |
-| **`Nealytics.Engine.Tests.EndToEnd` (Combinatorial + NativeAOT Chaos)** | `0` | `0` | **`185 / 185`** (`2 m 4 s`; `120` × 12-profile matrix + `50` unified Kafka/PG17/S3/GCS/6-sink E2E + `10` standalone ELF CLI/`SIGKILL` `io_uring`/reload/`23.8`–`26.11` + `5` NativeAOT chaos E2E: mid-commit TCP `RST` + `SIGKILL`, torn `io_uring` WAL tail, hostile S3/HTTP/Webhook reconciliation, live reload storm) |
+| **`Nealytics.Engine.Tests.Api` (Real Kestrel HTTP + Breakers + Oracle)** | `0` | `0` | **`556 / 556`** (`7 s`; `460` contract + `79` adversarial breakers + `17` multi-tenant/cross-project/cache isolation & differential raw-vs-rollup oracle tests) |
+| **`Nealytics.Engine.Tests.EndToEnd` (Combinatorial + NativeAOT Chaos)** | `0` | `0` | **`189 / 189`** (`3 m 57 s`; `120` × 12-profile matrix + `50` unified multi-source + `10` standalone ELF CLI/`SIGKILL`/reload/`23.8`–`26.11` + `9` NativeAOT chaos E2E: mid-commit TCP `RST` + `SIGKILL`, torn `io_uring` WAL, hostile S3/HTTP/Webhook, reload storm, Kafka `4.1.1` poison/tombstone/restart, PG17 CDC schema-drift/LSN-resume, WAL cap `503`/drain, Docker `seccomp` `deny-io-uring`) |
 | **`Nealytics.Engine.Tests.Integration` (discovered)** | — | — | **`407`** (including `20/20` live differential oracle & sparse tests + `57/57` multi-version checks) |
 | **`Nealytics.Engine.Tests.Native` (`io_uring`)** | — | `24 / 24` | **`24 / 24`** (static `liburing.a`) |
 | **`Nealytics.Engine.Bench.Tests` (discovered)** | — | — | **`61`** |
-| **Total `.NET` Test Cases** | `712` attributes | `~5,000+` | **`9,214`** executed/indexed across `7` `.NET` test projects (`+100` in `A11`) |
+| **Total `.NET` Test Cases** | `712` attributes | `~5,000+` | **`9,246`** executed/indexed across `7` `.NET` test projects (`+132` across `A11` + `A12`; `16` real production bugs exposed & fixed) |
 | **Compiler / AOT / Style Gates** | Standard build | Trim + AOT analyzers | **`0` warnings/errors across `9` projects (`TreatWarningsAsErrors=true`) + `PublishAot=true`, zero comments & zero `var` in `src/**`** |
