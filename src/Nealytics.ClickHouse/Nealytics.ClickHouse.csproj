@@ -1,6 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <Version>3.0.0</Version>
+    <PackageId>Nealytics.ClickHouse</PackageId>
+    <Authors>Nealytics Contributors</Authors>
+    <Description>Zero-reflection NativeAOT ClickHouse native wire-protocol client for .NET 10 with LZ4, ZSTD, sparse column decoding, and multi-version ClickHouse support.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>

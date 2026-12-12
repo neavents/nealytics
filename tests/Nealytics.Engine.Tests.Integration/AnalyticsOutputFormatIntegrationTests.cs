@@ -104,20 +104,17 @@ public sealed class AnalyticsOutputFormatIntegrationTests : IAsyncLifetime
         Assert.Equal(2, decoded.Length);
 
         // Verify real ClickHouse 25.3 C++ Parquet reader accepts our Parquet output verbatim via HTTP interface!
-        string tempTable = "nealytics_core.e11_pq_" + Guid.NewGuid().ToString("N")[..8];
+        string tableId = Guid.NewGuid().ToString("N")[..8];
+        string tempTable = $"nealytics_core.rollup_e11_pq_{tableId}";
         await ClickHouseTestSupport.ExecuteAsync(
             $"CREATE TABLE {tempTable} (`key` String, `value` Float64, `share` Float64) ENGINE = Memory");
         try
         {
-            Nealytics.ClickHouse.ClickHouseConnectionStringBuilder csb = new(ClickHouseTestSupport.ConnectionString);
-            using HttpClient chHttp = new();
-            string insertUrl = $"http://{csb.Host}:{(csb.Port == 9000 ? 8123 : 8123)}/?query="
-                + Uri.EscapeDataString($"INSERT INTO {tempTable} FORMAT Parquet");
-            // Discover actual mapped HTTP port if dynamic ClickHouse container is used via TCP port ping or TCP Memory insert test:
-            // Note: dynamic ports differ from 8123, so also test via ClickHouse native / local reader OR check HTTP port env if available.
             string? chHttpPort = Environment.GetEnvironmentVariable("NEALYTICS_TEST_CLICKHOUSE_HTTP_PORT");
             if (!string.IsNullOrEmpty(chHttpPort))
             {
+                Nealytics.ClickHouse.ClickHouseConnectionStringBuilder csb = new(ClickHouseTestSupport.ConnectionString);
+                using HttpClient chHttp = new();
                 string dynUrl = $"http://{csb.Host}:{chHttpPort}/?query="
                     + Uri.EscapeDataString($"INSERT INTO {tempTable} FORMAT Parquet");
                 using ByteArrayContent body = new(pqBytes);
@@ -140,7 +137,7 @@ public sealed class AnalyticsOutputFormatIntegrationTests : IAsyncLifetime
         }
         finally
         {
-            await ClickHouseTestSupport.ExecuteAsync($"DROP TABLE IF EXISTS {tempTable}");
+            await ClickHouseTestSupport.ExecuteAsync($"DROP TABLE IF EXISTS nealytics_core.rollup_e11_pq_{tableId}");
         }
     }
 
