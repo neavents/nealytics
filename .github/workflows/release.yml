@@ -59,13 +59,26 @@ jobs:
           docker cp clickhouse-init.sql ${{ job.services.clickhouse.id }}:/tmp/clickhouse-init.sql
           docker exec ${{ job.services.clickhouse.id }} clickhouse-client --queries-file /tmp/clickhouse-init.sql
 
-      - name: Install NativeAOT linker prerequisites
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends clang zlib1g-dev
+      - name: Install NativeAOT and native WAL build prerequisites
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends build-essential clang zlib1g-dev
+
+      - name: Build static native io_uring WAL library
+        run: |
+          mkdir -p /tmp/liburing-build /tmp/nealytics-native
+          curl --fail --location --silent --show-error \
+            https://codeload.github.com/axboe/liburing/tar.gz/d41bf9220ec39277ff235379e9089d9e0fd6c2a5 \
+            -o /tmp/liburing-build/liburing.tar.gz
+          echo 'e4db39641298c90f42c29e264bd1057d0342380e712d56dfd9049da953637f48  /tmp/liburing-build/liburing.tar.gz' | sha256sum --check
+          mkdir -p /tmp/liburing-build/src
+          tar -xzf /tmp/liburing-build/liburing.tar.gz --strip-components=1 -C /tmp/liburing-build/src
+          (cd /tmp/liburing-build/src && ./configure --cc=gcc --cxx=g++ && make -C src -j2 CFLAGS='-O3 -fPIC')
+          bash native/build.sh /tmp/nealytics-native /tmp/liburing-build/src
 
       - name: Publish and verify the binary stores rows
         env:
           SMOKE_OUT: publish
           SMOKE_RID: ${{ matrix.rid }}
+          NEALYTICS_NATIVE_LIBRARY: /tmp/nealytics-native/libnealytics_wal.so
         run: ./scripts/smoke-test.sh
 
       - name: Package
@@ -93,11 +106,16 @@ jobs:
           path: artifacts/
           merge-multiple: true
 
+      - name: Generate SHA256SUMS
+        run: (cd artifacts && sha256sum *.tar.gz > SHA256SUMS.txt)
+
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: artifacts/*.tar.gz
+          files: |
+            artifacts/*.tar.gz
+            artifacts/SHA256SUMS.txt
 
   image:
     needs: build

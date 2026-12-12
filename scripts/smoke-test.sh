@@ -14,10 +14,11 @@ TENANT="t1"
 ch() { curl -sS --data-binary "$1" "$CH_HTTP/" ; }
 
 echo "Publishing the release binary (${SMOKE_RID:-linux-x64})..."
-# Not silenced on failure. Anything that interrupts the publish leaves `dotnet publish` returning
-# without a binary, and the script then ran the missing file and reported "engine exited during
-# startup", which sends you looking at the engine instead of at the build that never finished.
-if ! dotnet publish src/Nealytics.Engine/Nealytics.Engine.csproj -c Release -r "${SMOKE_RID:-linux-x64}" -o "$OUT" >"$OUT.publish.log" 2>&1; then
+PUBLISH_ARGS=(-c Release -r "${SMOKE_RID:-linux-x64}" -o "$OUT")
+if [ -n "${NEALYTICS_NATIVE_LIBRARY:-}" ]; then
+  PUBLISH_ARGS+=("-p:NealyticsNativeLibrary=${NEALYTICS_NATIVE_LIBRARY}")
+fi
+if ! dotnet publish src/Nealytics.Engine/Nealytics.Engine.csproj "${PUBLISH_ARGS[@]}" >"$OUT.publish.log" 2>&1; then
   echo "FAIL: dotnet publish did not succeed. Last 30 lines:"
   tail -30 "$OUT.publish.log"
   exit 1

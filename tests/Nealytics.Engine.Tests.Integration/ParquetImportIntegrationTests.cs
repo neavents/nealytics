@@ -34,8 +34,11 @@ public sealed class ParquetImportIntegrationTests : IAsyncLifetime
         // Generate REAL multi-row-group Parquet bytes from ClickHouse 25.3 itself when HTTP port is exported,
         // proving end-to-end ClickHouse C++ Arrow Parquet -> Nealytics ParquetFileReader -> ClickHouse ingestion!
         string? chHttpPort = Environment.GetEnvironmentVariable("NEALYTICS_TEST_CLICKHOUSE_HTTP_PORT");
-        string nowSql = DateTime.UtcNow.AddMinutes(-2).ToString("yyyy-MM-dd HH:mm:ss.000");
-        string nowSql2 = DateTime.UtcNow.AddMinutes(-1).ToString("yyyy-MM-dd HH:mm:ss.000");
+        DateTime t1Utc = DateTime.UtcNow.AddMinutes(-2);
+        DateTime t2Utc = DateTime.UtcNow.AddMinutes(-1);
+        string nowSql = t1Utc.ToString("yyyy-MM-dd HH:mm:ss.000", System.Globalization.CultureInfo.InvariantCulture);
+        string t1Iso = t1Utc.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        string t2Iso = t2Utc.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
         if (!string.IsNullOrEmpty(chHttpPort))
         {
             Nealytics.ClickHouse.ClickHouseConnectionStringBuilder csb = new(ClickHouseTestSupport.ConnectionString);
@@ -79,8 +82,8 @@ public sealed class ParquetImportIntegrationTests : IAsyncLifetime
                 await w.CompleteAsync(CancellationToken.None);
                 return ms.ToArray();
             }
-            _directParquet = await BuildFallbackAsync(nowSql, nowSql2);
-            _hostedParquet = await BuildFallbackAsync(nowSql, nowSql2);
+            _directParquet = await BuildFallbackAsync(t1Iso, t2Iso);
+            _hostedParquet = await BuildFallbackAsync(t1Iso, t2Iso);
         }
 
         // Start a real localhost Kestrel HTTP Range-serving file server for checkpointed HttpImport Parquet!
