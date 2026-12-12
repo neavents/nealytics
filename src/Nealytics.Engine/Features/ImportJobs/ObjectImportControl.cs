@@ -8,6 +8,7 @@ using System.Text.Json.Serialization.Metadata;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Nealytics.Engine.Features.IngestTelemetry;
+using Nealytics.Engine.Infrastructure.Networking;
 using Nealytics.Engine.Infrastructure.Security;
 
 internal sealed class ObjectControlException(int statusCode, string error) : Exception(error)
@@ -47,6 +48,10 @@ internal static class ObjectImportControl
         try
         {
             return await JsonSerializer.DeserializeAsync(body, type, context.RequestAborted);
+        }
+        catch (MalformedCompressedBodyException)
+        {
+            throw new ObjectControlException(400, "invalid_control_body");
         }
         catch (IOException exception) when (exception is not BadHttpRequestException)
         {

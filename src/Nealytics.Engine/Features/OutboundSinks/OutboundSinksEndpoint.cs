@@ -163,6 +163,11 @@ public static class OutboundSinksEndpoint
             return Error(415, "unsupported_content_type");
         }
         int limit = Math.Min(options.Value.MaxRequestBodyBytes, 4_096);
+        if (IngestValidation.ExceedsBodyLimit(context.Request.ContentLength, limit))
+        {
+            return Error(413, "control_body_too_large");
+        }
+        IngestValidation.ApplyBodyLimit(context, limit);
         OutboundExportReconcileRequest? body;
         try
         {
@@ -175,6 +180,10 @@ public static class OutboundSinksEndpoint
         catch (JsonException)
         {
             return Error(400, "invalid_export_reconcile_request");
+        }
+        catch (BadHttpRequestException exception) when (exception.StatusCode == 413)
+        {
+            return Error(413, "control_body_too_large");
         }
         catch (IOException)
         {

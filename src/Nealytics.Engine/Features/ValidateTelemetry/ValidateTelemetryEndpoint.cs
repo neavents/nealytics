@@ -6,6 +6,7 @@ using System.Threading;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Options;
 using Nealytics.Engine.Features.BatchProcessor;
 using Nealytics.Engine.Features.IngestTelemetry;
 using Nealytics.Engine.Infrastructure.Configuration;
@@ -24,6 +25,7 @@ public static class ValidateTelemetryEndpoint
             DimensionRegistry dimensions,
             MeasureRegistry measures,
             IngestGate gate,
+            IOptions<TelemetryEngineOptions> options,
             CancellationToken cancellationToken) =>
         {
             string clientProjectKey = IngestValidation.ResolveProjectKey(context.Request);
@@ -33,14 +35,28 @@ public static class ValidateTelemetryEndpoint
                 return Results.Unauthorized();
             }
 
+            int limit = options.Value.MaxRequestBodyBytes;
+            if (IngestValidation.ExceedsBodyLimit(context.Request.ContentLength, limit))
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+            IngestValidation.ApplyBodyLimit(context, limit);
+
             GlobalTelemetryPayload? payload;
 
             try
             {
+                using LengthLimitedStream limited = new(context.Request.Body, limit);
                 payload = await JsonSerializer.DeserializeAsync(
-                    context.Request.Body,
+                    limited,
                     TelemetryRequestJson.Payload,
                     cancellationToken);
+            }
+            catch (BadHttpRequestException exception)
+            {
+                return Results.StatusCode(exception.StatusCode == StatusCodes.Status413PayloadTooLarge
+                    ? StatusCodes.Status413PayloadTooLarge
+                    : StatusCodes.Status400BadRequest);
             }
             catch (JsonException exception)
             {
@@ -136,6 +152,8 @@ public static class ValidateTelemetryEndpoint
             + "than normal on a public key.",
         IngestRejection.AliasWithoutIdentity =>
             "an alias event links its sessionId to a userId or an objectId, and this one carries neither.",
+        IngestRejection.InvalidControlCharacter =>
+            "projectId, tenantId, sessionId, eventType, objectId and userId must not contain control characters.",
         _ => "accepted.",
     };
 }
