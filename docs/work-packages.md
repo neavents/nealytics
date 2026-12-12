@@ -767,3 +767,22 @@ container smoke check (`254MB` image, `49MB` NativeAOT binary, `HEALTHCHECK` exi
 commit, and adversarial `400` rejections), `0` leaked Docker containers, and `NO_ARCHY`
 (`linux-arm64` host unrun; `Tests.EndToEnd` `189/189` inherited from `A12` with unchanged C# engine
 source). See the [D16 verification ledger](packages/d16-v3-release-readiness-verification.md).
+
+### A13: pre-release full-surface audit, `ArrayPool` double-return fix & closure
+
+[Package A13](packages/a13-arraypool-and-surface-closure.md) is locally qualified on Linux `x86_64`
+(`feat/correctness-and-safety-a13-arraypool-and-surface-closure`): caught and fixed a live
+concurrent `ArrayPool<byte>.Shared` double-return data-corruption bug in
+`ClickHouseCompressedFrame.ReadFrameAsync` (`uncompressedSize == 0` returning `outputBuffer`
+without clearing ownership before `finally`), hardened `ClickHouseWireReader`/`ClickHouseWireWriter`
+and `TelemetryColumnBuffers` against double-`Dispose`, guarded `JwksKeyCache.RequestRefresh`
+against post-`Dispose` `ObjectDisposedException`, added concurrent `ArrayPool` aliasing and unit
+surface-closure tests, and closed live Integration coverage for the final 2 of 54 HTTP endpoints
+(`/api/v1/analytics/reports/{name}/explain` and `/api/v1/telemetry/sources/kafka/{name}/health`).
+Verified with native C WAL `native/test.sh` (ASAN + UBSAN, `100.00%` lines/branches/calls on
+`nea_wal.c`), `0` build warnings across `9` projects, `5 × 3,265 = 16,325` consecutive
+`ClickHouse.Tests` passes, `4,756/4,756` Unit, `556/556` API (`54/54` endpoints), `189/189` E2E,
+`408/408` live isolated Integration (`407/408` full run + `25/25` `AnalyticsPlanningIntegrationTests`
+re-run), `61/61` Bench.Tests, Stryker.NET (`67.68%` on modified ClickHouse files; `46.62%` unit-only
+on Engine files), clean `merge-tree` against `origin/main`, `0` leaked containers, and `NO_ARCHY`.
+See the [A13 verification ledger](packages/a13-arraypool-and-surface-closure-verification.md).

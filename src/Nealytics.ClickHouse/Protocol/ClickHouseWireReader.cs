@@ -270,7 +270,7 @@ internal sealed class ClickHouseWireReader : IDisposable
     {
         ExitCompressedBlock();
         byte[]? buf = _rawBuffer;
-        if (buf is not null)
+        if (buf is not null && buf.Length > 0)
         {
             _rawBuffer = Array.Empty<byte>();
             ArrayPool<byte>.Shared.Return(buf);
