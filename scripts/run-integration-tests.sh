@@ -51,6 +51,7 @@ for i in $(seq 1 60); do
 done
 
 export TelemetryEngine__ClickHouseConnectionString="Host=127.0.0.1;Port=${CH_PORT};Database=nealytics_core;User=default;Password=;"
+export NEALYTICS_TEST_CLICKHOUSE_HTTP_PORT="${CH_HTTP_PORT}"
 export TelemetryEngine__JwtSymmetricKey="local-integration-test-key-at-least-32-bytes!!"
 export TelemetryEngine__AllowedProjectKeys="test-key-1,test-key-2"
 
