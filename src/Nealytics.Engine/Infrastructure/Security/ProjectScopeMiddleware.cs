@@ -40,7 +40,11 @@ public static class ProjectScopeMiddleware
             }
             else if (context.User.Identity?.IsAuthenticated == true)
             {
-                project = context.User.FindFirst("project_id")?.Value;
+                if (!ReadClaims.TryGetSingleClaim(context.User, ReadClaims.ProjectClaim, out project))
+                {
+                    await Results.Forbid().ExecuteAsync(context);
+                    return;
+                }
             }
             if (project is null)
             {

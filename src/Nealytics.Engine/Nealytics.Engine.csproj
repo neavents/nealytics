@@ -52,6 +52,7 @@
 
   <ItemGroup>
     <TrimmerRootAssembly Include="Nealytics.Engine" />
+    <TrimmerRootAssembly Include="Confluent.Kafka" />
   </ItemGroup>
 
   <ItemGroup>
