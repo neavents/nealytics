@@ -10,6 +10,7 @@ using FluentAssertions;
 using Nealytics.ClickHouse;
 using Nealytics.ClickHouse.Compression;
 using Nealytics.ClickHouse.Exceptions;
+using Nealytics.ClickHouse.Protocol;
 
 namespace Nealytics.ClickHouse.Tests;
 
@@ -392,5 +393,85 @@ public sealed class CompressionAndCodecParanoidTests
         ClickHouseException ex = await Assert.ThrowsAsync<ClickHouseException>(() =>
             ClickHouseCompressedFrame.ReadFrameAsync(ms, CancellationToken.None).AsTask());
         ex.ErrorCode.Should().Be(expectedErrorCode);
+    }
+
+    [Fact]
+    public async Task ReadFrameAsync_ZeroLengthFrame_TransfersOwnershipWithoutDoubleReturn()
+    {
+        ClickHouseCompressionMethod[] methods =
+        [
+            ClickHouseCompressionMethod.None,
+            ClickHouseCompressionMethod.Lz4,
+            ClickHouseCompressionMethod.Zstd,
+        ];
+
+        List<byte[]> encodedFrames = [];
+        foreach (ClickHouseCompressionMethod method in methods)
+        {
+            byte[] buf = new byte[ClickHouseCompressedFrame.HeaderBytes + 64];
+            int len = ClickHouseCompressedFrame.EncodeFrame(ReadOnlySpan<byte>.Empty, method, 1, buf);
+            encodedFrames.Add(buf.AsSpan(0, len).ToArray());
+        }
+
+        Task[] workers = new Task[8];
+        for (int worker = 0; worker < workers.Length; worker++)
+        {
+            byte[] frameBytes = encodedFrames[worker % encodedFrames.Count];
+            byte marker = (byte)(0x40 + worker);
+            workers[worker] = Task.Run(async () =>
+            {
+                for (int i = 0; i < 64; i++)
+                {
+                    await using MemoryStream ms = new(frameBytes);
+                    (byte[] rentedEmpty, int decodedLen) = await ClickHouseCompressedFrame.ReadFrameAsync(ms, CancellationToken.None);
+                    decodedLen.Should().Be(0);
+
+                    byte[] sibling = ArrayPool<byte>.Shared.Rent(16);
+                    try
+                    {
+                        ReferenceEquals(rentedEmpty, sibling).Should().BeFalse();
+                        sibling.AsSpan(0, 16).Fill(marker);
+                        rentedEmpty[0] = (byte)(marker ^ 0xFF);
+                        for (int b = 0; b < 16; b++)
+                        {
+                            sibling[b].Should().Be(marker);
+                        }
+                    }
+                    finally
+                    {
+                        ArrayPool<byte>.Shared.Return(sibling);
+                        ArrayPool<byte>.Shared.Return(rentedEmpty);
+                    }
+                }
+            });
+        }
+
+        await Task.WhenAll(workers);
+    }
+
+    [Fact]
+    public void WireReaderAndWriter_DoubleDispose_IsSafeAndDoesNotAliasPool()
+    {
+        using MemoryStream ms = new(new byte[16]);
+        ClickHouseWireReader reader = new(ms, 4096);
+        reader.Dispose();
+        reader.Dispose();
+
+        ClickHouseWireWriter writer = new(4096);
+        writer.WriteInt32LE(42);
+        writer.Dispose();
+        writer.Dispose();
+
+        byte[] a = ArrayPool<byte>.Shared.Rent(4096);
+        byte[] b = ArrayPool<byte>.Shared.Rent(4096);
+        try
+        {
+            ReferenceEquals(a, b).Should().BeFalse();
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(a);
+            ArrayPool<byte>.Shared.Return(b);
+        }
     }
 }
