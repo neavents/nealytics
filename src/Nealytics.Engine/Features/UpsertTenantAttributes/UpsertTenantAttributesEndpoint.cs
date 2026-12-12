@@ -39,12 +39,26 @@ public static class UpsertTenantAttributesEndpoint
                 return Results.StatusCode(StatusCodes.Status403Forbidden);
             }
 
+            int limit = options.Value.MaxRequestBodyBytes;
+            if (IngestValidation.ExceedsBodyLimit(context.Request.ContentLength, limit))
+            {
+                return Results.StatusCode(StatusCodes.Status413PayloadTooLarge);
+            }
+            IngestValidation.ApplyBodyLimit(context, limit);
+
             TenantAttributesPayload? payload;
 
             try
             {
+                using LengthLimitedStream limited = new(context.Request.Body, limit);
                 payload = await JsonSerializer.DeserializeAsync(
-                    context.Request.Body, TelemetryAotContext.Default.TenantAttributesPayload, cancellationToken);
+                    limited, TelemetryAotContext.Default.TenantAttributesPayload, cancellationToken);
+            }
+            catch (BadHttpRequestException exception)
+            {
+                return Results.StatusCode(exception.StatusCode == StatusCodes.Status413PayloadTooLarge
+                    ? StatusCodes.Status413PayloadTooLarge
+                    : StatusCodes.Status400BadRequest);
             }
             catch (JsonException exception)
             {

@@ -99,7 +99,9 @@ internal static class NdjsonRecordReader
         byte[]? raw = retainRawBytes ? line.ToArray() : null;
         try
         {
-            using JsonDocument document = JsonDocument.Parse(line);
+            using JsonDocument document = JsonDocument.Parse(
+                line,
+                new JsonDocumentOptions { AllowDuplicateProperties = false });
             JsonElement root = document.RootElement;
             if (mapping is not null)
             {

@@ -19,6 +19,7 @@ public enum IngestRejection
     EventTypeNotPermittedForKey,
     ServerOnlyField,
     AliasWithoutIdentity,
+    InvalidControlCharacter,
 }
 
 public static class IngestValidation
@@ -92,6 +93,16 @@ public static class IngestValidation
             return IngestRejection.FieldTooLong;
         }
 
+        if (HasControlChar(payload.ProjectId)
+            || HasControlChar(payload.TenantId)
+            || HasControlChar(payload.SessionId)
+            || HasControlChar(payload.EventType)
+            || HasControlChar(payload.ObjectId)
+            || HasControlChar(payload.UserId))
+        {
+            return IngestRejection.InvalidControlCharacter;
+        }
+
         if (payload.Timestamp - utcNow > MaxClockSkewAhead)
         {
             return IngestRejection.TimestampTooFarAhead;
@@ -127,6 +138,24 @@ public static class IngestValidation
         IngestRejection.EventTypeNotPermittedForKey => "event_type_not_permitted_for_key",
         IngestRejection.ServerOnlyField => "server_only_field",
         IngestRejection.AliasWithoutIdentity => "alias_without_identity",
+        IngestRejection.InvalidControlCharacter => "invalid_control_character",
         _ => "none",
     };
+
+    private static bool HasControlChar(string? value)
+    {
+        if (string.IsNullOrEmpty(value))
+        {
+            return false;
+        }
+        for (int index = 0; index < value.Length; index++)
+        {
+            char current = value[index];
+            if (current == '\0' || (char.IsControl(current) && current is not ('\n' or '\r' or '\t')))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 }

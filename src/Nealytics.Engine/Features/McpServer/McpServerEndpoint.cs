@@ -56,8 +56,30 @@ public static class McpServerEndpoint
             }
 
             TelemetryEngineOptions engineOptions = options.Value;
-            McpToolDispatcher.ReadBodyOutcome body = await McpToolDispatcher.TryReadBoundedBodyAsync(
-                context.Request, engineOptions.McpMaxRequestBytes, cancellationToken);
+            McpToolDispatcher.ReadBodyOutcome body;
+            try
+            {
+                body = await McpToolDispatcher.TryReadBoundedBodyAsync(
+                    context.Request, engineOptions.McpMaxRequestBytes, cancellationToken);
+            }
+            catch (BadHttpRequestException exception)
+            {
+                bool tooLarge = exception.StatusCode == StatusCodes.Status413PayloadTooLarge;
+                int status = tooLarge
+                    ? StatusCodes.Status413PayloadTooLarge
+                    : StatusCodes.Status400BadRequest;
+                return Results.Json(
+                    new McpProblemResponse
+                    {
+                        Type = tooLarge ? "payload_too_large" : "invalid_request_body",
+                        Title = tooLarge
+                            ? $"MCP request body must not exceed {engineOptions.McpMaxRequestBytes} bytes."
+                            : "MCP request body is malformed or could not be decompressed.",
+                        Status = status,
+                    },
+                    TelemetryAotContext.Default.McpProblemResponse,
+                    statusCode: status);
+            }
             if (body.TooLarge)
             {
                 return Results.Json(

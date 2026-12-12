@@ -130,9 +130,12 @@ public static class QuarantineEndpoint
         }
         try
         {
-            return store.Delete(quarantineId, policy!.PinnedProject!)
-                ? Results.NoContent()
-                : Error(404, "quarantine_not_found");
+            return store.TryDelete(quarantineId, policy!.PinnedProject!) switch
+            {
+                QuarantineDeleteOutcome.Deleted => Results.NoContent(),
+                QuarantineDeleteOutcome.Busy => Error(409, "quarantine_busy"),
+                _ => Error(404, "quarantine_not_found"),
+            };
         }
         catch (IOException)
         {

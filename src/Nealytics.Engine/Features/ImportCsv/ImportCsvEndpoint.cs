@@ -60,14 +60,26 @@ public static class ImportCsvEndpoint
                 return Results.Json(refOversized, TelemetryAotContext.Default.CsvImportResponse, statusCode: refOversized.StatusCode);
             }
             IngestValidation.ApplyBodyLimit(context, limit);
-            ReferenceUpsertParseResult refParsed = await ReferenceTableIngestion.ParseCsvAsync(
-                reader.Open(context),
-                referenceTable,
-                policy.PinnedProject,
-                context.Request.Query["tenantId"].ToString(),
-                options.Value.ImportMaxLineBytes,
-                options.Value.MaxReferenceRowBatch,
-                context.RequestAborted);
+            ReferenceUpsertParseResult refParsed;
+            try
+            {
+                refParsed = await ReferenceTableIngestion.ParseCsvAsync(
+                    reader.Open(context),
+                    referenceTable,
+                    policy.PinnedProject,
+                    context.Request.Query["tenantId"].ToString(),
+                    options.Value.ImportMaxLineBytes,
+                    options.Value.MaxReferenceRowBatch,
+                    context.RequestAborted);
+            }
+            catch (BadHttpRequestException exception)
+            {
+                CsvImportResponse fault = new(
+                    0,
+                    0,
+                    exception.StatusCode == StatusCodes.Status413PayloadTooLarge ? "body_too_large" : "invalid_body");
+                return Results.Json(fault, TelemetryAotContext.Default.CsvImportResponse, statusCode: fault.StatusCode);
+            }
             if (!refParsed.Success)
             {
                 return Results.BadRequest(refParsed.ErrorMessage);
@@ -104,8 +116,19 @@ public static class ImportCsvEndpoint
             return Results.Json(oversized, TelemetryAotContext.Default.CsvImportResponse, statusCode: oversized.StatusCode);
         }
         IngestValidation.ApplyBodyLimit(context, limit);
-        CsvImportResponse result = await importer.IngestAsync(
-            reader.Open(context), mapping, policy, DateTime.UtcNow, context.RequestAborted, quarantineOnError);
+        CsvImportResponse result;
+        try
+        {
+            result = await importer.IngestAsync(
+                reader.Open(context), mapping, policy, DateTime.UtcNow, context.RequestAborted, quarantineOnError);
+        }
+        catch (BadHttpRequestException exception)
+        {
+            result = new(
+                0,
+                0,
+                exception.StatusCode == StatusCodes.Status413PayloadTooLarge ? "body_too_large" : "invalid_body");
+        }
         return Results.Json(result, TelemetryAotContext.Default.CsvImportResponse, statusCode: result.StatusCode);
     }
 
