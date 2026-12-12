@@ -8,11 +8,26 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Hosting;
 
+internal enum QuarantineClaimOutcome
+{
+    Claimed,
+    NotFound,
+    Busy,
+}
+
+internal enum QuarantineDeleteOutcome
+{
+    Deleted,
+    NotFound,
+    Busy,
+}
+
 internal sealed class QuarantineStore : IHostedService, IDisposable
 {
     private readonly QuarantineJournal _journal;
     private readonly QuarantineLimits _limits;
     private readonly Dictionary<Guid, QuarantineEntry> _entries = [];
+    private readonly HashSet<Guid> _activeReplays = [];
     private readonly object _sync = new();
     private bool _faulted;
     private bool _disposed;
@@ -138,14 +153,35 @@ internal sealed class QuarantineStore : IHostedService, IDisposable
         }
     }
 
-    public bool Delete(Guid id, string projectId)
+    public QuarantineClaimOutcome TryBeginReplay(Guid id, string projectId, out QuarantineEntry? entry)
     {
         lock (_sync)
         {
             EnsureReady();
+            if (!_entries.TryGetValue(id, out QuarantineEntry? found) || found.ProjectId != projectId)
+            {
+                entry = null;
+                return QuarantineClaimOutcome.NotFound;
+            }
+            if (!_activeReplays.Add(id))
+            {
+                entry = null;
+                return QuarantineClaimOutcome.Busy;
+            }
+            entry = found;
+            return QuarantineClaimOutcome.Claimed;
+        }
+    }
+
+    public void CompleteReplay(Guid id, string projectId)
+    {
+        lock (_sync)
+        {
+            _activeReplays.Remove(id);
+            EnsureReady();
             if (!_entries.TryGetValue(id, out QuarantineEntry? entry) || entry.ProjectId != projectId)
             {
-                return false;
+                return;
             }
             try
             {
@@ -157,9 +193,46 @@ internal sealed class QuarantineStore : IHostedService, IDisposable
                 throw;
             }
             _entries.Remove(id);
-            return true;
         }
     }
+
+    public void ReleaseReplay(Guid id)
+    {
+        lock (_sync)
+        {
+            _activeReplays.Remove(id);
+        }
+    }
+
+    public QuarantineDeleteOutcome TryDelete(Guid id, string projectId)
+    {
+        lock (_sync)
+        {
+            EnsureReady();
+            if (!_entries.TryGetValue(id, out QuarantineEntry? entry) || entry.ProjectId != projectId)
+            {
+                return QuarantineDeleteOutcome.NotFound;
+            }
+            if (_activeReplays.Contains(id))
+            {
+                return QuarantineDeleteOutcome.Busy;
+            }
+            try
+            {
+                _journal.Delete(id);
+            }
+            catch (IOException)
+            {
+                _faulted = true;
+                throw;
+            }
+            _entries.Remove(id);
+            return QuarantineDeleteOutcome.Deleted;
+        }
+    }
+
+    public bool Delete(Guid id, string projectId) =>
+        TryDelete(id, projectId) == QuarantineDeleteOutcome.Deleted;
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 

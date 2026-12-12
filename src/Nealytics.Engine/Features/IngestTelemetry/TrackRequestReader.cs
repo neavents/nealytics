@@ -20,7 +20,12 @@ internal static class TrackRequestReader
                 if (result.IsCompleted)
                 {
                     Utf8JsonReader json = new Utf8JsonReader(buffer);
-                    return JsonSerializer.Deserialize(ref json, TelemetryRequestJson.Payload);
+                    GlobalTelemetryPayload? payload = JsonSerializer.Deserialize(ref json, TelemetryRequestJson.Payload);
+                    if (json.Read())
+                    {
+                        throw new JsonException("Unexpected trailing data after JSON payload.");
+                    }
+                    return payload;
                 }
                 reader.AdvanceTo(buffer.Start, buffer.End);
             }

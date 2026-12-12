@@ -4,6 +4,7 @@ using System;
 using System.Collections.Frozen;
 using System.IO;
 using System.Net.Sockets;
+using Microsoft.AspNetCore.Http;
 using Nealytics.ClickHouse.Exceptions;
 
 public static class ClickHouseFault
@@ -43,6 +44,7 @@ public static class ClickHouseFault
             switch (current)
             {
                 case ClickHouseServerException:
+                case BadHttpRequestException:
                     return false;
                 case ClickHouseException client when TransientClientCodes.Contains(client.ErrorCode):
                     return true;
@@ -61,6 +63,8 @@ public static class ClickHouseFault
         {
             switch (current)
             {
+                case BadHttpRequestException:
+                    return false;
                 case ClickHouseServerException server:
                     return TransientServerCodes.Contains(server.ServerErrorCode);
                 case ClickHouseException client when TransientClientCodes.Contains(client.ErrorCode):

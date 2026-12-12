@@ -49,8 +49,15 @@ public static class UpsertReferenceTableEndpoint
             ReferenceTableUpsertPayload? payload;
             try
             {
+                using LengthLimitedStream limited = new(context.Request.Body, limit);
                 payload = await JsonSerializer.DeserializeAsync(
-                    context.Request.Body, TelemetryAotContext.Default.ReferenceTableUpsertPayload, cancellationToken);
+                    limited, TelemetryAotContext.Default.ReferenceTableUpsertPayload, cancellationToken);
+            }
+            catch (BadHttpRequestException exception)
+            {
+                return Results.StatusCode(exception.StatusCode == StatusCodes.Status413PayloadTooLarge
+                    ? StatusCodes.Status413PayloadTooLarge
+                    : StatusCodes.Status400BadRequest);
             }
             catch (JsonException exception)
             {
