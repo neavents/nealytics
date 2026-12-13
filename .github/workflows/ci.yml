@@ -160,7 +160,7 @@ jobs:
           - 9000:9000
           - 8123:8123
         env:
-          CLICKHOUSE_SKIP_USER_SETUP: 1
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
         options: >-
           --ulimit nofile=262144:262144
 
@@ -210,7 +210,7 @@ jobs:
           - 9000:9000
           - 8123:8123
         env:
-          CLICKHOUSE_SKIP_USER_SETUP: 1
+          CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
         options: >-
           --ulimit nofile=262144:262144
 

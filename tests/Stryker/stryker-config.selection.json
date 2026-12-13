@@ -10,7 +10,12 @@
       "Infrastructure/Storage/WriteAheadLogger.cs",
       "Infrastructure/Storage/Wal/WalFileFactory.cs",
       "Infrastructure/Storage/Wal/WalFileSelection.cs",
-      "Infrastructure/Storage/Wal/Native/**/*.cs"
+      "Infrastructure/Storage/Wal/Native/LiburingWalContext.cs",
+      "Infrastructure/Storage/Wal/Native/NativeWalApi.cs",
+      "Infrastructure/Storage/Wal/Native/NativeWalException.cs",
+      "Infrastructure/Storage/Wal/Native/NativeWalFile.cs",
+      "Infrastructure/Storage/Wal/Native/NativeWalHandle.cs",
+      "Infrastructure/Storage/Wal/Native/NativeWalPlatform.cs"
     ],
     "mutation-level": "Complete",
     "concurrency": 2,

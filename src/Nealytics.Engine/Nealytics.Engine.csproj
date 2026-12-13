@@ -70,8 +70,12 @@
     <EmbeddedResource Include="$(NealyticsNativeLibrary)" LogicalName="libnealytics_wal.so" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(PublishAot)' == 'true' and ('$(RuntimeIdentifier)' == 'linux-x64' or '$(RuntimeIdentifier)' == 'linux-arm64') and Exists('$(Pkglibrdkafka_redist)/runtimes/$(RuntimeIdentifier)/native/librdkafka.so')">
-    <EmbeddedResource Include="$(Pkglibrdkafka_redist)/runtimes/$(RuntimeIdentifier)/native/librdkafka.so" LogicalName="librdkafka.so" />
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'linux-x64' and Exists('$(Pkglibrdkafka_redist)/runtimes/linux-x64/native/centos8-librdkafka.so')">
+    <EmbeddedResource Include="$(Pkglibrdkafka_redist)/runtimes/linux-x64/native/centos8-librdkafka.so" LogicalName="librdkafka.so" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'linux-arm64' and Exists('$(Pkglibrdkafka_redist)/runtimes/linux-arm64/native/librdkafka.so')">
+    <EmbeddedResource Include="$(Pkglibrdkafka_redist)/runtimes/linux-arm64/native/librdkafka.so" LogicalName="librdkafka.so" />
   </ItemGroup>
 
   <ItemGroup>

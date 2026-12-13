@@ -73,8 +73,6 @@ public sealed partial class WriteAheadLogger : IAsyncDisposable
         _synchronization = synchronization ?? new WalSynchronization();
         _admission = new WalAdmission(_limits.PendingRecords, _limits.PendingBytes);
         int maxRetainedEncoders = Math.Min(Environment.ProcessorCount * 2, 32);
-        _recordEncoders = new EncoderPool(_limits.RecordBytes, serializationPool, reserveForEncoding: true, maxRetainedEncoders);
-        _batchEncoders = new EncoderPool(_limits.FlushBytes, serializationPool, reserveForEncoding: false, maxRetainedEncoders);
         _recordPool = recordPool ?? ArrayPool<byte>.Shared;
         IWalFile? ownedFile = file;
         WalDirectory? ownedDirectory = null;
@@ -106,6 +104,8 @@ public sealed partial class WriteAheadLogger : IAsyncDisposable
             ownedFile = Selection.File;
             _file = ownedFile;
             _directory.Synchronize();
+            _recordEncoders = new EncoderPool(_limits.RecordBytes, serializationPool, reserveForEncoding: true, maxRetainedEncoders);
+            _batchEncoders = new EncoderPool(_limits.FlushBytes, serializationPool, reserveForEncoding: false, maxRetainedEncoders);
             _pending = Channel.CreateBounded<PendingAppend>(_limits.CreateChannelOptions());
             _flushLoop = Task.Run(RunFlushLoopAsync);
         }
@@ -125,10 +125,8 @@ public sealed partial class WriteAheadLogger : IAsyncDisposable
             finally
             {
                 using (ownedDirectory)
-                using (_synchronization)
-                using (_batchEncoders)
                 {
-                    _recordEncoders.Dispose();
+                    _synchronization.Dispose();
                 }
             }
             throw;
@@ -312,7 +310,6 @@ public sealed partial class WriteAheadLogger : IAsyncDisposable
             if (_items.TryDequeue(out WalRecordBuffer? buffer))
             {
                 Interlocked.Decrement(ref _count);
-                buffer.Reset();
                 return buffer;
             }
             return new WalRecordBuffer(_limit, _pool, _reserveForEncoding);

@@ -45,13 +45,17 @@ public static class IdentityStitching
     public static void AppendStitchedSource(StringBuilder sql, string? tenantId, TenantSet? set, string where)
     {
         sql.Append("(SELECT *, multiIf(ifNull(user_id, '') != '', ifNull(user_id, ''), ");
-        sql.Append("hop2.identity_id != '', hop2.identity_id, hop1.identity_id != '', hop1.identity_id, ");
+        sql.Append("resolved.identity_id != '', resolved.identity_id, ");
         sql.Append("session_id) AS ").Append(StitchedColumn);
         sql.Append(" FROM nealytics_core.global_events LEFT ANY JOIN (");
+        sql.Append("SELECT hop1.anonymous_id AS anonymous_id, ");
+        sql.Append("if(hop2.identity_id != '', hop2.identity_id, hop1.identity_id) AS identity_id ");
+        sql.Append("FROM (");
         AppendLinks(sql, tenantId, set);
-        sql.Append(") AS hop1 ON session_id = hop1.anonymous_id LEFT ANY JOIN (");
+        sql.Append(") AS hop1 LEFT ANY JOIN (");
         AppendLinks(sql, tenantId, set);
         sql.Append(") AS hop2 ON hop1.identity_id = hop2.anonymous_id");
+        sql.Append(") AS resolved ON session_id = resolved.anonymous_id");
         sql.Append(where);
         sql.Append(')');
     }

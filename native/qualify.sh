@@ -19,6 +19,7 @@ docker build --file native/Dockerfile --tag "$image" .
 
 common=(
     run --rm --cap-drop ALL --memory 3g --cpus 2 --env OTEL_SDK_DISABLED=true
+    --env ASPNETCORE_HTTP_PORTS= --env ASPNETCORE_URLS=
     --user "$(id -u):$(id -g)" --env DOTNET_CLI_HOME=/tmp/nealytics-dotnet --env NUGET_PACKAGES=/cache
     --mount "type=bind,source=$repository,target=/workspace"
     --mount "type=bind,source=$HOME/.nuget/packages,target=/cache"
