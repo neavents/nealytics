@@ -117,8 +117,8 @@ public class RetentionAndStitchingTests
     {
         string sql = GetFunnelQuery.BuildQuery(Funnel("identities", "alias").Request).Sql;
 
-        sql.Should().Contain("FROM (SELECT *, multiIf(ifNull(user_id, '') != '', ifNull(user_id, ''), hop2.identity_id != ''");
-        sql.Should().Contain("AS hop2 ON hop1.identity_id = hop2.anonymous_id WHERE project_id = {projectId:String}");
+        sql.Should().Contain("FROM (SELECT *, multiIf(ifNull(user_id, '') != '', ifNull(user_id, ''), resolved.identity_id != ''");
+        sql.Should().Contain("AS hop2 ON hop1.identity_id = hop2.anonymous_id) AS resolved ON session_id = resolved.anonymous_id WHERE project_id = {projectId:String}");
         sql.Should().Contain("GROUP BY stitched_id)");
     }
 

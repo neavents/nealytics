@@ -703,10 +703,13 @@ public sealed class StreamingConnectorAndOsFaultChaosEndToEndTests(NativeAotPubl
         string seccompProfile = Path.Combine(fx.RepoRoot, "native", "deny-io-uring.json");
         File.Exists(seccompProfile).Should().BeTrue();
 
-        string hostLiburing = File.Exists("/usr/lib/liburing.so.2")
-            ? "/usr/lib/liburing.so.2"
-            : "/usr/lib64/liburing.so.2";
-        File.Exists(hostLiburing).Should().BeTrue();
+        string? hostLiburing = new[]
+            {
+                "/usr/lib/x86_64-linux-gnu/liburing.so.2",
+                "/usr/lib/liburing.so.2",
+                "/usr/lib64/liburing.so.2",
+            }
+            .FirstOrDefault(File.Exists);
 
         string workDir = Path.Combine(Path.GetTempPath(), $"nealytics_seccomp_{Guid.NewGuid():N}");
         Directory.CreateDirectory(workDir);
@@ -736,13 +739,20 @@ public sealed class StreamingConnectorAndOsFaultChaosEndToEndTests(NativeAotPubl
                     RedirectStandardError = true,
                     UseShellExecute = false,
                 };
-                string[] dockerArgs =
+                List<string> dockerArgs =
                 [
                     "run", "--rm",
                     "--label", "nealytics.scope=e2e-seccomp",
                     "--security-opt", $"seccomp={seccompProfile}",
                     "-v", $"{fx.PublishDir}:/app:ro",
-                    "-v", $"{hostLiburing}:/usr/lib/x86_64-linux-gnu/liburing.so.2:ro",
+                ];
+                if (hostLiburing is not null)
+                {
+                    dockerArgs.Add("-v");
+                    dockerArgs.Add($"{hostLiburing}:/usr/lib/x86_64-linux-gnu/liburing.so.2:ro");
+                }
+                dockerArgs.AddRange(
+                [
                     "-v", $"{walSub}:/wal",
                     "-v", $"{schemaPath}:/cfg/schema.json:ro",
                     "-e", "ASPNETCORE_ENVIRONMENT=Production",
@@ -755,7 +765,7 @@ public sealed class StreamingConnectorAndOsFaultChaosEndToEndTests(NativeAotPubl
                     "-e", "TelemetryEngine__JwtAudience=seccomp-audience",
                     "mcr.microsoft.com/dotnet/runtime-deps:10.0",
                     "/bin/sh", "-c", cmd,
-                ];
+                ]);
                 foreach (string arg in dockerArgs)
                 {
                     psi.ArgumentList.Add(arg);

@@ -46,7 +46,7 @@ public sealed class ParquetImportIntegrationTests : IAsyncLifetime
             string query = $"SELECT 't1' AS ten, concat('s', toString(number)) AS ses, 'buy' AS ev, "
                 + $"toDateTime64(addMinutes(toDateTime64('{nowSql}', 3, 'UTC'), -toInt64(number)), 3, 'UTC') AS ts, "
                 + $"toString(generateUUIDv4()) AS id, concat('cat_', toString(number % 2)) AS country_col "
-                + $"FROM numbers(4) FORMAT Parquet SETTINGS output_format_parquet_row_group_size = 2";
+                + $"FROM numbers(4) FORMAT Parquet SETTINGS output_format_parquet_row_group_size = 2, output_format_parquet_compression_method = 'snappy'";
             string url = $"http://{csb.Host}:{chHttpPort}/?query=" + Uri.EscapeDataString(query);
             _directParquet = await chHttp.GetByteArrayAsync(url);
             _hostedParquet = await chHttp.GetByteArrayAsync(url);

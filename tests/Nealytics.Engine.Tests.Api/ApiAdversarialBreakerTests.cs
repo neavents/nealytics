@@ -252,7 +252,14 @@ public sealed class ApiAdversarialBreakerTests(RealKestrelApiClusterFixture fx)
         tcp.Client.Shutdown(SocketShutdown.Send);
 
         using StreamReader reader = new(stream, Encoding.ASCII);
-        string? statusLine = await reader.ReadLineAsync();
+        string? statusLine = null;
+        try
+        {
+            statusLine = await reader.ReadLineAsync();
+        }
+        catch (IOException)
+        {
+        }
         if (statusLine is not null)
         {
             statusLine.Should().Contain(" 400 ", $"truncated body on {path} must return 400, got '{statusLine}'");

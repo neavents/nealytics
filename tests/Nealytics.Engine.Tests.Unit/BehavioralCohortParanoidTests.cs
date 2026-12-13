@@ -353,7 +353,7 @@ public sealed class BehavioralCohortParanoidTests
         StringBuilder sql3 = new("SELECT count() FROM nealytics_core.global_events");
         ScopeClause.AppendRaw(sql3, tenantSetStitched);
         string raw3 = sql3.ToString();
-        Assert.Contains("ON e.tenant_id = hop1.tenant_id AND e.session_id = hop1.anonymous_id", raw3);
+        Assert.Contains("ON e.tenant_id = resolved.tenant_id AND e.session_id = resolved.anonymous_id", raw3);
         Assert.Contains("GROUP BY e_tenant_id, stitched_id", raw3);
 
         List<KeyValuePair<string, object?>> dupAlias = [new(IdentityStitching.AliasParameter, "identify")];

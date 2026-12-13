@@ -48,6 +48,9 @@ public sealed class ClickHouseDifferentialOracleIntegrationTests
         return docs;
     }
 
+    private static string ReadScalarText(JsonElement element) =>
+        element.ValueKind == JsonValueKind.String ? element.GetString()! : element.GetRawText();
+
     private static async Task ExecuteNonQueryAsync(ClickHouseConnection conn, string sql)
     {
         await using ClickHouseCommand cmd = conn.CreateCommand(sql);
@@ -347,8 +350,9 @@ public sealed class ClickHouseDifferentialOracleIntegrationTests
             try
             {
                 aggDocs.Should().HaveCount(1);
-                aggDocs[0].RootElement.GetProperty("cnt").GetString().Should().Be("1000");
-                ulong.Parse(aggDocs[0].RootElement.GetProperty("hash").GetString()!, CultureInfo.InvariantCulture).Should().NotBe(0UL);
+                aggDocs[0].RootElement.GetProperty("cnt").Should().NotBeNull();
+                ReadScalarText(aggDocs[0].RootElement.GetProperty("cnt")).Should().Be("1000");
+                ulong.Parse(ReadScalarText(aggDocs[0].RootElement.GetProperty("hash")), CultureInfo.InvariantCulture).Should().NotBe(0UL);
             }
             finally
             {
@@ -372,15 +376,15 @@ public sealed class ClickHouseDifferentialOracleIntegrationTests
                     j.GetProperty("i16").GetInt16().Should().Be(i16Col[r]);
                     j.GetProperty("u32").GetUInt32().Should().Be(u32Col[r]);
                     j.GetProperty("i32").GetInt32().Should().Be(i32Col[r]);
-                    ulong.Parse(j.GetProperty("u64").GetString()!, CultureInfo.InvariantCulture).Should().Be(u64Col[r]);
-                    long.Parse(j.GetProperty("i64").GetString()!, CultureInfo.InvariantCulture).Should().Be(i64Col[r]);
-                    Int128.Parse(j.GetProperty("i128").GetString()!, CultureInfo.InvariantCulture).Should().Be(i128Col[r]);
-                    UInt128.Parse(j.GetProperty("u128").GetString()!, CultureInfo.InvariantCulture).Should().Be(u128Col[r]);
+                    ulong.Parse(ReadScalarText(j.GetProperty("u64")), CultureInfo.InvariantCulture).Should().Be(u64Col[r]);
+                    long.Parse(ReadScalarText(j.GetProperty("i64")), CultureInfo.InvariantCulture).Should().Be(i64Col[r]);
+                    Int128.Parse(ReadScalarText(j.GetProperty("i128")), CultureInfo.InvariantCulture).Should().Be(i128Col[r]);
+                    UInt128.Parse(ReadScalarText(j.GetProperty("u128")), CultureInfo.InvariantCulture).Should().Be(u128Col[r]);
                     j.GetProperty("f32").GetSingle().Should().Be(f32Col[r]);
                     j.GetProperty("f64").GetDouble().Should().Be(f64Col[r]);
-                    decimal.Parse(j.GetProperty("d32").GetRawText(), CultureInfo.InvariantCulture).Should().Be(d32Col[r]);
-                    decimal.Parse(j.GetProperty("d64").GetRawText(), CultureInfo.InvariantCulture).Should().Be(d64Col[r]);
-                    decimal.Parse(j.GetProperty("d128").GetRawText(), CultureInfo.InvariantCulture).Should().Be(d128Col[r]);
+                    decimal.Parse(ReadScalarText(j.GetProperty("d32")), CultureInfo.InvariantCulture).Should().Be(d32Col[r]);
+                    decimal.Parse(ReadScalarText(j.GetProperty("d64")), CultureInfo.InvariantCulture).Should().Be(d64Col[r]);
+                    decimal.Parse(ReadScalarText(j.GetProperty("d128")), CultureInfo.InvariantCulture).Should().Be(d128Col[r]);
                     Guid.Parse(j.GetProperty("uid").GetString()!).Should().Be(uidCol[r]);
                     IPAddress.Parse(j.GetProperty("ip4").GetString()!).Should().Be(ip4Col[r]);
                     IPAddress.Parse(j.GetProperty("ip6").GetString()!).Should().Be(ip6Col[r]);
@@ -396,7 +400,7 @@ public sealed class ClickHouseDifferentialOracleIntegrationTests
                     else j.GetProperty("nlc").GetString().Should().Be(nlcCol[r]);
 
                     if (ni64Col[r] is null) j.GetProperty("ni64").ValueKind.Should().Be(JsonValueKind.Null);
-                    else long.Parse(j.GetProperty("ni64").GetString()!, CultureInfo.InvariantCulture).Should().Be(ni64Col[r]!.Value);
+                    else long.Parse(ReadScalarText(j.GetProperty("ni64")), CultureInfo.InvariantCulture).Should().Be(ni64Col[r]!.Value);
 
                     if (nip6Col[r] is null) j.GetProperty("nip6").ValueKind.Should().Be(JsonValueKind.Null);
                     else IPAddress.Parse(j.GetProperty("nip6").GetString()!).Should().Be(nip6Col[r]);

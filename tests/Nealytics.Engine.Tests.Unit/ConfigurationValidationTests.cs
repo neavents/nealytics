@@ -258,11 +258,19 @@ public sealed class ConfigurationValidationTests : IDisposable
     [Fact]
     public void SubprocessEngineBinaryValidatesValidAndInvalidConfigsWithoutBindingPorts()
     {
-        string engineRoot = Path.GetFullPath(Path.Combine(
-            AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "Nealytics.Engine", "bin"));
-        string runtimeConfig = Directory.GetFiles(engineRoot, "Nealytics.Engine.runtimeconfig.json", SearchOption.AllDirectories)
-            .OrderByDescending(File.GetLastWriteTimeUtc)
-            .First();
+        string localRuntimeConfig = Path.Combine(AppContext.BaseDirectory, "Nealytics.Engine.runtimeconfig.json");
+        string runtimeConfig;
+        if (File.Exists(localRuntimeConfig))
+        {
+            runtimeConfig = localRuntimeConfig;
+        }
+        else
+        {
+            string engineRoot = Path.Combine(RepositoryFiles.Root().FullName, "src", "Nealytics.Engine", "bin");
+            runtimeConfig = Directory.GetFiles(engineRoot, "Nealytics.Engine.runtimeconfig.json", SearchOption.AllDirectories)
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .First();
+        }
         string dllPath = runtimeConfig.Replace(".runtimeconfig.json", ".dll", StringComparison.Ordinal);
         string walDir = Path.Combine(_directory, "subproc-wal");
         string validSchema = WriteSchema("subproc-valid.json", new
